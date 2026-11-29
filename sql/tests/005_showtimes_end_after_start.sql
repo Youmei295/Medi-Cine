@@ -11,8 +11,14 @@ BEGIN
   SELECT id INTO rid FROM rooms ORDER BY id LIMIT 1;
 
   BEGIN
-    INSERT INTO showtimes (movie_id, room_id, start_time, end_time, status)
-    VALUES (mid, rid, '2026-12-01 10:00:00+00', '2026-12-01 10:00:00+00', 'DRAFT');
+    INSERT INTO showtimes (
+      movie_id, room_id, start_time, end_time, pricing_category,
+      cleaning_minutes, occupied_until, layout_version, status
+    )
+    VALUES (
+      mid, rid, '2026-12-01 10:00:00+00', '2026-12-01 10:00:00+00', 'WEEKDAY',
+      15, '2026-12-01 10:15:00+00', 1, 'DRAFT'
+    );
   EXCEPTION
     WHEN check_violation THEN
       rejected := true;
