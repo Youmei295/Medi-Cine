@@ -2,18 +2,26 @@
 
 Medi-Cine is a student project for cinema ticket booking and operations. The target workflows cover browsing movies and showtimes, reserving seats, paying through VNPAY Sandbox, retrieving e-tickets, and checking guests in at the cinema.
 
-Hệ thống quản lý rạp chiếu phim và đặt vé trực tuyến (Group 04). Schema database v6: 21 bảng, PostgreSQL 16.
+Hệ thống quản lý rạp chiếu phim và đặt vé trực tuyến (Group 04). Schema database: 23 bảng, PostgreSQL 16.
 
 Tài liệu ERD: [`docs/database/`](docs/database/). Ghi chú cho backend: [`docs/database/db-notes.md`](docs/database/db-notes.md).
 
 ## Backend Status
 
-The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. The current server exposes two operational endpoints. The cinema workflows in the API contract are planned.
+The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. The server exposes the operational probes and BE-01 endpoints below.
 
 | Endpoint | Behavior |
 | --- | --- |
 | `GET /health` | Returns `200` when the HTTP process is running. |
 | `GET /ready` | Returns `200` when PostgreSQL answers `SELECT 1` within two seconds, or `503` otherwise. |
+| `GET /api/v1/capabilities` | Public booking settings and feature flags. |
+| `POST /api/v1/auth/sessions` | Email and password login, returning an opaque bearer token. |
+| `GET /api/v1/auth/session` | Authenticated user and absolute expiry. |
+| `DELETE /api/v1/auth/session` | Revokes the current session and returns 204. |
+
+Apply migrations with `make migrate` before login. Provision accounts with Argon2id PHC password hashes and assign privileged grants in `user_permissions`. Development seed password hashes are placeholders. Sessions default to eight hours, configurable with `SESSION_TTL_SECONDS`. Login accepts 20 attempts per minute per direct peer per process, with four concurrent password checks. Deploy behind TLS.
+
+For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with database creation privileges and run `cargo test --locked --manifest-path backend/Cargo.toml`. SQLx creates and migrates a separate database per test.
 
 Set `DATABASE_URL` to a PostgreSQL connection URL. `BIND_ADDR` is optional and defaults to `127.0.0.1:3000`.
 
@@ -49,7 +57,7 @@ make reset CONFIRM=yes
 | `make down` | Dừng container (giữ volume) |
 | `make migrate` | Chạy `sql/migrations/` theo thứ tự (idempotent) |
 | `make seed` | Nạp `sql/seed/` (idempotent) |
-| `make test` | Chạy `sql/tests/` + kiểm tra đủ 21 bảng |
+| `make test` | Chạy `sql/tests/` + kiểm tra đủ 23 bảng |
 | `make psql` | Mở `psql` trong container |
 | `make reset CONFIRM=yes` | `down -v` → up → migrate → seed |
 
