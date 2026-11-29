@@ -1,0 +1,244 @@
+-- API alignment: giữ ghế (Hold), báo giá (Quote), đặt vé (Booking), thanh toán (Payment), IPN inbox, hoàn tiền (Refund)
+
+-- ===== seat_holds (UC02/UC03: resource riêng trước khi tạo Booking) =====
+CREATE TABLE seat_holds (
+  id           BIGINT GENERATED ALWAYS AS IDENTITY,
+  public_id    UUID        NOT NULL DEFAULT gen_random_uuid(),
+  user_id      BIGINT      NOT NULL,
+  showtime_id  BIGINT      NOT NULL,
+  status       VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at   TIMESTAMPTZ NOT NULL,
+  CONSTRAINT pk_seat_holds PRIMARY KEY (id),
+  CONSTRAINT uq_seat_holds_public_id UNIQUE (public_id),
+  CONSTRAINT fk_seat_holds_user_id
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_seat_holds_showtime_id
+    FOREIGN KEY (showtime_id) REFERENCES showtimes (id) ON DELETE RESTRICT,
+  CONSTRAINT ck_seat_holds_status
+    CHECK (status IN ('ACTIVE', 'RELEASED', 'EXPIRED', 'CONSUMED')),
+  CONSTRAINT ck_seat_holds_expires_after_created CHECK (expires_at > created_at)
+);
+
+-- ===== showtime_seats: chuyển FK giữ ghế từ bookings sang seat_holds =====
+ALTER TABLE showtime_seats DROP CONSTRAINT ck_showtime_seats_held_fields;
+ALTER TABLE showtime_seats DROP CONSTRAINT fk_showtime_seats_held_booking_id;
+ALTER TABLE showtime_seats DROP COLUMN held_booking_id;
+
+ALTER TABLE showtime_seats
+  ADD COLUMN held_hold_id BIGINT;
+
+ALTER TABLE showtime_seats
+  ADD CONSTRAINT fk_showtime_seats_held_hold_id
+    FOREIGN KEY (held_hold_id) REFERENCES seat_holds (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT ck_showtime_seats_held_fields CHECK (
+    (status = 'HELD'
+      AND held_hold_id IS NOT NULL
+      AND held_until IS NOT NULL)
+    OR (status = 'AVAILABLE'
+      AND held_hold_id IS NULL
+      AND held_until IS NULL)
+    OR (status = 'SOLD')
+  );
+
+-- ===== quotes (UC03/UC18: báo giá bất biến cho một seat_hold) =====
+CREATE TABLE quotes (
+  id                 BIGINT GENERATED ALWAYS AS IDENTITY,
+  public_id          UUID        NOT NULL DEFAULT gen_random_uuid(),
+  hold_id            BIGINT      NOT NULL,
+  showtime_id        BIGINT      NOT NULL,
+  promotion_id       BIGINT,
+  promotion_code     VARCHAR(40),
+  pricing_version    INTEGER     NOT NULL,
+  promotion_version  INTEGER,
+  subtotal           BIGINT      NOT NULL,
+  discount_amount    BIGINT      NOT NULL DEFAULT 0,
+  total_amount       BIGINT      NOT NULL,
+  currency           VARCHAR(3)  NOT NULL DEFAULT 'VND',
+  snapshot           JSONB       NOT NULL,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at         TIMESTAMPTZ NOT NULL,
+  CONSTRAINT pk_quotes PRIMARY KEY (id),
+  CONSTRAINT uq_quotes_public_id UNIQUE (public_id),
+  CONSTRAINT fk_quotes_hold_id
+    FOREIGN KEY (hold_id) REFERENCES seat_holds (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_quotes_showtime_id
+    FOREIGN KEY (showtime_id) REFERENCES showtimes (id) ON DELETE RESTRICT,
+  CONSTRAINT fk_quotes_promotion_id
+    FOREIGN KEY (promotion_id) REFERENCES promotions (id) ON DELETE RESTRICT,
+  CONSTRAINT ck_quotes_currency CHECK (currency = 'VND'),
+  CONSTRAINT ck_quotes_pricing_version CHECK (pricing_version >= 1),
+  CONSTRAINT ck_quotes_promotion_version
+    CHECK (promotion_version IS NULL OR promotion_version >= 1),
+  CONSTRAINT ck_quotes_totals CHECK (
+    subtotal >= 0
+    AND discount_amount >= 0
+    AND total_amount >= 0
+    AND discount_amount <= subtotal
+    AND total_amount = subtotal - discount_amount
+  ),
+  CONSTRAINT ck_quotes_expires_after_created CHECK (expires_at > created_at)
+);
+
+-- ===== bookings (ADR-03, ADR-06, ADR-07) =====
+-- Map trạng thái cũ sang API BookingStatus: PAID -> SUCCESS, CANCELLED -> EXPIRED
+UPDATE bookings SET status = 'SUCCESS' WHERE status = 'PAID';
+UPDATE bookings SET status = 'EXPIRED' WHERE status = 'CANCELLED';
+
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_status;
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_subtotal;
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_discount_amount;
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_total_amount;
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_totals;
+
+ALTER TABLE bookings
+  ALTER COLUMN subtotal        TYPE BIGINT USING round(subtotal)::BIGINT,
+  ALTER COLUMN discount_amount TYPE BIGINT USING round(discount_amount)::BIGINT,
+  ALTER COLUMN total_amount    TYPE BIGINT USING round(total_amount)::BIGINT,
+  ADD COLUMN public_id              UUID        NOT NULL DEFAULT gen_random_uuid(),
+  ADD COLUMN hold_id                BIGINT      NOT NULL,
+  ADD COLUMN quote_id               BIGINT      NOT NULL,
+  ADD COLUMN quote_snapshot         JSONB       NOT NULL,
+  ADD COLUMN failure_reason         VARCHAR(80),
+  ADD COLUMN ticket_issuance_status VARCHAR(20) NOT NULL DEFAULT 'NOT_REQUESTED',
+  ADD COLUMN resolution_status      VARCHAR(20) NOT NULL DEFAULT 'NONE';
+
+ALTER TABLE bookings
+  ADD CONSTRAINT uq_bookings_public_id UNIQUE (public_id),
+  ADD CONSTRAINT uq_bookings_hold_id UNIQUE (hold_id),
+  ADD CONSTRAINT fk_bookings_hold_id
+    FOREIGN KEY (hold_id) REFERENCES seat_holds (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT fk_bookings_quote_id
+    FOREIGN KEY (quote_id) REFERENCES quotes (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT ck_bookings_status
+    CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED', 'EXPIRED')),
+  ADD CONSTRAINT ck_bookings_subtotal CHECK (subtotal >= 0),
+  ADD CONSTRAINT ck_bookings_discount_amount CHECK (discount_amount >= 0),
+  ADD CONSTRAINT ck_bookings_total_amount CHECK (total_amount >= 0),
+  ADD CONSTRAINT ck_bookings_totals CHECK (
+    total_amount = subtotal - discount_amount
+    AND discount_amount <= subtotal
+  ),
+  ADD CONSTRAINT ck_bookings_ticket_issuance_status
+    CHECK (ticket_issuance_status IN ('NOT_REQUESTED', 'PENDING', 'READY', 'RETRYING')),
+  ADD CONSTRAINT ck_bookings_resolution_status
+    CHECK (resolution_status IN ('NONE', 'REQUIRED', 'IN_PROGRESS', 'RESOLVED'));
+
+-- ===== booking_items: chi tiết PriceLine (unitPrice, discount, payable) =====
+ALTER TABLE booking_items DROP CONSTRAINT ck_booking_items_price;
+
+ALTER TABLE booking_items
+  ALTER COLUMN price TYPE BIGINT USING round(price)::BIGINT,
+  ADD COLUMN unit_price      BIGINT,
+  ADD COLUMN discount_amount BIGINT NOT NULL DEFAULT 0;
+
+UPDATE booking_items SET unit_price = price WHERE unit_price IS NULL;
+
+ALTER TABLE booking_items
+  ALTER COLUMN unit_price SET NOT NULL;
+
+ALTER TABLE booking_items
+  ADD CONSTRAINT ck_booking_items_amounts CHECK (
+    unit_price >= 0
+    AND discount_amount >= 0
+    AND price >= 0
+    AND discount_amount <= unit_price
+    AND price = unit_price - discount_amount
+  );
+
+-- ===== payments (ADR-05, ADR-06, Q-01, Q-03) =====
+-- Tách trạng thái hoàn tiền khỏi payments.status
+ALTER TABLE payments DROP CONSTRAINT ck_payments_status;
+ALTER TABLE payments DROP CONSTRAINT ck_payments_amount;
+
+ALTER TABLE payments
+  ALTER COLUMN amount TYPE BIGINT USING round(amount)::BIGINT,
+  ADD COLUMN public_id              UUID          NOT NULL DEFAULT gen_random_uuid(),
+  ADD COLUMN currency               VARCHAR(3)    NOT NULL DEFAULT 'VND',
+  ADD COLUMN provider_outcome       VARCHAR(20)   NOT NULL DEFAULT 'UNKNOWN',
+  ADD COLUMN verification_status    VARCHAR(20)   NOT NULL DEFAULT 'UNVERIFIED',
+  ADD COLUMN session_status         VARCHAR(20)   NOT NULL DEFAULT 'CREATING',
+  ADD COLUMN checkout_url           VARCHAR(2048),
+  ADD COLUMN expires_at             TIMESTAMPTZ   NOT NULL,
+  ADD COLUMN reconciliation_status  VARCHAR(20)   NOT NULL DEFAULT 'NONE',
+  ADD COLUMN resolution_reason      VARCHAR(100),
+  ADD COLUMN provider_txn_no        VARCHAR(255),
+  ADD COLUMN refund_status          VARCHAR(30)   NOT NULL DEFAULT 'NONE',
+  ADD COLUMN refunded_amount        BIGINT        NOT NULL DEFAULT 0;
+
+UPDATE payments
+SET refund_status = 'REFUNDED',
+    status        = 'SUCCESS'
+WHERE status IN ('REFUNDED', 'PARTIALLY_REFUNDED');
+
+ALTER TABLE payments
+  ADD CONSTRAINT uq_payments_public_id UNIQUE (public_id),
+  -- ADR-06: mỗi booking chỉ có một payment logic
+  ADD CONSTRAINT uq_payments_booking_id UNIQUE (booking_id),
+  ADD CONSTRAINT ck_payments_currency CHECK (currency = 'VND'),
+  ADD CONSTRAINT ck_payments_amount CHECK (amount BETWEEN 1 AND 9000000000000),
+  ADD CONSTRAINT ck_payments_status
+    CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED', 'EXPIRED')),
+  ADD CONSTRAINT ck_payments_provider_outcome
+    CHECK (provider_outcome IN ('UNKNOWN', 'SUCCESS', 'FAILED')),
+  ADD CONSTRAINT ck_payments_verification_status
+    CHECK (verification_status IN ('UNVERIFIED', 'VERIFIED', 'CONFLICT')),
+  ADD CONSTRAINT ck_payments_session_status
+    CHECK (session_status IN ('CREATING', 'READY', 'UNAVAILABLE')),
+  ADD CONSTRAINT ck_payments_checkout_url_https
+    CHECK (checkout_url IS NULL OR checkout_url ~ '^https://'),
+  ADD CONSTRAINT ck_payments_reconciliation_status
+    CHECK (reconciliation_status IN ('NONE', 'REQUIRED', 'IN_PROGRESS', 'RESOLVED')),
+  ADD CONSTRAINT ck_payments_refund_status
+    CHECK (refund_status IN ('NONE', 'AWAITING_APPROVAL', 'PENDING', 'REFUNDED', 'FAILED')),
+  ADD CONSTRAINT ck_payments_refunded_amount
+    CHECK (refunded_amount >= 0 AND refunded_amount <= amount);
+
+-- ===== payment_events: durable IPN inbox + khử trùng bằng SHA-256 fingerprint (Q-01, ADR-05) =====
+CREATE TABLE payment_events (
+  id                   BIGINT GENERATED ALWAYS AS IDENTITY,
+  public_id            UUID         NOT NULL DEFAULT gen_random_uuid(),
+  payment_id           BIGINT       NOT NULL,
+  provider_txn_no      VARCHAR(255),
+  payload_fingerprint  CHAR(64)     NOT NULL,
+  outcome              VARCHAR(20)  NOT NULL,
+  amount               BIGINT       NOT NULL,
+  currency             VARCHAR(3)   NOT NULL DEFAULT 'VND',
+  raw_payload          JSONB        NOT NULL,
+  occurred_at          TIMESTAMPTZ  NOT NULL,
+  received_at          TIMESTAMPTZ  NOT NULL DEFAULT now(),
+  CONSTRAINT pk_payment_events PRIMARY KEY (id),
+  CONSTRAINT uq_payment_events_public_id UNIQUE (public_id),
+  CONSTRAINT uq_payment_events_payment_fingerprint
+    UNIQUE (payment_id, payload_fingerprint),
+  CONSTRAINT fk_payment_events_payment_id
+    FOREIGN KEY (payment_id) REFERENCES payments (id) ON DELETE RESTRICT,
+  CONSTRAINT ck_payment_events_fingerprint
+    CHECK (payload_fingerprint ~ '^[0-9a-f]{64}$'),
+  CONSTRAINT ck_payment_events_outcome CHECK (outcome IN ('SUCCESS', 'FAILED')),
+  CONSTRAINT ck_payment_events_amount CHECK (amount > 0),
+  CONSTRAINT ck_payment_events_currency CHECK (currency = 'VND')
+);
+
+-- ===== refunds (Q-03, Q-05: hỗ trợ AWAITING_APPROVAL và tách người yêu cầu / người duyệt) =====
+ALTER TABLE refunds DROP CONSTRAINT ck_refunds_status;
+ALTER TABLE refunds DROP CONSTRAINT ck_refunds_amount;
+
+ALTER TABLE refunds
+  ALTER COLUMN processed_by DROP NOT NULL,
+  ALTER COLUMN amount TYPE BIGINT USING round(amount)::BIGINT,
+  ADD COLUMN public_id     UUID   NOT NULL DEFAULT gen_random_uuid(),
+  ADD COLUMN requested_by  BIGINT,
+  ADD COLUMN approved_by   BIGINT;
+
+ALTER TABLE refunds
+  ADD CONSTRAINT uq_refunds_public_id UNIQUE (public_id),
+  ADD CONSTRAINT fk_refunds_requested_by
+    FOREIGN KEY (requested_by) REFERENCES users (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT fk_refunds_approved_by
+    FOREIGN KEY (approved_by) REFERENCES users (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT ck_refunds_amount CHECK (amount BETWEEN 1 AND 9000000000000),
+  ADD CONSTRAINT ck_refunds_status
+    CHECK (status IN ('AWAITING_APPROVAL', 'PENDING', 'SUCCESS', 'FAILED')),
+  ADD CONSTRAINT ck_refunds_processed_consistency
+    CHECK (status = 'AWAITING_APPROVAL' OR processed_by IS NOT NULL);
