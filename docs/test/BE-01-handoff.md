@@ -5,9 +5,9 @@
 Owner Lê Hoàng Nam. Sprint 5 deadline 30 November 2026.
 
 Base commit `ab1d975a5956ddb900b2c0de36f539894718dc5b`.
-Implementation and usage revision `9641b7dc5a7602b65b6e4339a9a42ded68848d37`.
+Final implementation revision `a1fce9c43775fb06d742903d3903036201495c46`.
 Branch `feat/be-01-http-sessions`.
-Inspect the implementation with `git diff ab1d975..9641b7d`.
+Inspect the implementation with `git diff ab1d975..a1fce9c`.
 
 The router exposes capabilities, login, session introspection and logout under
 `/api/v1`, alongside the existing probes. The actor extractor checks active
@@ -19,6 +19,12 @@ as SHA-256 digests. Password verification uses Argon2 PHC hashes.
 
 The Reviewer finding for SC-U06-A01 was fixed in `5c3edb0`. Missing email and
 password produce safe field details, with regression assertions through the router.
+Review revisions `8105f49` and `4a4a33d` reject non-object login JSON and
+validate stored display names and email addresses before returning a User.
+Login holds an account lock through profile validation and session insertion.
+Revision `a1fce9c` returns persisted expiry precision, covered by a fractional-second clock.
+Invalid stored profiles return a documented 503 error and require provisioning
+repair. Session revocation remains available.
 
 ## Changed files
 
@@ -54,6 +60,9 @@ The cinema fixture uses mov_demo_01, rom_demo_01 and shw_demo_01 at the document
 
 An initial test attempt during Docker startup failed to connect. After recreating
 the disposable PostgreSQL instance, both suites passed.
+A regression fixture initially exceeded the database email limit. It was corrected
+to exercise a database-valid 255-character email. The final run passed both suites,
+formatting and build on `a1fce9c`.
 
 Reproduce router tests with `DATABASE_URL=postgres://postgres@127.0.0.1:55541/postgres`.
 The container `medi-cine-be01-pg` exposes this address. It uses disposable test
@@ -73,3 +82,17 @@ integration. Check for a conflicting migration reservation before merge.
 
 The candidate was delivered to the existing independent Reviewer task on
 1 December 2026 for final verification.
+
+## Independent review result
+
+APPROVED on `a1fce9c43775fb06d742903d3903036201495c46`.
+All confirmed findings were rechecked and closed. The Reviewer independently
+passed formatting, build, OpenAPI validation, both SQLx suites and all 14 database
+checks. Live HTTP verification covered schemas, the session lifecycle, expiry,
+digest storage, secret redaction, readiness failure, request IDs and fallbacks.
+The Reviewer also verified the role policies and both directions of independent
+permission grants through test-only routes. Exact login and introspection expiry
+equality passed with the real clock.
+
+Migration version reservation with Huỳnh Vĩnh An remains an external coordination
+item. The reviewed BE-01 implementation has no outstanding blocking findings.
