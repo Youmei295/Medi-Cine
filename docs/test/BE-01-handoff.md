@@ -96,3 +96,17 @@ equality passed with the real clock.
 
 Migration version reservation with Huỳnh Vĩnh An remains an external coordination
 item. The reviewed BE-01 implementation has no outstanding blocking findings.
+
+## Main integration
+
+Merged main revision `823c5d3` after its database alignment migrations 010–015.
+BE-01 now uses the shared `sessions.token_hash` storage with SHA-256 hex digests
+and UUID public IDs serialized as text. Permission grants use migration
+`016_user_permissions.sql`. The earlier branch-only migration
+`010_http_sessions.sql` is superseded. The combined schema has 34 tables.
+Contract aliases remain confined to test fixtures. An additional router test
+uses production UUID columns and the shared sessions table.
+
+Merge verification passed with three router tests, 19 database checks,
+migration replay, OpenAPI validation, Cargo formatting and build.
+The original approval above describes the pre-merge implementation revision.

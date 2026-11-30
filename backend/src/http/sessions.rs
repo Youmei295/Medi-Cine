@@ -143,7 +143,7 @@ pub(super) async fn login(
     // Hold the account lock through validation and issuance, including provisioning races.
     let mut transaction = state.pool.begin().await?;
     let user = sqlx::query_as::<_, User>(
-        "SELECT public_id AS id, full_name AS display_name, email, role, true AS active
+        "SELECT public_id::text AS id, full_name AS display_name, email, role, true AS active
          FROM users WHERE id = $1 AND password_hash = $2 AND status = 'ACTIVE' FOR SHARE",
     )
     .bind(row.id)
@@ -153,11 +153,12 @@ pub(super) async fn login(
     .ok_or(ApiError::CREDENTIALS)?;
     user.validate()?;
     let expires_at: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
-        "INSERT INTO http_sessions (user_id, token_digest, expires_at) VALUES ($1, $2, $3) RETURNING expires_at",
+        "INSERT INTO sessions (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4) RETURNING expires_at",
     )
     .bind(row.id)
     .bind(digest(&token))
     .bind(expires_at)
+    .bind((state.now)())
     .fetch_one(&mut *transaction)
     .await?;
     transaction.commit().await?;
@@ -183,8 +184,8 @@ pub(super) async fn logout(
 ) -> Result<StatusCode, ApiError> {
     actor.authorize(Policy::Session, "logout", "self").await?;
     let changed = sqlx::query(
-        "UPDATE http_sessions SET revoked_at = $2
-        WHERE token_digest = $1 AND revoked_at IS NULL AND expires_at > $2",
+        "UPDATE sessions SET revoked_at = $2
+        WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > $2",
     )
     .bind(actor.digest)
     .bind((state.now)())

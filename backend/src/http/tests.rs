@@ -143,8 +143,13 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
         );
         assert_eq!(login["user"], session["user"]);
         assert_eq!(login["expiresAt"], session["expiresAt"]);
-        let stored: Vec<u8> = sqlx::query_scalar("SELECT token_digest FROM http_sessions s JOIN users u ON s.user_id=u.id WHERE u.public_id=$1")
-            .bind(id).fetch_one(&pool).await.unwrap();
+        let stored: String = sqlx::query_scalar(
+            "SELECT token_hash FROM sessions s JOIN users u ON s.user_id=u.id WHERE u.public_id=$1",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         assert_eq!(stored, auth::digest(token));
         for (guard, allowed) in [
             ("customer", role == "CUSTOMER"),
@@ -166,7 +171,7 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
         }
         tokens.push(token.to_owned());
     }
-    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM http_sessions")
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -204,7 +209,7 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
             "SERVICE_UNAVAILABLE"
         );
     }
-    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM http_sessions")
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM sessions")
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -303,6 +308,49 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
     request(&app, "GET", SESSION, Some(&tokens[2]), "", 200).await;
     clock.fetch_add(1, Ordering::SeqCst);
     request(&app, "GET", SESSION, Some(&tokens[2]), "", 401).await;
+}
+
+#[sqlx::test(migrations = "../sql/migrations")]
+async fn uuid_accounts_use_shared_sessions(pool: PgPool) {
+    let password = "ExampleOnly123!";
+    let hash = Argon2::default()
+        .hash_password(
+            password.as_bytes(),
+            &SaltString::encode_b64(b"uuid test salt").unwrap(),
+        )
+        .unwrap()
+        .to_string();
+    let id: String = sqlx::query_scalar(
+        "INSERT INTO users (email,password_hash,full_name,role)
+         VALUES ('uuid@example.invalid',$1,'UUID Customer','CUSTOMER') RETURNING public_id::text",
+    )
+    .bind(hash)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    uuid::Uuid::parse_str(&id).unwrap();
+    let app = router(pool.clone(), Duration::hours(8));
+    let login = request(
+        &app,
+        "POST",
+        SESSIONS,
+        None,
+        &json!({"email":"uuid@example.invalid","password":password}).to_string(),
+        200,
+    )
+    .await;
+    assert_eq!(login["user"]["id"], id);
+    let token = login["accessToken"].as_str().unwrap();
+    let stored: String = sqlx::query_scalar("SELECT token_hash FROM sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, auth::digest(token));
+    let session = request(&app, "GET", SESSION, Some(token), "", 200).await;
+    assert_eq!(session["user"], login["user"]);
+    assert_eq!(session["expiresAt"], login["expiresAt"]);
+    request(&app, "DELETE", SESSION, Some(token), "", 204).await;
+    request(&app, "GET", SESSION, Some(token), "", 401).await;
 }
 
 #[sqlx::test(migrations = "../sql/migrations")]

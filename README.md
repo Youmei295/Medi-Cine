@@ -2,7 +2,7 @@
 
 Medi-Cine is a student project for cinema ticket booking and operations. The target workflows cover browsing movies and showtimes, reserving seats, paying through VNPAY Sandbox, retrieving e-tickets, and checking guests in at the cinema.
 
-Hệ thống quản lý rạp chiếu phim và đặt vé trực tuyến (Group 04). Schema database: 23 bảng, PostgreSQL 16.
+Hệ thống quản lý rạp chiếu phim và đặt vé trực tuyến (Group 04). Schema database v6 + API alignment (`001`–`016`): 34 bảng, PostgreSQL 16.
 
 Tài liệu ERD: [`docs/database/`](docs/database/). Ghi chú cho backend: [`docs/database/db-notes.md`](docs/database/db-notes.md).
 
@@ -57,7 +57,7 @@ make reset CONFIRM=yes
 | `make down` | Dừng container (giữ volume) |
 | `make migrate` | Chạy `sql/migrations/` theo thứ tự (idempotent) |
 | `make seed` | Nạp `sql/seed/` (idempotent) |
-| `make test` | Chạy `sql/tests/` + kiểm tra đủ 23 bảng |
+| `make test` | Chạy `sql/tests/` + kiểm tra đủ 34 bảng |
 | `make psql` | Mở `psql` trong container |
 | `make reset CONFIRM=yes` | `down -v` → up → migrate → seed |
 

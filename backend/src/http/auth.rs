@@ -61,11 +61,11 @@ pub struct Actor {
     identity: Identity,
     pool: PgPool,
     request_id: String,
-    pub(super) digest: Vec<u8>,
+    pub(super) digest: String,
 }
 
-pub(super) fn digest(token: &str) -> Vec<u8> {
-    Sha256::digest(token.as_bytes()).to_vec()
+pub(super) fn digest(token: &str) -> String {
+    hex::encode(Sha256::digest(token.as_bytes()))
 }
 
 impl FromRequestParts<AppState> for Actor {
@@ -86,11 +86,11 @@ impl FromRequestParts<AppState> for Actor {
         }
         let digest = digest(token);
         let identity = sqlx::query_as::<_, Identity>(
-            "SELECT u.id AS user_id, u.public_id AS id, u.full_name AS display_name,
+            "SELECT u.id AS user_id, u.public_id::text AS id, u.full_name AS display_name,
                     u.email, u.role, true AS active, s.expires_at,
                     ARRAY(SELECT permission FROM user_permissions WHERE user_id = u.id) AS permissions
-             FROM http_sessions s JOIN users u ON u.id = s.user_id
-             WHERE s.token_digest = $1 AND s.revoked_at IS NULL AND s.expires_at > $2
+             FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > $2
                AND u.status = 'ACTIVE'"
         ).bind(&digest).bind((state.now)()).fetch_optional(&state.pool).await?.ok_or(ApiError::AUTH)?;
         let request_id = parts
