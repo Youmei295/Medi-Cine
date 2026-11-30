@@ -1,28 +1,44 @@
--- Expect: replaced_by pointing to missing id rejected
+-- Expect: sessions enforces user_id FK, unique token_hash, and expires_at > created_at (ADR-01)
 BEGIN;
 
 DO $$
 DECLARE
-  rejected boolean := false;
+  rejected_fk boolean := false;
+  rejected_dup boolean := false;
+  rejected_exp boolean := false;
   uid BIGINT;
-  tok BIGINT;
 BEGIN
   SELECT id INTO uid FROM users ORDER BY id LIMIT 1;
 
-  INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
-  VALUES (uid, 'hash-rt-base-001', now() + interval '7 days')
-  RETURNING id INTO tok;
+  INSERT INTO sessions (user_id, token_hash, expires_at)
+  VALUES (uid, 'hash-sess-base-001', now() + interval '8 hours');
 
   BEGIN
-    INSERT INTO refresh_tokens (user_id, token_hash, expires_at, replaced_by)
-    VALUES (uid, 'hash-rt-bad-ref', now() + interval '7 days', tok + 999999);
+    INSERT INTO sessions (user_id, token_hash, expires_at)
+    VALUES (uid, 'hash-sess-base-001', now() + interval '8 hours');
   EXCEPTION
-    WHEN foreign_key_violation THEN
-      rejected := true;
+    WHEN unique_violation THEN
+      rejected_dup := true;
   END;
 
-  IF NOT rejected THEN
-    RAISE EXCEPTION 'expected foreign_key_violation on refresh_tokens.replaced_by';
+  BEGIN
+    INSERT INTO sessions (user_id, token_hash, expires_at)
+    VALUES (uid + 999999, 'hash-sess-bad-user', now() + interval '8 hours');
+  EXCEPTION
+    WHEN foreign_key_violation THEN
+      rejected_fk := true;
+  END;
+
+  BEGIN
+    INSERT INTO sessions (user_id, token_hash, expires_at)
+    VALUES (uid, 'hash-sess-bad-exp', now() - interval '1 minute');
+  EXCEPTION
+    WHEN check_violation THEN
+      rejected_exp := true;
+  END;
+
+  IF NOT (rejected_dup AND rejected_fk AND rejected_exp) THEN
+    RAISE EXCEPTION 'expected sessions constraints to reject dup/fk/expired';
   END IF;
 END;
 $$;
