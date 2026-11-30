@@ -1,6 +1,6 @@
 use super::{
     AppState,
-    auth::{Actor, ApiError, Policy, SessionInfo, digest},
+    auth::{Actor, ApiError, Policy, SessionInfo, User, digest},
 };
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::{
@@ -64,7 +64,6 @@ pub(super) struct LoginInput {
 struct Credentials {
     id: i64,
     password_hash: String,
-    full_name: String,
 }
 
 #[derive(Serialize)]
@@ -111,7 +110,7 @@ pub(super) async fn login(
         ));
     }
     let row = sqlx::query_as::<_, Credentials>(
-        "SELECT id, password_hash, full_name FROM users WHERE lower(email) = lower($1) AND status = 'ACTIVE'",
+        "SELECT id, password_hash FROM users WHERE lower(email) = lower($1) AND status = 'ACTIVE'",
     )
     .bind(input.email)
     .fetch_optional(&state.pool)
@@ -137,32 +136,32 @@ pub(super) async fn login(
     .await
     .map_err(|_| ApiError::UNAVAILABLE)?;
     let row = row.filter(|_| verified).ok_or(ApiError::CREDENTIALS)?;
-    if !(1..=100).contains(&row.full_name.chars().count()) {
-        return Err(ApiError::UNAVAILABLE);
-    }
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).map_err(|_| ApiError::UNAVAILABLE)?;
     let token = hex::encode(secret);
     let expires_at = (state.now)() + state.session_ttl;
-    // Recheck account and credential after hashing and serialize issuance against account updates.
-    let info = sqlx::query_as::<_, SessionInfo>(
-        "WITH account AS (
-            SELECT * FROM users WHERE id = $1 AND password_hash = $2 AND status = 'ACTIVE'
-                AND char_length(full_name) BETWEEN 1 AND 100 FOR SHARE
-         ), issued AS (
-            INSERT INTO http_sessions (user_id, token_digest, expires_at)
-            SELECT id, $3, $4 FROM account RETURNING expires_at
-         )
-         SELECT public_id AS id, full_name AS display_name, email, role, true AS active, expires_at
-         FROM account CROSS JOIN issued",
+    // Hold the account lock through validation and issuance, including provisioning races.
+    let mut transaction = state.pool.begin().await?;
+    let user = sqlx::query_as::<_, User>(
+        "SELECT public_id AS id, full_name AS display_name, email, role, true AS active
+         FROM users WHERE id = $1 AND password_hash = $2 AND status = 'ACTIVE' FOR SHARE",
     )
     .bind(row.id)
     .bind(row.password_hash)
-    .bind(digest(&token))
-    .bind(expires_at)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *transaction)
     .await?
     .ok_or(ApiError::CREDENTIALS)?;
+    user.validate()?;
+    sqlx::query(
+        "INSERT INTO http_sessions (user_id, token_digest, expires_at) VALUES ($1, $2, $3)",
+    )
+    .bind(row.id)
+    .bind(digest(&token))
+    .bind(expires_at)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    let info = SessionInfo { expires_at, user };
     Ok(Json(Session {
         access_token: token,
         token_type: "Bearer",
@@ -174,9 +173,7 @@ pub(super) async fn get_session(actor: Actor) -> Result<Json<SessionInfo>, ApiEr
     actor
         .authorize(Policy::Session, "getSession", "self")
         .await?;
-    if !(1..=100).contains(&actor.user().display_name.chars().count()) {
-        return Err(ApiError::UNAVAILABLE);
-    }
+    actor.user().validate()?;
     Ok(Json(actor.into_session()))
 }
 

@@ -213,6 +213,24 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
+    for email in [
+        "invalid-without-at".to_owned(),
+        format!("{}@example.invalid", "x".repeat(239)),
+    ] {
+        sqlx::query("UPDATE users SET email=$1 WHERE public_id='stf_demo_01'")
+            .bind(email)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            request(&app, "GET", SESSION, Some(&tokens[2]), "", 503).await["code"],
+            "SERVICE_UNAVAILABLE"
+        );
+    }
+    sqlx::query("UPDATE users SET email='staff@example.invalid' WHERE public_id='stf_demo_01'")
+        .execute(&pool)
+        .await
+        .unwrap();
     for (grant, allowed, denied) in [
         ("SHOWTIME_CANCEL", "cancel", "refund"),
         ("REFUND_APPROVE", "refund", "cancel"),

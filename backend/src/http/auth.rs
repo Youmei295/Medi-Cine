@@ -19,6 +19,19 @@ pub struct User {
     pub active: bool,
 }
 
+impl User {
+    pub(super) fn validate(&self) -> Result<(), ApiError> {
+        if !(1..=100).contains(&self.display_name.chars().count())
+            || self.email.chars().count() > 254
+            || !email_address::EmailAddress::is_valid(&self.email)
+            || self.email.contains(['<', '>'])
+        {
+            return Err(ApiError::UNAVAILABLE);
+        }
+        Ok(())
+    }
+}
+
 #[derive(Serialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
