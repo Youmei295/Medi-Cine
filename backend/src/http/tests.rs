@@ -166,6 +166,53 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
         }
         tokens.push(token.to_owned());
     }
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM http_sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for body in [
+        json!(["customer@example.invalid", password]),
+        json!(null),
+        json!(42),
+        json!("text"),
+    ] {
+        assert_eq!(
+            request(&app, "POST", SESSIONS, None, &body.to_string(), 422).await["code"],
+            "VALIDATION_ERROR"
+        );
+    }
+    for name in ["".to_owned(), "x".repeat(101)] {
+        sqlx::query("UPDATE users SET full_name=$1 WHERE public_id='stf_demo_01'")
+            .bind(name)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            request(
+                &app,
+                "POST",
+                SESSIONS,
+                None,
+                &json!({"email":"staff@example.invalid","password":password}).to_string(),
+                503
+            )
+            .await["code"],
+            "SERVICE_UNAVAILABLE"
+        );
+        assert_eq!(
+            request(&app, "GET", SESSION, Some(&tokens[2]), "", 503).await["code"],
+            "SERVICE_UNAVAILABLE"
+        );
+    }
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM http_sessions")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(before, after);
+    sqlx::query("UPDATE users SET full_name='Staff' WHERE public_id='stf_demo_01'")
+        .execute(&pool)
+        .await
+        .unwrap();
     for (grant, allowed, denied) in [
         ("SHOWTIME_CANCEL", "cancel", "refund"),
         ("REFUND_APPROVE", "refund", "cancel"),

@@ -64,6 +64,7 @@ pub(super) struct LoginInput {
 struct Credentials {
     id: i64,
     password_hash: String,
+    full_name: String,
 }
 
 #[derive(Serialize)]
@@ -78,7 +79,7 @@ pub(super) struct Session {
 pub(super) async fn login(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    input: Result<Json<LoginInput>, JsonRejection>,
+    input: Result<Json<serde_json::Value>, JsonRejection>,
 ) -> Result<Json<Session>, ApiError> {
     state.login_limits.check(peer.ip())?;
     let Json(input) = input.map_err(|e| match e.status() {
@@ -88,6 +89,10 @@ pub(super) async fn login(
         }
         _ => ApiError(StatusCode::BAD_REQUEST, "MALFORMED_REQUEST", &[]),
     })?;
+    if !input.is_object() {
+        return Err(ApiError::INVALID);
+    }
+    let input: LoginInput = serde_json::from_value(input).map_err(|_| ApiError::INVALID)?;
     if input.email.len() > 254
         || !email_address::EmailAddress::is_valid(&input.email)
         || input.email.contains(['<', '>'])
@@ -106,7 +111,7 @@ pub(super) async fn login(
         ));
     }
     let row = sqlx::query_as::<_, Credentials>(
-        "SELECT id, password_hash FROM users WHERE lower(email) = lower($1) AND status = 'ACTIVE'",
+        "SELECT id, password_hash, full_name FROM users WHERE lower(email) = lower($1) AND status = 'ACTIVE'",
     )
     .bind(input.email)
     .fetch_optional(&state.pool)
@@ -132,6 +137,9 @@ pub(super) async fn login(
     .await
     .map_err(|_| ApiError::UNAVAILABLE)?;
     let row = row.filter(|_| verified).ok_or(ApiError::CREDENTIALS)?;
+    if !(1..=100).contains(&row.full_name.chars().count()) {
+        return Err(ApiError::UNAVAILABLE);
+    }
     let mut secret = [0; 32];
     getrandom::fill(&mut secret).map_err(|_| ApiError::UNAVAILABLE)?;
     let token = hex::encode(secret);
@@ -139,7 +147,8 @@ pub(super) async fn login(
     // Recheck account and credential after hashing and serialize issuance against account updates.
     let info = sqlx::query_as::<_, SessionInfo>(
         "WITH account AS (
-            SELECT * FROM users WHERE id = $1 AND password_hash = $2 AND status = 'ACTIVE' FOR SHARE
+            SELECT * FROM users WHERE id = $1 AND password_hash = $2 AND status = 'ACTIVE'
+                AND char_length(full_name) BETWEEN 1 AND 100 FOR SHARE
          ), issued AS (
             INSERT INTO http_sessions (user_id, token_digest, expires_at)
             SELECT id, $3, $4 FROM account RETURNING expires_at
@@ -165,6 +174,9 @@ pub(super) async fn get_session(actor: Actor) -> Result<Json<SessionInfo>, ApiEr
     actor
         .authorize(Policy::Session, "getSession", "self")
         .await?;
+    if !(1..=100).contains(&actor.user().display_name.chars().count()) {
+        return Err(ApiError::UNAVAILABLE);
+    }
     Ok(Json(actor.into_session()))
 }
 
