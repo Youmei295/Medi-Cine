@@ -1,13 +1,14 @@
 use std::env::{self, VarError};
 use std::net::SocketAddr;
 
-pub(crate) struct Config {
-    pub(crate) bind_addr: SocketAddr,
-    pub(crate) database_url: String,
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub bind_addr: SocketAddr,
+    pub database_url: String,
 }
 
 impl Config {
-    pub(crate) fn from_env() -> Result<Self, &'static str> {
+    pub fn from_env() -> Result<Self, &'static str> {
         let database_url = env::var("DATABASE_URL")
             .map_err(|_| "Set DATABASE_URL to a PostgreSQL connection URL")?;
 
