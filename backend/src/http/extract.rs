@@ -3,11 +3,37 @@ use axum::{
         FromRequest, FromRequestParts, Query, Request,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::request::Parts,
+    http::{HeaderMap, request::Parts},
 };
 use serde::de::DeserializeOwned;
 
 use crate::http::error::{ApiError, ErrorDetail};
+
+/// Extracts and validates the required `Idempotency-Key` header per API_GUIDE / OpenAPI:
+/// 16 to 128 characters matching `^[A-Za-z0-9_-]+$`.
+pub fn extract_idempotency_key(headers: &HeaderMap) -> Result<&str, ApiError> {
+    let raw = headers
+        .get("idempotency-key")
+        .ok_or_else(|| ApiError::bad_request("INVALID_HEADER", "Missing Idempotency-Key header"))?
+        .to_str()
+        .map_err(|_| ApiError::bad_request("INVALID_HEADER", "Malformed Idempotency-Key header"))?
+        .trim();
+
+    let valid = raw.len() >= 16
+        && raw.len() <= 128
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+
+    if !valid {
+        return Err(ApiError::bad_request(
+            "INVALID_HEADER",
+            "Idempotency-Key must be 16 to 128 characters matching ^[A-Za-z0-9_-]+$",
+        ));
+    }
+
+    Ok(raw)
+}
 
 /// Strict JSON body extractor aligned with API_GUIDE transport rules:
 /// - Malformed JSON syntax or missing/wrong `Content-Type` -> `400 MALFORMED_JSON`

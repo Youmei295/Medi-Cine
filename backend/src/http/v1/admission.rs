@@ -27,7 +27,7 @@ use crate::{
     http::{
         auth::{AuthenticatedActor, BoxFuture, StaffActor},
         error::{ApiError, ErrorDetail},
-        extract::{StrictJson, ValidatedQuery},
+        extract::{StrictJson, ValidatedQuery, extract_idempotency_key},
         pagination::{CursorToken, Page, parse_page_limit},
         request_id::is_valid_opaque_id,
     },
@@ -1112,30 +1112,6 @@ fn validate_admission_fields(showtime_id: &str, ticket_identifier: &str) -> Resu
         ));
     }
     Ok(())
-}
-
-fn extract_idempotency_key(headers: &HeaderMap) -> Result<&str, ApiError> {
-    let raw = headers
-        .get("idempotency-key")
-        .ok_or_else(|| ApiError::bad_request("INVALID_HEADER", "Missing Idempotency-Key header"))?
-        .to_str()
-        .map_err(|_| ApiError::bad_request("INVALID_HEADER", "Malformed Idempotency-Key header"))?
-        .trim();
-
-    let valid = raw.len() >= 16
-        && raw.len() <= 128
-        && raw
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-
-    if !valid {
-        return Err(ApiError::bad_request(
-            "INVALID_HEADER",
-            "Idempotency-Key must be 16 to 128 characters matching ^[A-Za-z0-9_-]+$",
-        ));
-    }
-
-    Ok(raw)
 }
 
 fn compute_confirm_fingerprint(input: &AdmissionConfirmInput) -> String {
