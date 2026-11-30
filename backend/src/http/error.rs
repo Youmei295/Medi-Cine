@@ -9,22 +9,22 @@ use serde_json::json;
 use uuid::Uuid;
 
 #[derive(Clone)]
-pub(super) struct RequestId(pub String);
+pub(crate) struct RequestId(pub String);
 
 #[derive(Clone, Copy, Debug)]
 pub struct ApiError(
-    pub(super) StatusCode,
-    pub(super) &'static str,
-    pub(super) &'static [(&'static str, &'static str)],
+    pub(crate) StatusCode,
+    pub(crate) &'static str,
+    pub(crate) &'static [(&'static str, &'static str)],
 );
 
 impl ApiError {
-    pub(super) const AUTH: Self = Self(StatusCode::UNAUTHORIZED, "AUTH_REQUIRED", &[]);
-    pub(super) const CREDENTIALS: Self = Self(StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS", &[]);
-    pub(super) const UNAVAILABLE: Self =
+    pub(crate) const AUTH: Self = Self(StatusCode::UNAUTHORIZED, "AUTH_REQUIRED", &[]);
+    pub(crate) const CREDENTIALS: Self = Self(StatusCode::UNAUTHORIZED, "INVALID_CREDENTIALS", &[]);
+    pub(crate) const UNAVAILABLE: Self =
         Self(StatusCode::SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", &[]);
-    pub(super) const RATE: Self = Self(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", &[]);
-    pub(super) const INVALID: Self =
+    pub(crate) const RATE: Self = Self(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", &[]);
+    pub(crate) const INVALID: Self =
         Self(StatusCode::UNPROCESSABLE_ENTITY, "VALIDATION_ERROR", &[]);
 }
 

@@ -1,13 +1,16 @@
 use super::*;
+use crate::http::error::ApiError;
+use crate::modules::identity::{Actor, Policy};
 use argon2::{Argon2, PasswordHasher, password_hash::SaltString};
-use auth::{Actor, ApiError, Policy};
 use axum::{
     body::{Body, to_bytes},
     extract::{ConnectInfo, Path},
     http::{Request, StatusCode},
 };
+use chrono::{DateTime, Duration, Utc};
 use std::{
     net::SocketAddr,
+    sync::Arc,
     sync::atomic::{AtomicI64, Ordering},
 };
 use tower::ServiceExt;
@@ -90,7 +93,7 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
         .unwrap()
         .timestamp();
     let clock = Arc::new(AtomicI64::new(t0));
-    let app = application(
+    let app = crate::http::build(
         AppState {
             pool: pool.clone(),
             session_ttl: Duration::hours(8),
@@ -150,7 +153,7 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-        assert_eq!(stored, auth::digest(token));
+        assert_eq!(stored, crate::modules::identity::digest(token));
         for (guard, allowed) in [
             ("customer", role == "CUSTOMER"),
             ("staff", role != "CUSTOMER"),
@@ -329,7 +332,7 @@ async fn uuid_accounts_use_shared_sessions(pool: PgPool) {
     .await
     .unwrap();
     uuid::Uuid::parse_str(&id).unwrap();
-    let app = router(pool.clone(), Duration::hours(8));
+    let app = crate::bootstrap::router::router(pool.clone(), Duration::hours(8));
     let login = request(
         &app,
         "POST",
@@ -345,7 +348,7 @@ async fn uuid_accounts_use_shared_sessions(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(stored, auth::digest(token));
+    assert_eq!(stored, crate::modules::identity::digest(token));
     let session = request(&app, "GET", SESSION, Some(token), "", 200).await;
     assert_eq!(session["user"], login["user"]);
     assert_eq!(session["expiresAt"], login["expiresAt"]);
@@ -355,7 +358,7 @@ async fn uuid_accounts_use_shared_sessions(pool: PgPool) {
 
 #[sqlx::test(migrations = "../sql/migrations")]
 async fn public_routes_errors_and_probes(pool: PgPool) {
-    let app = router(pool.clone(), Duration::hours(8));
+    let app = crate::bootstrap::router::router(pool.clone(), Duration::hours(8));
     assert_eq!(
         request(&app, "GET", "/health", None, "", 200).await["status"],
         "ok"

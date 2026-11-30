@@ -1,6 +1,6 @@
 use sqlx::{PgPool, postgres::PgPoolOptions};
 
-pub(crate) fn connect_lazy(database_url: &str) -> Result<PgPool, &'static str> {
+pub fn connect_lazy(database_url: &str) -> Result<PgPool, &'static str> {
     let valid_scheme = database_url
         .split_once("://")
         .is_some_and(|(scheme, _)| matches!(scheme, "postgres" | "postgresql"));

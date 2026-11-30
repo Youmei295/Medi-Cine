@@ -1,7 +1,6 @@
-use super::{
-    AppState,
-    auth::{Actor, ApiError, Policy, SessionInfo, User, digest},
-};
+use super::{Actor, Policy, SessionInfo, User, digest};
+use crate::bootstrap::AppState;
+use crate::http::error::ApiError;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::{
     Json,
@@ -21,7 +20,7 @@ use tokio::sync::Semaphore;
 // Unknown accounts still pay the password-verification cost.
 const DUMMY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$MDEyMzQ1Njc4OWFiY2RlZg$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-pub(super) struct LoginLimits {
+pub(crate) struct LoginLimits {
     attempts: Mutex<(Instant, HashMap<IpAddr, u16>)>,
     workers: Arc<Semaphore>,
 }
@@ -68,14 +67,14 @@ struct Credentials {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Session {
+pub(crate) struct Session {
     access_token: String,
     token_type: &'static str,
     #[serde(flatten)]
     info: SessionInfo,
 }
 
-pub(super) async fn login(
+pub(crate) async fn login(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     input: Result<Json<serde_json::Value>, JsonRejection>,
@@ -170,7 +169,7 @@ pub(super) async fn login(
     }))
 }
 
-pub(super) async fn get_session(actor: Actor) -> Result<Json<SessionInfo>, ApiError> {
+pub(crate) async fn get_session(actor: Actor) -> Result<Json<SessionInfo>, ApiError> {
     actor
         .authorize(Policy::Session, "getSession", "self")
         .await?;
@@ -178,7 +177,7 @@ pub(super) async fn get_session(actor: Actor) -> Result<Json<SessionInfo>, ApiEr
     Ok(Json(actor.into_session()))
 }
 
-pub(super) async fn logout(
+pub(crate) async fn logout(
     State(state): State<AppState>,
     actor: Actor,
 ) -> Result<StatusCode, ApiError> {
