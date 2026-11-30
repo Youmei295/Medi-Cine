@@ -96,7 +96,7 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
             session_ttl: Duration::hours(8),
             now: Arc::new({
                 let clock = clock.clone();
-                move || DateTime::from_timestamp(clock.load(Ordering::SeqCst), 0).unwrap()
+                move || DateTime::from_timestamp(clock.load(Ordering::SeqCst), 123456789).unwrap()
             }),
             login_limits: Arc::default(),
         },
@@ -139,7 +139,7 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
         let session = request(&app, "GET", SESSION, Some(token), "", 200).await;
         assert_eq!(
             session,
-            json!({"expiresAt":"2026-11-20T18:00:00Z","user":{"id":id,"displayName":name,"email":email,"role":role,"active":true}})
+            json!({"expiresAt":"2026-11-20T18:00:00.123456Z","user":{"id":id,"displayName":name,"email":email,"role":role,"active":true}})
         );
         assert_eq!(login["user"], session["user"]);
         assert_eq!(login["expiresAt"], session["expiresAt"]);

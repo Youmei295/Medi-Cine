@@ -152,13 +152,13 @@ pub(super) async fn login(
     .await?
     .ok_or(ApiError::CREDENTIALS)?;
     user.validate()?;
-    sqlx::query(
-        "INSERT INTO http_sessions (user_id, token_digest, expires_at) VALUES ($1, $2, $3)",
+    let expires_at: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        "INSERT INTO http_sessions (user_id, token_digest, expires_at) VALUES ($1, $2, $3) RETURNING expires_at",
     )
     .bind(row.id)
     .bind(digest(&token))
     .bind(expires_at)
-    .execute(&mut *transaction)
+    .fetch_one(&mut *transaction)
     .await?;
     transaction.commit().await?;
     let info = SessionInfo { expires_at, user };
