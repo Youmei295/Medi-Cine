@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: up down psql migrate seed test reset
+.PHONY: up down psql migrate seed reseed test test-upgrade reset
 
 up:
 	docker compose up -d
@@ -19,8 +19,14 @@ migrate:
 seed:
 	bash scripts/seed.sh
 
+reseed:
+	bash scripts/seed.sh --reset
+
 test:
 	bash scripts/test_db.sh
+
+test-upgrade:
+	bash scripts/test_upgrade_v6.sh
 
 # Dev-only: destroys the named volume. Requires CONFIRM=yes
 reset:
