@@ -1,6 +1,8 @@
 -- Idempotent seed for local/dev (aligned with docs/api/openapi.yaml).
 -- password_hash values are FAKE placeholders, not for production.
--- Re-run safe via ON CONFLICT DO NOTHING.
+-- Catalog/account rows are preserved via ON CONFLICT DO NOTHING; time-sensitive
+-- showtime and promotion fixtures refresh via ON CONFLICT DO UPDATE so re-running
+-- scripts/seed.sh keeps seeded slots in the future.
 
 -- Users: 1 CUSTOMER, 1 STAFF, 1 ADMIN
 INSERT INTO users (id, email, password_hash, full_name, phone, role, status)
@@ -137,19 +139,47 @@ ON CONFLICT (seat_type_id, category) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('price_rules', 'id'), GREATEST((SELECT MAX(id) FROM price_rules), 1));
 
--- Two non-overlapping ACTIVE showtimes in Room A (15-min cleaning interval)
+-- Two non-overlapping future ACTIVE showtimes in Room A (15-min cleaning interval),
+-- anchored to UTC midnight + 2 days so re-seeding always yields upcoming slots.
+WITH base_day AS (
+  SELECT (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') + interval '2 days' AS d
+)
 INSERT INTO showtimes (
   id, movie_id, room_id, start_time, end_time,
   pricing_category, cleaning_minutes, occupied_until,
-  layout_version, capacity_snapshot, status
+  layout_version, capacity_snapshot, status,
+  cancellation_status, cancellation_reason, cancelled_at, cancelled_by
 )
 OVERRIDING SYSTEM VALUE
-VALUES
-  (1, 1, 1, '2026-11-26 10:00:00+00', '2026-11-26 12:00:00+00',
-   'EARLY',   15, '2026-11-26 12:15:00+00', 1, 20, 'ACTIVE'),
-  (2, 2, 1, '2026-11-26 13:00:00+00', '2026-11-26 14:45:00+00',
-   'WEEKDAY', 15, '2026-11-26 15:00:00+00', 1, 20, 'ACTIVE')
-ON CONFLICT (id) DO NOTHING;
+SELECT
+  v.id, v.movie_id, v.room_id,
+  b.d + v.start_offset,
+  b.d + v.end_offset,
+  v.pricing_category, 15,
+  b.d + v.end_offset + interval '15 minutes',
+  1, 20, 'ACTIVE',
+  'NONE', NULL, NULL, NULL
+FROM base_day b
+CROSS JOIN (
+  VALUES
+    (1, 1, 1, interval '10 hours', interval '12 hours',             'EARLY'),
+    (2, 2, 1, interval '13 hours', interval '14 hours 45 minutes',  'WEEKDAY')
+) AS v(id, movie_id, room_id, start_offset, end_offset, pricing_category)
+ON CONFLICT (id) DO UPDATE SET
+  movie_id            = EXCLUDED.movie_id,
+  room_id             = EXCLUDED.room_id,
+  start_time          = EXCLUDED.start_time,
+  end_time            = EXCLUDED.end_time,
+  pricing_category    = EXCLUDED.pricing_category,
+  cleaning_minutes    = EXCLUDED.cleaning_minutes,
+  occupied_until      = EXCLUDED.occupied_until,
+  layout_version      = EXCLUDED.layout_version,
+  capacity_snapshot   = EXCLUDED.capacity_snapshot,
+  status              = EXCLUDED.status,
+  cancellation_status = EXCLUDED.cancellation_status,
+  cancellation_reason = EXCLUDED.cancellation_reason,
+  cancelled_at        = EXCLUDED.cancelled_at,
+  cancelled_by        = EXCLUDED.cancelled_by;
 
 SELECT setval(pg_get_serial_sequence('showtimes', 'id'), GREATEST((SELECT MAX(id) FROM showtimes), 1));
 
@@ -161,17 +191,28 @@ JOIN seats s ON s.room_id = st.room_id AND s.retired_at IS NULL
 WHERE st.id IN (1, 2)
 ON CONFLICT (showtime_id, seat_id) DO NOTHING;
 
--- Promotions: one PERCENTAGE (basis points: 1000 = 10%), one FIXED_AMOUNT
+-- Promotions: one PERCENTAGE (basis points: 1000 = 10%), one FIXED_AMOUNT,
+-- with rolling validity window around now().
 INSERT INTO promotions (
   id, code, name, discount_type, discount_value, max_discount, min_order,
   start_at, end_at, usage_limit, per_user_limit, active
 )
 OVERRIDING SYSTEM VALUE
 VALUES
-  (1, 'SAVE10',  'Save 10%',           'PERCENTAGE',   1000,  50000, 0,
-   '2026-01-01 00:00:00+00', '2026-12-31 23:59:59+00', 100,  2,    TRUE),
-  (2, 'FLAT20K', 'Flat 20,000 VND off','FIXED_AMOUNT', 20000, NULL,  100000,
-   '2026-01-01 00:00:00+00', '2026-12-31 23:59:59+00', NULL, NULL, TRUE)
-ON CONFLICT (id) DO NOTHING;
+  (1, 'SAVE10',  'Save 10%',            'PERCENTAGE',   1000,  50000, 0,
+   now() - interval '30 days', now() + interval '365 days', 100,  2,    TRUE),
+  (2, 'FLAT20K', 'Flat 20,000 VND off', 'FIXED_AMOUNT', 20000, NULL,  100000,
+   now() - interval '30 days', now() + interval '365 days', NULL, NULL, TRUE)
+ON CONFLICT (id) DO UPDATE SET
+  name           = EXCLUDED.name,
+  discount_type  = EXCLUDED.discount_type,
+  discount_value = EXCLUDED.discount_value,
+  max_discount   = EXCLUDED.max_discount,
+  min_order      = EXCLUDED.min_order,
+  start_at       = EXCLUDED.start_at,
+  end_at         = EXCLUDED.end_at,
+  usage_limit    = EXCLUDED.usage_limit,
+  per_user_limit = EXCLUDED.per_user_limit,
+  active         = EXCLUDED.active;
 
 SELECT setval(pg_get_serial_sequence('promotions', 'id'), GREATEST((SELECT MAX(id) FROM promotions), 1));

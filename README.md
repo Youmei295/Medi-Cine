@@ -48,6 +48,12 @@ make seed
 make test
 ```
 
+Làm mới dữ liệu mẫu mà không xóa volume (`TRUNCATE ... RESTART IDENTITY` bảng nghiệp vụ, giữ `schema_migrations` và `system_settings`):
+
+```bash
+make reseed
+```
+
 Reset môi trường **dev** (xóa volume named `medi_cine_pgdata`):
 
 ```bash
@@ -61,8 +67,10 @@ make reset CONFIRM=yes
 | `make up` | Chạy Postgres 16, đợi healthcheck |
 | `make down` | Dừng container (giữ volume) |
 | `make migrate` | Chạy `sql/migrations/` theo thứ tự (idempotent) |
-| `make seed` | Nạp `sql/seed/` (idempotent) |
+| `make seed` | Nạp và làm mới `sql/seed/` (suất chiếu tương lai, fixture `PENDING` TTL 24 giờ) |
+| `make reseed` | Xóa sạch bảng nghiệp vụ rồi nạp lại `sql/seed/` (`scripts/seed.sh --reset`) |
 | `make test` | Chạy `sql/tests/` + kiểm tra đủ 34 bảng |
+| `make test-upgrade` | Kiểm thử nâng cấp dữ liệu v6 (`001`–`009` → `010`–`016`) và làm mới seed trên DB tạm |
 | `make psql` | Mở `psql` trong container |
 | `make reset CONFIRM=yes` | `down -v` → up → migrate → seed |
 

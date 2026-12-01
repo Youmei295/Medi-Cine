@@ -48,9 +48,10 @@ FROM rooms r
 ON CONFLICT (room_id, layout_version) DO NOTHING;
 
 -- ===== tickets (ADR-04: TicketStatus = UNUSED | USED | CANCELLED; qrText <= 2048) =====
-UPDATE tickets SET status = 'UNUSED' WHERE status = 'VALID';
-
+-- Gỡ CHECK cũ trước khi đổi VALID -> UNUSED
 ALTER TABLE tickets DROP CONSTRAINT ck_tickets_status;
+
+UPDATE tickets SET status = 'UNUSED' WHERE status = 'VALID';
 
 ALTER TABLE tickets
   ALTER COLUMN qr_code TYPE VARCHAR(2048),
@@ -152,9 +153,10 @@ CREATE TABLE notifications (
 );
 
 -- ===== email_logs: đồng bộ enum type với notifications =====
-UPDATE email_logs SET type = 'BOOKING_CONFIRMED' WHERE type = 'BOOKING_CONFIRMATION';
-
+-- Gỡ CHECK cũ trước khi đổi BOOKING_CONFIRMATION -> BOOKING_CONFIRMED
 ALTER TABLE email_logs DROP CONSTRAINT ck_email_logs_type;
+
+UPDATE email_logs SET type = 'BOOKING_CONFIRMED' WHERE type = 'BOOKING_CONFIRMATION';
 
 ALTER TABLE email_logs
   ADD CONSTRAINT ck_email_logs_type CHECK (
