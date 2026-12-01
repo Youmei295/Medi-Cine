@@ -26,7 +26,7 @@ use crate::{
     },
     http::{
         auth::{AuthenticatedActor, BoxFuture, StaffActor},
-        error::{ApiError, ErrorDetail},
+        v1_error::{ApiError, ErrorDetail},
         extract::{StrictJson, ValidatedQuery},
         pagination::{CursorToken, Page, parse_page_limit},
         request_id::is_valid_opaque_id,

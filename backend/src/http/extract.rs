@@ -7,7 +7,7 @@ use axum::{
 };
 use serde::de::DeserializeOwned;
 
-use crate::http::error::{ApiError, ErrorDetail};
+use crate::http::v1_error::{ApiError, ErrorDetail};
 
 /// Strict JSON body extractor aligned with API_GUIDE transport rules:
 /// - Malformed JSON syntax or missing/wrong `Content-Type` -> `400 MALFORMED_JSON`

@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::http::error::ApiError;
+use crate::http::v1_error::ApiError;
 
 pub const DEFAULT_PAGE_LIMIT: u32 = 20;
 pub const MIN_PAGE_LIMIT: u32 = 1;
