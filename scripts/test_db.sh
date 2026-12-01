@@ -6,6 +6,12 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+_ENV_POSTGRES_USER="${POSTGRES_USER:-}"
+_ENV_POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
+_ENV_POSTGRES_DB="${POSTGRES_DB:-}"
+_ENV_POSTGRES_HOST="${POSTGRES_HOST:-}"
+_ENV_POSTGRES_PORT="${POSTGRES_PORT:-}"
+
 if [[ -f .env ]]; then
   set -a
   # shellcheck disable=SC1091
@@ -13,11 +19,21 @@ if [[ -f .env ]]; then
   set +a
 fi
 
-POSTGRES_USER="${POSTGRES_USER:-medi_cine}"
-POSTGRES_DB="${POSTGRES_DB:-medi_cine}"
+POSTGRES_USER="${_ENV_POSTGRES_USER:-${POSTGRES_USER:-medi_cine}}"
+POSTGRES_PASSWORD="${_ENV_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:-}}"
+POSTGRES_DB="${_ENV_POSTGRES_DB:-${POSTGRES_DB:-medi_cine}}"
+POSTGRES_HOST="${_ENV_POSTGRES_HOST:-${POSTGRES_HOST:-localhost}}"
+POSTGRES_PORT="${_ENV_POSTGRES_PORT:-${POSTGRES_PORT:-5432}}"
 
 psql_cmd() {
-  docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
+  if [[ -n "${POSTGRES_CONTAINER:-}" ]]; then
+    docker exec -i "$POSTGRES_CONTAINER" psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
+  elif docker compose ps --status running --services 2>/dev/null | grep -qx postgres; then
+    docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
+  else
+    PGPASSWORD="$POSTGRES_PASSWORD" psql -v ON_ERROR_STOP=1 \
+      -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
+  fi
 }
 
 pass=0
