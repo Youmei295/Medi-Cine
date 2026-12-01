@@ -8,6 +8,9 @@ use axum::{
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::http::v1_error::V1ErrorRendered;
+pub use crate::http::v1_error::{ErrorBody, ErrorContext, ErrorDetail};
+
 #[derive(Clone)]
 pub(crate) struct RequestId(pub String);
 
@@ -45,7 +48,8 @@ pub(super) async fn correlate(mut req: Request, next: Next) -> Response {
     req.extensions_mut().insert(RequestId(id.clone()));
     let mut response = next.run(req).await;
     let status = response.status();
-    if status.is_client_error() || status.is_server_error() {
+    let already_rendered_v1 = response.extensions().get::<V1ErrorRendered>().is_some();
+    if !already_rendered_v1 && (status.is_client_error() || status.is_server_error()) {
         let code = response
             .extensions()
             .get::<ApiError>()
@@ -80,9 +84,11 @@ pub(super) async fn correlate(mut req: Request, next: Next) -> Response {
         }
         *response.body_mut() = body.into_body();
     }
-    response
-        .headers_mut()
-        .insert("x-request-id", id.parse().unwrap());
+    if !response.headers().contains_key("x-request-id")
+        && let Ok(val) = id.parse()
+    {
+        response.headers_mut().insert("x-request-id", val);
+    }
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
