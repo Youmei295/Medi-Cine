@@ -19,4 +19,5 @@ tower-http = { version = "0.6", features = ["trace", "timeout"] }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
 tower = { version = "0.5", features = ["util"] }
