@@ -1,10 +1,10 @@
-# MEDI-CINE — Ghi chú database (Schema v6 + API Alignment 010–015)
+# MEDI-CINE — Ghi chú database (Schema v6 + API Alignment 010–016)
 
 Từ migration `010`–`015`, database lấy **`docs/api/openapi.yaml`** (cùng `DECISIONS.md`, `API_GUIDE.md`, `STATE_AND_EVENTS.md`) làm nguồn chuẩn. Các migration cũ `001`–`009` được giữ nguyên để đảm bảo nâng cấp không phá vỡ lịch sử.
 
-Tổng số bảng hiện tại: **33 bảng** (không tính `schema_migrations`).
+Tổng số bảng hiện tại: **34 bảng** (không tính `schema_migrations`).
 
-## A. Các thay đổi chính từ migration 010–015
+## A. Các thay đổi chính từ migration 010–016
 
 | Migration | Nội dung |
 |---|---|
@@ -14,6 +14,7 @@ Tổng số bảng hiện tại: **33 bảng** (không tính `schema_migrations`
 | `013_api_holds_quotes_bookings.sql` | Thêm `seat_holds` và `quotes`; đổi `showtime_seats.held_booking_id` → `held_hold_id`; `bookings`: `hold_id UNIQUE`, `quote_id`, `quote_snapshot`, `ticket_issuance_status`, `resolution_status`, `failure_reason`, `PAID` → `SUCCESS`; `booking_items`: `unit_price`, `discount_amount`, `price` (payable); `payments`: `UNIQUE(booking_id)`, tách `refund_status`/`refunded_amount`, thêm trường xác minh/đối soát VNPAY; thêm `payment_events` (IPN inbox + SHA-256 fingerprint dedup); `refunds`: hỗ trợ `AWAITING_APPROVAL`, `processed_by` nullable, thêm `requested_by`/`approved_by` |
 | `014_api_tickets_notifications_push.sql` | Thêm `room_layout_versions` (snapshot bất biến theo `layout_version`, ADR-13); `tickets`: `qr_code` 2048, `VALID` → `UNUSED`; `ticket_scans`: `showtime_id`, `attempt_id`, `reason`, `is_admission` + partial unique 1 admission/ticket và 1 attempt/actor; thêm `notifications` (UC16), đồng bộ `email_logs.type`, thêm `push_subscriptions` (UC20) |
 | `015_api_indexes.sql` | Indexes cho các bảng và cột truy vấn mới; bỏ `ix_payments_booking_id` (đã phủ bởi `uq_payments_booking_id`) |
+| `016_user_permissions.sql` | BE-01 thêm các quyền độc lập SHOWTIME_CANCEL và REFUND_APPROVE cho tài khoản |
 
 ## B. Việc backend phải xử lý (không làm bằng trigger DB)
 

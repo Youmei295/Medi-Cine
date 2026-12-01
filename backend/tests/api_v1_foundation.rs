@@ -11,10 +11,10 @@ use medi_cine_backend::{
     http::{
         self,
         auth::{AdminActor, AuthenticatedActor, CustomerActor, DbSessionVerifier, StaffActor},
-        error::{ApiError, ErrorBody},
         extract::{StrictJson, ValidatedQuery},
         pagination::{Page, parse_page_limit},
         request_id::{REQUEST_ID_HEADER, is_valid_opaque_id, request_id_middleware},
+        v1_error::{ApiError, ErrorBody},
     },
     state::AppState,
 };
