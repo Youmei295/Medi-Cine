@@ -1,26 +1,19 @@
 pub mod auth;
-mod error;
+pub(crate) mod error;
+pub mod extractors;
 mod health;
-mod sessions;
+pub mod middleware;
 
 use axum::{
     Json, Router,
     extract::FromRef,
-    middleware,
+    middleware as axum_middleware,
     routing::{get, post},
 };
-use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use std::sync::Arc;
 
-#[derive(Clone)]
-pub struct AppState {
-    pool: PgPool,
-    session_ttl: Duration,
-    now: Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>,
-    login_limits: Arc<sessions::LoginLimits>,
-}
+use crate::bootstrap::AppState;
 
 impl FromRef<AppState> for PgPool {
     fn from_ref(state: &AppState) -> Self {
@@ -28,32 +21,24 @@ impl FromRef<AppState> for PgPool {
     }
 }
 
-pub fn router(pool: PgPool, session_ttl: Duration) -> Router {
-    application(
-        AppState {
-            pool,
-            session_ttl,
-            now: Arc::new(Utc::now),
-            login_limits: Arc::default(),
-        },
-        Router::new(),
-    )
+pub(crate) fn build(state: AppState, additional: Router<AppState>) -> Router {
+    routes(state, additional)
 }
 
-fn application(state: AppState, additional: Router<AppState>) -> Router {
+fn routes(state: AppState, additional: Router<AppState>) -> Router {
     let api = Router::new()
         .route("/capabilities", get(capabilities))
-        .route("/auth/sessions", post(sessions::login))
+        .route("/auth/sessions", post(crate::modules::identity::login))
         .route(
             "/auth/session",
-            get(sessions::get_session).delete(sessions::logout),
+            get(crate::modules::identity::get_session).delete(crate::modules::identity::logout),
         );
     Router::new()
         .route("/health", get(health::liveness))
         .route("/ready", get(health::readiness))
         .nest("/api/v1", api)
         .merge(additional)
-        .layer(middleware::from_fn(error::correlate))
+        .layer(axum_middleware::from_fn(error::correlate))
         .with_state(state)
 }
 
