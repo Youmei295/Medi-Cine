@@ -20,27 +20,6 @@ CREATE TABLE seat_holds (
   CONSTRAINT ck_seat_holds_expires_after_created CHECK (expires_at > created_at)
 );
 
--- ===== showtime_seats: chuyển FK giữ ghế từ bookings sang seat_holds =====
-ALTER TABLE showtime_seats DROP CONSTRAINT ck_showtime_seats_held_fields;
-ALTER TABLE showtime_seats DROP CONSTRAINT fk_showtime_seats_held_booking_id;
-ALTER TABLE showtime_seats DROP COLUMN held_booking_id;
-
-ALTER TABLE showtime_seats
-  ADD COLUMN held_hold_id BIGINT;
-
-ALTER TABLE showtime_seats
-  ADD CONSTRAINT fk_showtime_seats_held_hold_id
-    FOREIGN KEY (held_hold_id) REFERENCES seat_holds (id) ON DELETE RESTRICT,
-  ADD CONSTRAINT ck_showtime_seats_held_fields CHECK (
-    (status = 'HELD'
-      AND held_hold_id IS NOT NULL
-      AND held_until IS NOT NULL)
-    OR (status = 'AVAILABLE'
-      AND held_hold_id IS NULL
-      AND held_until IS NULL)
-    OR (status = 'SOLD')
-  );
-
 -- ===== quotes (UC03/UC18: báo giá bất biến cho một seat_hold) =====
 CREATE TABLE quotes (
   id                 BIGINT GENERATED ALWAYS AS IDENTITY,
@@ -80,50 +59,6 @@ CREATE TABLE quotes (
   CONSTRAINT ck_quotes_expires_after_created CHECK (expires_at > created_at)
 );
 
--- ===== bookings (ADR-03, ADR-06, ADR-07) =====
--- Map trạng thái cũ sang API BookingStatus: PAID -> SUCCESS, CANCELLED -> EXPIRED
-UPDATE bookings SET status = 'SUCCESS' WHERE status = 'PAID';
-UPDATE bookings SET status = 'EXPIRED' WHERE status = 'CANCELLED';
-
-ALTER TABLE bookings DROP CONSTRAINT ck_bookings_status;
-ALTER TABLE bookings DROP CONSTRAINT ck_bookings_subtotal;
-ALTER TABLE bookings DROP CONSTRAINT ck_bookings_discount_amount;
-ALTER TABLE bookings DROP CONSTRAINT ck_bookings_total_amount;
-ALTER TABLE bookings DROP CONSTRAINT ck_bookings_totals;
-
-ALTER TABLE bookings
-  ALTER COLUMN subtotal        TYPE BIGINT USING round(subtotal)::BIGINT,
-  ALTER COLUMN discount_amount TYPE BIGINT USING round(discount_amount)::BIGINT,
-  ALTER COLUMN total_amount    TYPE BIGINT USING round(total_amount)::BIGINT,
-  ADD COLUMN public_id              UUID        NOT NULL DEFAULT gen_random_uuid(),
-  ADD COLUMN hold_id                BIGINT      NOT NULL,
-  ADD COLUMN quote_id               BIGINT      NOT NULL,
-  ADD COLUMN quote_snapshot         JSONB       NOT NULL,
-  ADD COLUMN failure_reason         VARCHAR(80),
-  ADD COLUMN ticket_issuance_status VARCHAR(20) NOT NULL DEFAULT 'NOT_REQUESTED',
-  ADD COLUMN resolution_status      VARCHAR(20) NOT NULL DEFAULT 'NONE';
-
-ALTER TABLE bookings
-  ADD CONSTRAINT uq_bookings_public_id UNIQUE (public_id),
-  ADD CONSTRAINT uq_bookings_hold_id UNIQUE (hold_id),
-  ADD CONSTRAINT fk_bookings_hold_id
-    FOREIGN KEY (hold_id) REFERENCES seat_holds (id) ON DELETE RESTRICT,
-  ADD CONSTRAINT fk_bookings_quote_id
-    FOREIGN KEY (quote_id) REFERENCES quotes (id) ON DELETE RESTRICT,
-  ADD CONSTRAINT ck_bookings_status
-    CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED', 'EXPIRED')),
-  ADD CONSTRAINT ck_bookings_subtotal CHECK (subtotal >= 0),
-  ADD CONSTRAINT ck_bookings_discount_amount CHECK (discount_amount >= 0),
-  ADD CONSTRAINT ck_bookings_total_amount CHECK (total_amount >= 0),
-  ADD CONSTRAINT ck_bookings_totals CHECK (
-    total_amount = subtotal - discount_amount
-    AND discount_amount <= subtotal
-  ),
-  ADD CONSTRAINT ck_bookings_ticket_issuance_status
-    CHECK (ticket_issuance_status IN ('NOT_REQUESTED', 'PENDING', 'READY', 'RETRYING')),
-  ADD CONSTRAINT ck_bookings_resolution_status
-    CHECK (resolution_status IN ('NONE', 'REQUIRED', 'IN_PROGRESS', 'RESOLVED'));
-
 -- ===== booking_items: chi tiết PriceLine (unitPrice, discount, payable) =====
 ALTER TABLE booking_items DROP CONSTRAINT ck_booking_items_price;
 
@@ -146,8 +81,250 @@ ALTER TABLE booking_items
     AND price = unit_price - discount_amount
   );
 
+-- ===== bookings (ADR-03, ADR-06, ADR-07) =====
+-- Gỡ CHECK cũ trước khi map trạng thái PAID -> SUCCESS, CANCELLED -> EXPIRED
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_status;
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_subtotal;
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_discount_amount;
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_total_amount;
+ALTER TABLE bookings DROP CONSTRAINT ck_bookings_totals;
+
+UPDATE bookings SET status = 'SUCCESS' WHERE status = 'PAID';
+UPDATE bookings SET status = 'EXPIRED' WHERE status = 'CANCELLED';
+
+-- Thêm hold_id, quote_id, quote_snapshot ở dạng nullable để backfill dữ liệu cũ trước khi đặt NOT NULL
+ALTER TABLE bookings
+  ALTER COLUMN subtotal        TYPE BIGINT USING round(subtotal)::BIGINT,
+  ALTER COLUMN discount_amount TYPE BIGINT USING round(discount_amount)::BIGINT,
+  ALTER COLUMN total_amount    TYPE BIGINT USING round(total_amount)::BIGINT,
+  ADD COLUMN public_id              UUID        NOT NULL DEFAULT gen_random_uuid(),
+  ADD COLUMN hold_id                BIGINT,
+  ADD COLUMN quote_id               BIGINT,
+  ADD COLUMN quote_snapshot         JSONB,
+  ADD COLUMN failure_reason         VARCHAR(80),
+  ADD COLUMN ticket_issuance_status VARCHAR(20) NOT NULL DEFAULT 'NOT_REQUESTED',
+  ADD COLUMN resolution_status      VARCHAR(20) NOT NULL DEFAULT 'NONE';
+
+UPDATE bookings
+SET discount_amount = LEAST(discount_amount, subtotal),
+    total_amount    = subtotal - LEAST(discount_amount, subtotal)
+WHERE total_amount <> subtotal - discount_amount
+   OR discount_amount > subtotal;
+
+UPDATE bookings b
+SET ticket_issuance_status = 'READY'
+WHERE b.status = 'SUCCESS'
+  AND EXISTS (
+    SELECT 1
+    FROM booking_items bi
+    JOIN tickets t ON t.booking_item_id = bi.id
+    WHERE bi.booking_id = b.id
+  );
+
+-- Backfill 1-1 seat_holds, quotes và quote_snapshot cho các booking đã có từ schema v6
+DO $$
+DECLARE
+  b                RECORD;
+  v_showtime_id    BIGINT;
+  v_hold_status    VARCHAR(20);
+  v_expires_at     TIMESTAMPTZ;
+  v_hold_id        BIGINT;
+  v_quote_id       BIGINT;
+  v_promo_code     VARCHAR(40);
+  v_promo_version  INTEGER;
+  v_items_snapshot JSONB;
+  v_snapshot       JSONB;
+BEGIN
+  FOR b IN
+    SELECT id, user_id, promotion_id, subtotal, discount_amount, total_amount,
+           status, created_at, expires_at
+    FROM bookings
+    WHERE hold_id IS NULL
+    ORDER BY id
+  LOOP
+    SELECT ss.showtime_id
+    INTO v_showtime_id
+    FROM booking_items bi
+    JOIN showtime_seats ss ON ss.id = bi.showtime_seat_id
+    WHERE bi.booking_id = b.id
+    ORDER BY bi.id
+    LIMIT 1;
+
+    IF v_showtime_id IS NULL THEN
+      SELECT ss.showtime_id
+      INTO v_showtime_id
+      FROM showtime_seats ss
+      WHERE ss.held_booking_id = b.id
+      ORDER BY ss.id
+      LIMIT 1;
+    END IF;
+
+    IF v_showtime_id IS NULL THEN
+      SELECT id INTO v_showtime_id FROM showtimes ORDER BY id LIMIT 1;
+    END IF;
+
+    IF v_showtime_id IS NULL THEN
+      RAISE EXCEPTION 'Cannot backfill booking %: no showtimes exist to attach seat_hold', b.id;
+    END IF;
+
+    v_hold_status := CASE b.status
+      WHEN 'SUCCESS' THEN 'CONSUMED'
+      WHEN 'PENDING' THEN 'ACTIVE'
+      WHEN 'FAILED'  THEN 'RELEASED'
+      ELSE 'EXPIRED'
+    END;
+
+    v_expires_at := GREATEST(b.expires_at, b.created_at + interval '1 second');
+
+    INSERT INTO seat_holds (user_id, showtime_id, status, created_at, expires_at)
+    VALUES (b.user_id, v_showtime_id, v_hold_status, b.created_at, v_expires_at)
+    RETURNING id INTO v_hold_id;
+
+    v_promo_code := NULL;
+    v_promo_version := NULL;
+    IF b.promotion_id IS NOT NULL THEN
+      SELECT code, version
+      INTO v_promo_code, v_promo_version
+      FROM promotions
+      WHERE id = b.promotion_id;
+    END IF;
+
+    SELECT COALESCE(
+      jsonb_agg(
+        jsonb_build_object(
+          'seatLabel', s.label,
+          'seatType', st.name,
+          'unitPrice', bi.unit_price,
+          'discount', bi.discount_amount,
+          'payable', bi.price
+        )
+        ORDER BY bi.id
+      ),
+      '[]'::jsonb
+    )
+    INTO v_items_snapshot
+    FROM booking_items bi
+    JOIN showtime_seats ss ON ss.id = bi.showtime_seat_id
+    JOIN seats s ON s.id = ss.seat_id
+    JOIN seat_types st ON st.id = s.seat_type_id
+    WHERE bi.booking_id = b.id;
+
+    v_snapshot := jsonb_build_object(
+      'migratedFromV6', TRUE,
+      'currency', 'VND',
+      'subtotal', b.subtotal,
+      'discount', b.discount_amount,
+      'total', b.total_amount,
+      'items', v_items_snapshot
+    );
+
+    INSERT INTO quotes (
+      hold_id, showtime_id, promotion_id, promotion_code,
+      pricing_version, promotion_version,
+      subtotal, discount_amount, total_amount, currency,
+      snapshot, created_at, expires_at
+    )
+    VALUES (
+      v_hold_id, v_showtime_id, b.promotion_id, v_promo_code,
+      1, v_promo_version,
+      b.subtotal, b.discount_amount, b.total_amount, 'VND',
+      v_snapshot, b.created_at, v_expires_at
+    )
+    RETURNING id INTO v_quote_id;
+
+    UPDATE bookings
+    SET hold_id        = v_hold_id,
+        quote_id       = v_quote_id,
+        quote_snapshot = v_snapshot
+    WHERE id = b.id;
+  END LOOP;
+END;
+$$;
+
+ALTER TABLE bookings
+  ALTER COLUMN hold_id        SET NOT NULL,
+  ALTER COLUMN quote_id       SET NOT NULL,
+  ALTER COLUMN quote_snapshot SET NOT NULL;
+
+ALTER TABLE bookings
+  ADD CONSTRAINT uq_bookings_public_id UNIQUE (public_id),
+  ADD CONSTRAINT uq_bookings_hold_id UNIQUE (hold_id),
+  ADD CONSTRAINT fk_bookings_hold_id
+    FOREIGN KEY (hold_id) REFERENCES seat_holds (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT fk_bookings_quote_id
+    FOREIGN KEY (quote_id) REFERENCES quotes (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT ck_bookings_status
+    CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED', 'EXPIRED')),
+  ADD CONSTRAINT ck_bookings_subtotal CHECK (subtotal >= 0),
+  ADD CONSTRAINT ck_bookings_discount_amount CHECK (discount_amount >= 0),
+  ADD CONSTRAINT ck_bookings_total_amount CHECK (total_amount >= 0),
+  ADD CONSTRAINT ck_bookings_totals CHECK (
+    total_amount = subtotal - discount_amount
+    AND discount_amount <= subtotal
+  ),
+  ADD CONSTRAINT ck_bookings_ticket_issuance_status
+    CHECK (ticket_issuance_status IN ('NOT_REQUESTED', 'PENDING', 'READY', 'RETRYING')),
+  ADD CONSTRAINT ck_bookings_resolution_status
+    CHECK (resolution_status IN ('NONE', 'REQUIRED', 'IN_PROGRESS', 'RESOLVED'));
+
+-- ===== showtime_seats: chuyển FK giữ ghế từ bookings sang seat_holds (sau khi backfill bookings.hold_id) =====
+ALTER TABLE showtime_seats DROP CONSTRAINT ck_showtime_seats_held_fields;
+
+ALTER TABLE showtime_seats
+  ADD COLUMN held_hold_id BIGINT;
+
+-- Ghế HELD thuộc booking PENDING -> giữ nguyên HELD và nối sang seat_holds mới
+UPDATE showtime_seats ss
+SET held_hold_id = b.hold_id,
+    held_until   = COALESCE(ss.held_until, b.expires_at)
+FROM bookings b
+WHERE ss.status = 'HELD'
+  AND ss.held_booking_id = b.id
+  AND b.status = 'PENDING';
+
+-- Ghế HELD nhưng booking đã thanh toán thành công -> chuẩn hóa sang SOLD
+UPDATE showtime_seats ss
+SET status       = 'SOLD',
+    held_hold_id = NULL,
+    held_until   = NULL
+FROM bookings b
+WHERE ss.status = 'HELD'
+  AND ss.held_booking_id = b.id
+  AND b.status = 'SUCCESS';
+
+-- Ghế HELD còn lại (booking đã FAILED/EXPIRED hoặc không có mapping) -> giải phóng về AVAILABLE
+UPDATE showtime_seats
+SET status       = 'AVAILABLE',
+    held_hold_id = NULL,
+    held_until   = NULL
+WHERE status = 'HELD'
+  AND held_hold_id IS NULL;
+
+-- Chuẩn hóa ghế AVAILABLE không còn thông tin giữ ghế
+UPDATE showtime_seats
+SET held_hold_id = NULL,
+    held_until   = NULL
+WHERE status = 'AVAILABLE'
+  AND (held_hold_id IS NOT NULL OR held_until IS NOT NULL);
+
+ALTER TABLE showtime_seats DROP CONSTRAINT fk_showtime_seats_held_booking_id;
+ALTER TABLE showtime_seats DROP COLUMN held_booking_id;
+
+ALTER TABLE showtime_seats
+  ADD CONSTRAINT fk_showtime_seats_held_hold_id
+    FOREIGN KEY (held_hold_id) REFERENCES seat_holds (id) ON DELETE RESTRICT,
+  ADD CONSTRAINT ck_showtime_seats_held_fields CHECK (
+    (status = 'HELD'
+      AND held_hold_id IS NOT NULL
+      AND held_until IS NOT NULL)
+    OR (status = 'AVAILABLE'
+      AND held_hold_id IS NULL
+      AND held_until IS NULL)
+    OR (status = 'SOLD')
+  );
+
 -- ===== payments (ADR-05, ADR-06, Q-01, Q-03) =====
--- Tách trạng thái hoàn tiền khỏi payments.status
+-- Tách trạng thái hoàn tiền khỏi payments.status và backfill expires_at trước khi đặt NOT NULL
 ALTER TABLE payments DROP CONSTRAINT ck_payments_status;
 ALTER TABLE payments DROP CONSTRAINT ck_payments_amount;
 
@@ -159,7 +336,7 @@ ALTER TABLE payments
   ADD COLUMN verification_status    VARCHAR(20)   NOT NULL DEFAULT 'UNVERIFIED',
   ADD COLUMN session_status         VARCHAR(20)   NOT NULL DEFAULT 'CREATING',
   ADD COLUMN checkout_url           VARCHAR(2048),
-  ADD COLUMN expires_at             TIMESTAMPTZ   NOT NULL,
+  ADD COLUMN expires_at             TIMESTAMPTZ,
   ADD COLUMN reconciliation_status  VARCHAR(20)   NOT NULL DEFAULT 'NONE',
   ADD COLUMN resolution_reason      VARCHAR(100),
   ADD COLUMN provider_txn_no        VARCHAR(255),
@@ -170,6 +347,70 @@ UPDATE payments
 SET refund_status = 'REFUNDED',
     status        = 'SUCCESS'
 WHERE status IN ('REFUNDED', 'PARTIALLY_REFUNDED');
+
+UPDATE payments
+SET provider_outcome    = CASE status WHEN 'SUCCESS' THEN 'SUCCESS' WHEN 'FAILED' THEN 'FAILED' ELSE provider_outcome END,
+    verification_status = CASE WHEN status IN ('SUCCESS', 'FAILED') THEN 'VERIFIED' ELSE verification_status END,
+    session_status      = CASE WHEN status IN ('SUCCESS', 'FAILED') THEN 'READY' ELSE session_status END
+WHERE status IN ('SUCCESS', 'FAILED');
+
+UPDATE payments p
+SET expires_at = COALESCE(b.expires_at, p.paid_at, now())
+FROM bookings b
+WHERE b.id = p.booking_id
+  AND p.expires_at IS NULL;
+
+UPDATE payments
+SET expires_at = COALESCE(paid_at, now())
+WHERE expires_at IS NULL;
+
+-- ADR-06: mỗi booking giữ 1 payment có thẩm quyền trước khi bật UNIQUE(booking_id)
+WITH ranked AS (
+  SELECT p.id,
+         first_value(p.id) OVER (
+           PARTITION BY p.booking_id
+           ORDER BY
+             (p.status = 'SUCCESS') DESC,
+             EXISTS (SELECT 1 FROM refunds rf WHERE rf.payment_id = p.id) DESC,
+             p.paid_at DESC NULLS LAST,
+             p.id DESC
+         ) AS keep_id
+  FROM payments p
+)
+UPDATE refunds rf
+SET payment_id = r.keep_id
+FROM ranked r
+WHERE rf.payment_id = r.id
+  AND r.id <> r.keep_id;
+
+DELETE FROM payments p
+USING (
+  SELECT p2.id,
+         row_number() OVER (
+           PARTITION BY p2.booking_id
+           ORDER BY
+             (p2.status = 'SUCCESS') DESC,
+             EXISTS (SELECT 1 FROM refunds rf WHERE rf.payment_id = p2.id) DESC,
+             p2.paid_at DESC NULLS LAST,
+             p2.id DESC
+         ) AS rn
+  FROM payments p2
+) r
+WHERE p.id = r.id
+  AND r.rn > 1;
+
+UPDATE payments p
+SET refunded_amount = LEAST(
+      p.amount,
+      COALESCE(
+        (SELECT round(sum(rf.amount))::BIGINT FROM refunds rf WHERE rf.payment_id = p.id AND rf.status = 'SUCCESS'),
+        0
+      )
+    )
+WHERE EXISTS (SELECT 1 FROM refunds rf WHERE rf.payment_id = p.id AND rf.status = 'SUCCESS');
+
+ALTER TABLE payments
+  ALTER COLUMN expires_at SET NOT NULL;
 
 ALTER TABLE payments
   ADD CONSTRAINT uq_payments_public_id UNIQUE (public_id),

@@ -42,6 +42,10 @@ SET capacity_snapshot = (
 )
 WHERE st.status IN ('ACTIVE', 'FINISHED');
 
+-- Gỡ CHECK cũ trước khi đổi trạng thái FINISHED -> COMPLETED
+ALTER TABLE showtimes DROP CONSTRAINT ck_showtimes_status;
+ALTER TABLE showtimes DROP CONSTRAINT ex_showtimes_no_overlap;
+
 -- API ShowtimeStatus dùng COMPLETED thay cho FINISHED
 UPDATE showtimes SET status = 'COMPLETED' WHERE status = 'FINISHED';
 UPDATE showtimes SET cancellation_status = 'COMPLETED' WHERE status = 'CANCELLED';
@@ -52,9 +56,6 @@ ALTER TABLE showtimes
   ALTER COLUMN cleaning_minutes SET DEFAULT 15,
   ALTER COLUMN occupied_until   SET NOT NULL,
   ALTER COLUMN layout_version   SET NOT NULL;
-
-ALTER TABLE showtimes DROP CONSTRAINT ck_showtimes_status;
-ALTER TABLE showtimes DROP CONSTRAINT ex_showtimes_no_overlap;
 
 ALTER TABLE showtimes
   ADD CONSTRAINT uq_showtimes_public_id UNIQUE (public_id),
