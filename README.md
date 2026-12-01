@@ -23,6 +23,11 @@ Apply migrations with `make migrate` before login. Provision accounts with Argon
 
 For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with database creation privileges and run `cargo test --locked --manifest-path backend/Cargo.toml`. SQLx creates and migrates a separate database per test.
 
+BE-04 adds real HTTP staff-session tests and UUID cinema fixtures. Discovery
+acceptance awaits catalogue and scheduling integration; its ignored suite must
+be run explicitly on the shared build before acceptance. See the
+[BE-04 handoff](docs/test/BE-04-handoff.md) for results and reproduction commands.
+
 Set `DATABASE_URL` to a PostgreSQL connection URL. `BIND_ADDR` is optional and defaults to `127.0.0.1:3000`.
 
 ## Database (PostgreSQL 16)
