@@ -682,3 +682,247 @@ async fn uc12_concurrent_confirmations_and_cancel_race() {
     assert_eq!(blocked.status(), StatusCode::CONFLICT);
     assert_eq!(cancel_store.admission_count(), 0);
 }
+
+#[tokio::test]
+#[ignore = "Requires running PostgreSQL with migrations 001-015 and seeds 001-002 applied"]
+async fn be06_end_to_end_on_real_postgres_seed() {
+    use sqlx::Row;
+
+    let pool = common::connect_test_db().await;
+
+    // Fetch seeded Booking 2 (SUCCESS), Ticket 1 (UNUSED), and Showtime 1
+    let row = sqlx::query(
+        r#"
+        SELECT
+            b.public_id  AS booking_id,
+            t.public_id  AS ticket_id,
+            sh.public_id AS showtime_id,
+            sh.start_time
+        FROM tickets t
+        JOIN booking_items bi  ON bi.id = t.booking_item_id
+        JOIN bookings b        ON b.id  = bi.booking_id
+        JOIN showtime_seats ss ON ss.id = bi.showtime_seat_id
+        JOIN showtimes sh      ON sh.id = ss.showtime_id
+        WHERE t.id = 1
+        "#,
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("Seeded ticket id=1 must exist");
+
+    let booking_id: Uuid = row.try_get("booking_id").unwrap();
+    let ticket_id: Uuid = row.try_get("ticket_id").unwrap();
+    let showtime_id: Uuid = row.try_get("showtime_id").unwrap();
+    let starts_at: DateTime<Utc> = row.try_get("start_time").unwrap();
+
+    // Ensure clean starting state for ticket id=1
+    sqlx::query("DELETE FROM ticket_scans WHERE ticket_id = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM idempotency_keys WHERE operation_id = 'confirmAdmission'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE tickets SET status = 'UNUSED', used_at = NULL WHERE id = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let customer_token = common::insert_test_session(&pool, 1).await;
+    let staff_token = common::insert_test_session(&pool, 2).await;
+
+    // Set server clock inside [starts_at - 30m, starts_at + 15m)
+    let clock = Arc::new(FixedClock::new(starts_at - Duration::minutes(10)));
+    let state = AppState::new(pool.clone()).with_clock(clock);
+
+    // 1. JOB-TICKET-ISSUE idempotent run on seeded SUCCESS booking id=2
+    let issuance = state
+        .tickets
+        .issue_tickets_for_booking(2)
+        .await
+        .expect("Idempotent issuance should succeed");
+    assert!(issuance.ready);
+    assert_eq!(issuance.expected_seats, 1);
+    assert_eq!(issuance.issued_tickets, 1);
+
+    let app = http::router(state);
+
+    // 2. UC05: Customer reads ticket list, detail, PDF, and QR PNG via real PgTicketStore
+    let list_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/bookings/{booking_id}/tickets"))
+                .header(header::AUTHORIZATION, format!("Bearer {customer_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let page: Page<TicketDto> = common::read_json(list_resp).await;
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].id, ticket_id.to_string());
+
+    let pdf_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/tickets/{ticket_id}/download"))
+                .header(header::AUTHORIZATION, format!("Bearer {customer_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pdf_resp.status(), StatusCode::OK);
+    let pdf_bytes = pdf_resp.into_body().collect().await.unwrap().to_bytes();
+    assert!(pdf_bytes.starts_with(b"%PDF-1.4\n"));
+
+    let qr_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/tickets/{ticket_id}/qr"))
+                .header(header::AUTHORIZATION, format!("Bearer {customer_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(qr_resp.status(), StatusCode::OK);
+    let png_bytes = qr_resp.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&png_bytes[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+
+    // 3. UC19: Staff read-only lookup via real PgAdmissionStore
+    let lookup_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/staff/ticket-lookups")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {staff_token}"))
+                .body(Body::from(format!(
+                    r#"{{"ticketIdentifier":"{ticket_id}"}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(lookup_resp.status(), StatusCode::OK);
+    let lookup: TicketLookupDto = common::read_json(lookup_resp).await;
+    assert_eq!(lookup.status, TicketStatus::Unused);
+
+    // 4. UC12: Preview -> VALID, Confirm -> 201, Replay -> 200, Duplicate -> 409
+    let preview_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/staff/admission-validations")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {staff_token}"))
+                .body(Body::from(format!(
+                    r#"{{"showtimeId":"{showtime_id}","ticketIdentifier":"{ticket_id}"}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(preview_resp.status(), StatusCode::OK);
+    let preview: AdmissionPreviewDto = common::read_json(preview_resp).await;
+    assert_eq!(preview.result, AdmissionPreviewResult::Valid);
+
+    let confirm_body = format!(
+        r#"{{"attemptId":"att_pg_seed_01","showtimeId":"{showtime_id}","ticketIdentifier":"{ticket_id}"}}"#
+    );
+    let confirm_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/staff/admissions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("Idempotency-Key", "pg_seed_checkin_key_0001")
+                .header(header::AUTHORIZATION, format!("Bearer {staff_token}"))
+                .body(Body::from(confirm_body.clone()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(confirm_resp.status(), StatusCode::CREATED);
+    let adm1: AdmissionDto = common::read_json(confirm_resp).await;
+
+    let replay_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/staff/admissions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("Idempotency-Key", "pg_seed_checkin_key_0001")
+                .header(header::AUTHORIZATION, format!("Bearer {staff_token}"))
+                .body(Body::from(confirm_body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(replay_resp.status(), StatusCode::OK);
+    assert_eq!(
+        replay_resp.headers().get("idempotency-replayed").unwrap(),
+        "true"
+    );
+    let adm2: AdmissionDto = common::read_json(replay_resp).await;
+    assert_eq!(adm2.id, adm1.id);
+
+    let second_attempt = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/staff/admissions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("Idempotency-Key", "pg_seed_checkin_key_0002")
+                .header(header::AUTHORIZATION, format!("Bearer {staff_token}"))
+                .body(Body::from(format!(
+                    r#"{{"attemptId":"att_pg_seed_02","showtimeId":"{showtime_id}","ticketIdentifier":"{ticket_id}"}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second_attempt.status(), StatusCode::CONFLICT);
+    let err: ErrorBody = common::read_json(second_attempt).await;
+    assert_eq!(err.code, "TICKET_ALREADY_USED");
+
+    // Clean up test mutations so seeded DB stays pristine
+    sqlx::query("DELETE FROM ticket_scans WHERE ticket_id = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM idempotency_keys WHERE operation_id = 'confirmAdmission'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "DELETE FROM outbox_events WHERE event_type = 'EVT-TICKETS-ISSUED' AND aggregate_id = 2",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE tickets SET status = 'UNUSED', used_at = NULL WHERE id = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM sessions WHERE token_hash IN ($1, $2)")
+        .bind(medi_cine_backend::http::auth::hash_session_token(
+            &customer_token,
+        ))
+        .bind(medi_cine_backend::http::auth::hash_session_token(
+            &staff_token,
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
