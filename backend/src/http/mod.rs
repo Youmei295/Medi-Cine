@@ -75,3 +75,6 @@ async fn capabilities() -> Json<Value> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod be04_tests;
