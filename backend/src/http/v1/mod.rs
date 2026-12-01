@@ -7,7 +7,7 @@ pub mod tickets;
 
 use axum::Router;
 
-use crate::{http::error::ApiError, state::AppState};
+use crate::{http::v1_error::ApiError, state::AppState};
 
 /// Builds the `/api/v1` router.
 pub fn router() -> Router<AppState> {

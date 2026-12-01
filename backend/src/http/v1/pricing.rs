@@ -23,10 +23,10 @@ use crate::{
     },
     http::{
         auth::{AdminActor, AuthenticatedActor, BoxFuture},
-        error::ApiError,
         extract::{StrictJson, ValidatedQuery, extract_idempotency_key},
         pagination::{CursorToken, Page, parse_page_limit},
         request_id::is_valid_opaque_id,
+        v1_error::ApiError,
     },
     state::AppState,
 };

@@ -13,9 +13,9 @@ use crate::{
     },
     http::{
         auth::{AdminActor, BoxFuture},
-        error::ApiError,
         extract::ValidatedQuery,
         request_id::is_valid_opaque_id,
+        v1_error::ApiError,
     },
     state::AppState,
 };

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::http::error::{ApiError, ErrorDetail};
+use crate::http::v1_error::{ApiError, ErrorDetail};
 
 pub const MIN_MONEY_VND: i64 = 1;
 pub const MAX_MONEY_VND: i64 = 9_000_000_000_000;

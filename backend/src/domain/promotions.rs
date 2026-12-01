@@ -6,8 +6,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::{
     domain::pricing::{MAX_MONEY_VND, MIN_MONEY_VND, SeatType},
     http::{
-        error::{ApiError, ErrorDetail},
         request_id::is_valid_opaque_id,
+        v1_error::{ApiError, ErrorDetail},
     },
 };
 

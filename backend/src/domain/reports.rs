@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Duration, FixedOffset, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::http::error::ApiError;
+use crate::http::v1_error::ApiError;
 
 pub const MAX_REPORT_RANGE_DAYS: i64 = 366;
 const HO_CHI_MINH_OFFSET_SECS: i32 = 7 * 3600;

@@ -26,11 +26,11 @@ use crate::{
     },
     http::{
         auth::{AuthenticatedActor, BoxFuture, CustomerActor},
-        error::ApiError,
         extract::{ValidatedQuery, extract_idempotency_key},
         pagination::{CursorToken, Page, parse_page_limit},
         request_id::is_valid_opaque_id,
         v1::pricing::{WriteOutcome, check_idempotency_replay, store_idempotency_record},
+        v1_error::ApiError,
     },
     state::AppState,
 };

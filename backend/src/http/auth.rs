@@ -1,3 +1,5 @@
+pub use crate::modules::identity::{Actor, Policy, SessionInfo, User};
+
 use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
 
 use axum::{
@@ -9,7 +11,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
-use crate::http::error::ApiError;
+use crate::http::v1_error::ApiError;
 
 /// OpenAPI `Role` enum (`CUSTOMER`, `STAFF`, `ADMIN`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

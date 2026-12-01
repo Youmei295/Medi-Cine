@@ -1,0 +1,13 @@
+pub mod admission;
+pub mod booking;
+pub mod catalogue;
+pub mod cinema;
+pub mod identity;
+pub mod notification;
+pub mod payment;
+pub mod pricing;
+pub mod promotion;
+pub mod reporting;
+pub mod review;
+pub mod scheduling;
+pub mod ticket;

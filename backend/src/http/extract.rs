@@ -7,7 +7,7 @@ use axum::{
 };
 use serde::de::DeserializeOwned;
 
-use crate::http::error::{ApiError, ErrorDetail};
+use crate::http::v1_error::{ApiError, ErrorDetail};
 
 /// Extracts and validates the required `Idempotency-Key` header per API_GUIDE / OpenAPI:
 /// 16 to 128 characters matching `^[A-Za-z0-9_-]+$`.
