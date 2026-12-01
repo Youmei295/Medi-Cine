@@ -9,8 +9,10 @@ use crate::{
         auth::{AuthVerifier, DbSessionVerifier},
         v1::{
             admission::{AdmissionStore, PgAdmissionStore},
+            notifications::{NotificationStore, PgNotificationStore},
             pricing::{PgPriceRuleStore, PriceRuleStore},
             promotions::{PgPromotionStore, PromotionStore},
+            reports::{PgReportStore, ReportStore},
             tickets::{PgTicketStore, TicketStore},
         },
     },
@@ -27,6 +29,8 @@ pub struct AppState {
     pub admission: Arc<dyn AdmissionStore>,
     pub pricing: Arc<dyn PriceRuleStore>,
     pub promotions: Arc<dyn PromotionStore>,
+    pub reports: Arc<dyn ReportStore>,
+    pub notifications: Arc<dyn NotificationStore>,
 }
 
 impl AppState {
@@ -42,6 +46,8 @@ impl AppState {
         let admission = Arc::new(PgAdmissionStore::new(pool.clone()));
         let pricing = Arc::new(PgPriceRuleStore::new(pool.clone()));
         let promotions = Arc::new(PgPromotionStore::new(pool.clone()));
+        let reports = Arc::new(PgReportStore::new(pool.clone()));
+        let notifications = Arc::new(PgNotificationStore::new(pool.clone()));
 
         Self {
             pool,
@@ -51,6 +57,8 @@ impl AppState {
             admission,
             pricing,
             promotions,
+            reports,
+            notifications,
         }
     }
 
@@ -82,6 +90,16 @@ impl AppState {
 
     pub fn with_promotions(mut self, promotions: Arc<dyn PromotionStore>) -> Self {
         self.promotions = promotions;
+        self
+    }
+
+    pub fn with_reports(mut self, reports: Arc<dyn ReportStore>) -> Self {
+        self.reports = reports;
+        self
+    }
+
+    pub fn with_notifications(mut self, notifications: Arc<dyn NotificationStore>) -> Self {
+        self.notifications = notifications;
         self
     }
 }

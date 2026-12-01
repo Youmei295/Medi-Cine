@@ -1,6 +1,8 @@
 pub mod admission;
+pub mod notifications;
 pub mod pricing;
 pub mod promotions;
+pub mod reports;
 pub mod tickets;
 
 use axum::Router;
@@ -14,6 +16,8 @@ pub fn router() -> Router<AppState> {
         .merge(admission::router())
         .merge(pricing::router())
         .merge(promotions::router())
+        .merge(reports::router())
+        .merge(notifications::router())
         .fallback(api_not_found)
 }
 
