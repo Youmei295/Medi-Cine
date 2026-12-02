@@ -39,20 +39,20 @@ psql_cmd() {
 pass=0
 fail=0
 
-echo "==> Checking table count (expect 34 public tables, excluding schema_migrations)"
+echo "==> Checking table count (expect 35 public tables, excluding migration history)"
 table_count="$(psql_cmd -Atc "
   SELECT count(*)
   FROM information_schema.tables
   WHERE table_schema = 'public'
     AND table_type = 'BASE TABLE'
-    AND table_name <> 'schema_migrations';
+    AND table_name NOT IN ('schema_migrations', '_sqlx_migrations');
 " | tr -d '[:space:]')"
 
-if [[ "$table_count" == "34" ]]; then
-  echo "PASS  table_count=34"
+if [[ "$table_count" == "35" ]]; then
+  echo "PASS  table_count=35"
   pass=$((pass + 1))
 else
-  echo "FAIL  table_count=${table_count} (expected 34)"
+  echo "FAIL  table_count=${table_count} (expected 35)"
   fail=$((fail + 1))
 fi
 
