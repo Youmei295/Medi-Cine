@@ -14,6 +14,7 @@
   --color-dust: #9db5b2; /* secondary text */
   --color-lamp: #f4b23e; /* primary action, selected seat, focus, time */
   --color-velvet: #e07280; /* errors, conflicts, expiring hold */
+  --color-moss: #6ec49c; /* confirmed/valid status (8.2:1 on house, 7.1:1 on wall, muted non-neon) */
 
   /* Type — Anybody (display, set wide) + Commissioner (text/UI) */
   --font-display: 'Anybody', 'Commissioner', system-ui, sans-serif;

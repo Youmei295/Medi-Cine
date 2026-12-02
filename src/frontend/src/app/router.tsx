@@ -1,5 +1,6 @@
 import { createBrowserRouter } from 'react-router'
 import RootLayout from './RootLayout'
+import { adminRoutes } from './AdminRouter'
 import HomePage from '../pages/HomePage'
 import {
   BookingPendingPage,
@@ -9,10 +10,11 @@ import {
   MovieListPage,
   NotFoundPage,
   SeatSelectionPage,
+  UiKitPreviewPage,
 } from './lazyPages'
 
-// One URL per screen (CLAUDE.md "UI prototype scope"). Error/empty states are
-// opened with mock switches on these URLs (src/frontend/README.md, "States").
+// One URL per screen. Customer routes sit under RootLayout; the Staff and Admin
+// tree (guarded by RequireRole, shell in AdminLayout) lives in AdminRouter.tsx (SAD §4.2).
 export const router = createBrowserRouter([
   {
     path: '/',
@@ -25,7 +27,9 @@ export const router = createBrowserRouter([
       { path: 'showtimes/:showtimeId/seats', element: <SeatSelectionPage /> }, // 4 Seats (UC02)
       { path: 'checkout', element: <CheckoutPage /> }, // 5 Booking review (UC03)
       { path: 'bookings/:bookingId', element: <BookingPendingPage /> }, // 5b PENDING booking (UC03)
+      ...(import.meta.env.DEV ? [{ path: 'dev/ui-kit', element: <UiKitPreviewPage /> }] : []),
       { path: '*', element: <NotFoundPage /> },
     ],
   },
+  ...adminRoutes, // /staff/* and /admin/*: AdminRouter.tsx
 ])

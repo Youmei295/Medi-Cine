@@ -39,6 +39,25 @@ export interface Session {
   user: User
 }
 
+export interface SessionInfo {
+  expiresAt: Timestamp
+  user: User
+}
+
+export interface Capabilities {
+  aiEnabled: boolean
+  pushEnabled: boolean
+  holdTtlSeconds: number
+  maxSeatsPerHold: number
+  admissionPolicyConfigured: boolean
+  ageRatings: string[]
+}
+
+export interface CursorPage<T> {
+  items: T[]
+  nextCursor: string | null
+}
+
 // ---- Catalogue (UC01) ----
 export interface Movie {
   id: Id
@@ -222,7 +241,13 @@ export interface ApiError {
   requestId: Id
   context?: {
     conflictingSeatIds?: Id[]
+    currentVersion?: number
     currentQuote?: Quote
+    bookingStatus?: BookingStatus
+    paymentStatus?: PaymentStatus
+    paymentId?: Id
+    retryAfterSeconds?: number
+    conflictingShowtimeIds?: Id[]
     reason?: string
   }
 }

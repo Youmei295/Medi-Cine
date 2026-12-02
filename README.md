@@ -2,7 +2,7 @@
 
 Medi-Cine is a student project for cinema ticket booking and operations. The target workflows cover browsing movies and showtimes, reserving seats, paying through VNPAY Sandbox, retrieving e-tickets, and checking guests in at the cinema.
 
-Hệ thống quản lý rạp chiếu phim và đặt vé trực tuyến (Group 04). Schema database v6 + API alignment (`001`–`018`): 37 bảng, PostgreSQL 16.
+Hệ thống quản lý rạp chiếu phim và đặt vé trực tuyến (Group 04). Schema database v6 + API alignment (`001`–`018`): 38 bảng, PostgreSQL 16.
 
 Tài liệu ERD: [`docs/database/`](docs/database/). Ghi chú cho backend: [`docs/database/db-notes.md`](docs/database/db-notes.md).
 
@@ -87,9 +87,100 @@ make reset CONFIRM=yes
 
 Ví dụ URL host: `postgresql://medi_cine:medi_cine_dev_password@localhost:5432/medi_cine`
 
+## Chạy toàn bộ hệ thống (Postgres + Rust BE + Vite FE)
+
+Ba thành phần chạy cùng lúc trên máy dev, mỗi thành phần một terminal. Trình duyệt chỉ nói chuyện với Vite (`:5173`); Vite chuyển `/api`, `/health`, `/ready` sang backend, nên backend không cần CORS.
+
+```text
+Trình duyệt ──► Vite FE :5173 ──proxy /api──► Rust BE :3000 ──SQL──► Postgres :5432
+```
+
+### Yêu cầu
+
+- Docker + Docker Compose, `make`
+- Rust toolchain (stable, edition 2024) cho `cargo`
+- Node.js 22+ cho `npm`
+
+### Lần đầu
+
+```bash
+cp .env.example .env                          # DB: user, mật khẩu, cổng
+cp src/frontend/.env.example src/frontend/.env # FE: địa chỉ backend cho proxy
+(cd src/frontend && npm install)
+```
+
+### Mỗi lần chạy
+
+**Terminal 1: Postgres, migration, dữ liệu mẫu**
+
+```bash
+make up              # Postgres 16, đợi healthcheck
+make migrate         # 001–018, chạy lại được
+make seed            # catalog, suất chiếu tương lai, 3 tài khoản mẫu
+make seed-dev-auth   # CHỈ DEV: đặt mật khẩu thật cho 3 tài khoản mẫu
+```
+
+`make seed` chỉ tạo tài khoản với hash giả nên **chưa đăng nhập được**. `make seed-dev-auth` ([`sql/dev/001_dev_accounts.sql`](sql/dev/001_dev_accounts.sql)) gán hash Argon2id cho mật khẩu `MediCine#Dev2026` và cấp quyền `SHOWTIME_CANCEL`, `REFUND_APPROVE` cho admin. Chạy lại `make reseed` hoặc `make reset` thì chạy lại `make seed-dev-auth`. Không dùng lệnh này trên DB dùng chung hay production: mật khẩu là công khai.
+
+| Tài khoản | Vai trò | Vào được |
+|---|---|---|
+| `customer@example.com` | CUSTOMER | trang khách hàng |
+| `staff@example.com` | STAFF | `/staff/*` |
+| `admin@example.com` | ADMIN | `/admin/*` và `/staff/*` |
+
+**Terminal 2: Rust backend**
+
+```bash
+export DATABASE_URL=postgresql://medi_cine:medi_cine_dev_password@localhost:5432/medi_cine
+cargo run --manifest-path backend/Cargo.toml     # nghe 127.0.0.1:3000 (đổi bằng BIND_ADDR)
+```
+
+Backend không tự đọc `.env`; `DATABASE_URL` phải có trong môi trường của terminal này (giá trị mẫu khớp `.env.example`).
+
+**Terminal 3: Vite frontend**
+
+```bash
+cd src/frontend
+npm run dev          # http://localhost:5173
+```
+
+### Kiểm tra nhanh
+
+```bash
+curl -i http://127.0.0.1:3000/health                 # 200
+curl -i http://127.0.0.1:3000/ready                  # 200 khi Postgres trả lời, 503 khi không
+curl -i http://localhost:5173/health                 # 200, qua proxy của Vite
+```
+
+Rồi mở http://localhost:5173/login và đăng nhập từng tài khoản ở bảng trên: staff vào `/staff/check-in`, admin vào `/admin`. Nếu một tab bị `CUSTOMER` hay `STAFF` mở `/admin`, màn hình "Không có quyền truy cập" hiện ra; chưa đăng nhập thì chuyển về `/login`.
+
+### Cấu hình frontend (`src/frontend/.env`)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `VITE_BACKEND_ORIGIN` | `http://127.0.0.1:3000` | Backend mà proxy của Vite chuyển tới (khớp `BIND_ADDR`) |
+| `VITE_API_BASE_URL` | `/api/v1` | Đường dẫn gốc FE gọi API; dev giữ nguyên, bản build production đặt URL API công khai |
+| `VITE_USE_MOCK_AUTH` | `false` | `true`: đăng nhập bằng tài khoản mock (`src/mocks/data/users.json`), chỉ cho màn hình khách; `/staff` và `/admin` cần phiên thật |
+
+`.env` không được commit (đã có trong `.gitignore`); chỉ `.env.example`. Mọi biến `VITE_*` đều đọc được trong trình duyệt, không đặt bí mật vào đó. Đổi `.env` thì khởi động lại `npm run dev`.
+
+### Phiên đăng nhập
+
+Chỉ chuỗi `accessToken` được giữ trong `sessionStorage` của tab (mất khi đóng tab, không bao giờ vào URL hay `localStorage`); vai trò không được lưu. Sau khi tải lại trang, FE gọi `GET /api/v1/auth/session` và chỉ mở `/staff` hoặc `/admin` khi server xác nhận vai trò. Server không phản hồi thì khu vực nội bộ vẫn đóng (hiện nút "Thử lại"). Đăng xuất gọi `DELETE /api/v1/auth/session` và xoá token ở client dù lời gọi thành công hay không.
+
+### Sự cố thường gặp
+
+| Triệu chứng | Nguyên nhân và cách xử lý |
+|---|---|
+| Đăng nhập báo email hoặc mật khẩu sai với tài khoản mẫu | Chưa chạy `make seed-dev-auth` (hoặc vừa `reseed`) |
+| Đăng nhập báo máy chủ không phản hồi | Backend chưa chạy, hoặc `VITE_BACKEND_ORIGIN` lệch `BIND_ADDR`; kiểm tra `curl http://127.0.0.1:3000/health` |
+| `/ready` trả 503 | Postgres chưa chạy hoặc `DATABASE_URL` sai |
+| Cổng 5432 hoặc 3000 đã bị chiếm | Đổi `POSTGRES_PORT` trong `.env` (và `DATABASE_URL`), hoặc `BIND_ADDR` (và `VITE_BACKEND_ORIGIN`) |
+
 ## Repository Layout
 
 - `backend/` contains the Rust crate and Cargo lockfile. [main.rs](backend/src/main.rs) starts the server, [config.rs](backend/src/bootstrap/config.rs) loads settings, [pool.rs](backend/src/infrastructure/database/pool.rs) initializes the SQLx pool, and [http/](backend/src/http) defines the router and handlers.
+- `src/frontend/` contains the Vite + React web app: customer screens and the Staff/Admin shell ([README](src/frontend/README.md)).
 - `docs/api/` contains the [target API guide](docs/api/README.md), the [OpenAPI 3.1 contract](docs/api/openapi.yaml), and the use-case mappings and acceptance scenarios. The contract validator checks the specification and related documents.
 - `pa/` contains course deliverables, including the cinema requirements and architecture.
 
