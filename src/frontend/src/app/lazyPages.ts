@@ -13,4 +13,5 @@ export const BookingPendingPage = lazy(() => import('../pages/BookingPendingPage
 export const NotFoundPage = lazy(() => import('../pages/NotFoundPage'))
 export const AdminLayout = lazy(() => import('./AdminLayout'))
 export const AdminWorkspacePlaceholder = lazy(() => import('../pages/admin/AdminWorkspacePlaceholder'))
+export const AdminNotFoundPage = lazy(() => import('../pages/admin/AdminNotFoundPage'))
 export const UiKitPreviewPage = lazy(() => import('../pages/UiKitPreviewPage'))

@@ -17,6 +17,7 @@ export function getSessionApi(token?: string | null, signal?: AbortSignal): Prom
   return apiRequest<SessionInfo>('/auth/session', { token, signal })
 }
 
-export function logoutApi(): Promise<void> {
-  return apiRequest<void>('/auth/session', { method: 'DELETE' })
+/** Revokes the token on the server. Pass the token explicitly when the client has already forgotten it. */
+export function logoutApi(token?: string | null): Promise<void> {
+  return apiRequest<void>('/auth/session', { method: 'DELETE', token })
 }

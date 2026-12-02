@@ -18,7 +18,7 @@ export default function AdminWorkspacePlaceholder({ title, uc, owner, descriptio
           <h1 className="display-wide text-step-3 font-bold">{title}</h1>
           <p className="mt-1 text-dust">{description}</p>
         </div>
-        <StatusBadge status="DRAFT" labelOverride={`${uc} · Đang chờ triển khai`} />
+        <StatusBadge status="DRAFT" labelOverride={`${uc}: đang chờ triển khai`} />
       </div>
       <Panel>
         <p className="text-dust">
