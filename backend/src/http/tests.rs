@@ -370,7 +370,7 @@ async fn public_routes_errors_and_probes(pool: PgPool) {
     assert_eq!(
         request(&app, "GET", "/api/v1/capabilities", None, "", 200).await,
         json!({
-        "aiEnabled":false,"pushEnabled":false,"holdTtlSeconds":600,"maxSeatsPerHold":20,
+        "aiEnabled":false,"pushEnabled":false,"holdTtlSeconds":600,"maxSeatsPerHold":8,
         "ageRatings":["P","K","T13","T16","T18"],"admissionPolicyConfigured":true})
     );
     request(&app, "GET", "/test/admin", None, "", 404).await;

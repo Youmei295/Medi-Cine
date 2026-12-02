@@ -1,0 +1,518 @@
+{
+  "RegisterInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "displayName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "maxLength": 254
+      },
+      "password": {
+        "type": "string",
+        "minLength": 12,
+        "maxLength": 128,
+        "writeOnly": true
+      }
+    },
+    "required": [
+      "displayName",
+      "email",
+      "password"
+    ]
+  },
+  "ProfileInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "displayName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      }
+    },
+    "required": [
+      "displayName"
+    ]
+  },
+  "CredentialInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "currentPassword": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "writeOnly": true
+      },
+      "newPassword": {
+        "type": "string",
+        "minLength": 12,
+        "maxLength": 128,
+        "writeOnly": true
+      }
+    },
+    "required": [
+      "currentPassword",
+      "newPassword"
+    ]
+  },
+  "MovieInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "genres": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "minItems": 1,
+        "maxItems": 10,
+        "uniqueItems": true
+      },
+      "durationMinutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 600
+      },
+      "supportedFormats": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "2D",
+            "3D",
+            "IMAX"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 3,
+        "uniqueItems": true
+      },
+      "posterUrl": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "pattern": "^https://"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "trailerUrl": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "pattern": "^https://"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "ageRating": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20,
+        "description": "Q-06 is OPEN. The cinema configuration defines allowed age ratings. T13 is illustrative."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "NOW_SHOWING",
+          "COMING_SOON",
+          "INACTIVE"
+        ]
+      }
+    },
+    "required": [
+      "title",
+      "genres",
+      "durationMinutes",
+      "supportedFormats",
+      "posterUrl",
+      "trailerUrl",
+      "ageRating",
+      "status"
+    ],
+    "description": "supportedFormats is a proposed field for the room and movie compatibility check in UCS §9.2.2.2, PDF p36. Choose ageRating from getCapabilities.ageRatings."
+  },
+  "MovieUpdate": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "expectedVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "genres": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "minItems": 1,
+        "maxItems": 10,
+        "uniqueItems": true
+      },
+      "durationMinutes": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 600
+      },
+      "supportedFormats": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "2D",
+            "3D",
+            "IMAX"
+          ]
+        },
+        "minItems": 1,
+        "maxItems": 3,
+        "uniqueItems": true
+      },
+      "posterUrl": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "pattern": "^https://"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "trailerUrl": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "pattern": "^https://"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "ageRating": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20,
+        "description": "Q-06 is OPEN. The cinema configuration defines allowed age ratings. T13 is illustrative."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "NOW_SHOWING",
+          "COMING_SOON",
+          "INACTIVE"
+        ]
+      }
+    },
+    "required": [
+      "expectedVersion"
+    ],
+    "minProperties": 2
+  },
+  "RoomInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "2D",
+          "3D",
+          "IMAX"
+        ]
+      },
+      "rows": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "columns": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      }
+    },
+    "required": [
+      "name",
+      "format",
+      "rows",
+      "columns"
+    ]
+  },
+  "RoomUpdate": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "expectedVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "2D",
+          "3D",
+          "IMAX"
+        ]
+      },
+      "operationalStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "INACTIVE"
+        ]
+      }
+    },
+    "required": [
+      "expectedVersion"
+    ],
+    "minProperties": 2
+  },
+  "LayoutInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "expectedVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "rows": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "columns": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "seats": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SeatConfig"
+        },
+        "minItems": 1,
+        "maxItems": 10000
+      }
+    },
+    "required": [
+      "expectedVersion",
+      "rows",
+      "columns",
+      "seats"
+    ]
+  },
+  "ShowtimeInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "movieId": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "roomId": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "startsAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Use RFC 3339 with an offset. Responses use UTC with the Z suffix."
+      },
+      "pricingCategory": {
+        "$ref": "#/components/schemas/Category"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "ACTIVE"
+        ]
+      }
+    },
+    "required": [
+      "movieId",
+      "roomId",
+      "startsAt",
+      "pricingCategory",
+      "status"
+    ]
+  },
+  "ShowtimeUpdate": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "expectedVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "movieId": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "roomId": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "startsAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Use RFC 3339 with an offset. Responses use UTC with the Z suffix."
+      },
+      "pricingCategory": {
+        "$ref": "#/components/schemas/Category"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "ACTIVE"
+        ]
+      }
+    },
+    "required": [
+      "expectedVersion"
+    ],
+    "minProperties": 2,
+    "description": "Supports DRAFT-to-ACTIVE activation and edits in DRAFT or ACTIVE. Demotion to DRAFT and reopening terminal showtimes are forbidden. HELD or SOLD seats block reassignment of movieId, roomId, startsAt, or pricingCategory. See the transition table in STATE_AND_EVENTS.md."
+  },
+  "CancelShowtimeInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "expectedVersion": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "impactToken": {
+        "type": "string",
+        "minLength": 16,
+        "maxLength": 256
+      },
+      "confirm": {
+        "const": true,
+        "type": "boolean"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "required": [
+      "expectedVersion",
+      "impactToken",
+      "confirm",
+      "reason"
+    ]
+  },
+  "SeatConfig": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "$ref": "#/components/schemas/Id"
+      },
+      "row": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "number": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      },
+      "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20
+      },
+      "type": {
+        "$ref": "#/components/schemas/SeatType"
+      },
+      "operationalStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "OUT_OF_SERVICE"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "row",
+      "number",
+      "label",
+      "type",
+      "operationalStatus"
+    ]
+  },
+  "SeatType": {
+    "type": "string",
+    "enum": [
+      "REGULAR",
+      "VIP",
+      "SWEETBOX"
+    ]
+  },
+  "Id": {
+    "type": "string",
+    "minLength": 3,
+    "maxLength": 64,
+    "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$",
+    "description": "Opaque, case-sensitive ID. Its value exposes neither ordering nor personal data."
+  },
+  "Category": {
+    "type": "string",
+    "enum": [
+      "WEEKDAY",
+      "WEEKEND",
+      "EARLY"
+    ]
+  }
+}

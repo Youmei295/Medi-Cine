@@ -26,10 +26,10 @@ use crate::{
     },
     http::{
         auth::{AuthenticatedActor, BoxFuture, StaffActor},
-        v1_error::{ApiError, ErrorDetail},
         extract::{StrictJson, ValidatedQuery},
         pagination::{CursorToken, Page, parse_page_limit},
         request_id::is_valid_opaque_id,
+        v1_error::{ApiError, ErrorDetail},
     },
     state::AppState,
 };
@@ -117,11 +117,16 @@ pub trait AdmissionStore: Send + Sync {
 #[derive(Clone)]
 pub struct PgAdmissionStore {
     pool: PgPool,
+    clock: Option<Arc<dyn crate::clock::Clock>>,
 }
 
 impl PgAdmissionStore {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self { pool, clock: None }
+    }
+    pub fn with_clock(mut self, clock: Arc<dyn crate::clock::Clock>) -> Self {
+        self.clock = Some(clock);
+        self
     }
 }
 
@@ -297,7 +302,7 @@ impl AdmissionStore for PgAdmissionStore {
                     sh.start_time AS starts_at,
                     sh.status AS showtime_status,
                     sh.cancellation_status AS showtime_cancellation_status,
-                    s.label AS seat_label,
+                    showtime_seat_label(sh.id,s.id) AS seat_label,
                     b.status AS booking_status,
                     COALESCE(p.status, 'PENDING') AS payment_status,
                     COALESCE(p.verification_status, 'UNVERIFIED') AS verification_status
@@ -466,6 +471,21 @@ impl AdmissionStore for PgAdmissionStore {
                 ));
             }
 
+            // Serialize against cancellation before locking the ticket. Resolve its actual
+            // showtime (not the untrusted requested ID), then re-read all eligibility data.
+            let actual_showtime: Option<i64> = sqlx::query_scalar(
+                "SELECT ss.showtime_id FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id
+                 JOIN showtime_seats ss ON ss.id=bi.showtime_seat_id
+                 WHERE t.public_id=$1 OR t.qr_code=$2",
+            ).bind(Uuid::parse_str(&input.ticket_identifier).ok()).bind(&input.ticket_identifier).fetch_optional(&mut *tx).await
+                .map_err(|_|ApiError::service_unavailable("Database unavailable"))?;
+            if let Some(sh) = actual_showtime {
+                sqlx::query("SELECT id FROM showtimes WHERE id=$1 FOR UPDATE")
+                    .bind(sh)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+            }
             // 3. Lock the authoritative ticket row and revalidate every guard
             let maybe_uuid = Uuid::parse_str(&input.ticket_identifier).ok();
             let row = sqlx::query(
@@ -482,7 +502,7 @@ impl AdmissionStore for PgAdmissionStore {
                     sh.cancellation_status AS showtime_cancellation_status,
                     m.title AS movie_title,
                     r.name AS room_name,
-                    s.label AS seat_label,
+                    showtime_seat_label(sh.id,s.id) AS seat_label,
                     b.status AS booking_status,
                     COALESCE(p.status, 'PENDING') AS payment_status,
                     COALESCE(p.verification_status, 'UNVERIFIED') AS verification_status
@@ -514,6 +534,7 @@ impl AdmissionStore for PgAdmissionStore {
                 ));
             };
 
+            let server_time = self.clock.as_ref().map_or(server_time, |clock| clock.now());
             let ctx = map_eligibility_row(&row)?;
             let preview = evaluate_admission(Some(&ctx), &input.showtime_id, server_time);
             if preview.result != AdmissionPreviewResult::Valid {

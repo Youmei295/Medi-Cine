@@ -51,14 +51,20 @@ pub fn current_request_id() -> String {
 /// Middleware that ensures every request/response has a valid `X-Request-Id`
 /// and makes it available to handlers and `ApiError` via task-local storage.
 pub async fn request_id_middleware(mut request: Request, next: Next) -> Response {
-    let id = request
-        .headers()
-        .get(&REQUEST_ID_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|v| is_valid_opaque_id(v))
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(generate_request_id);
+    let inherited = request
+        .extensions()
+        .get::<crate::http::error::RequestId>()
+        .map(|r| r.0.clone());
+    let id = inherited.unwrap_or_else(|| {
+        request
+            .headers()
+            .get(&REQUEST_ID_HEADER)
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|v| is_valid_opaque_id(v))
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(generate_request_id)
+    });
 
     request.extensions_mut().insert(RequestId(id.clone()));
 

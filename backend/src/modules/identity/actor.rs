@@ -109,6 +109,9 @@ impl FromRequestParts<AppState> for Actor {
 }
 
 impl Actor {
+    pub(crate) fn user_id(&self) -> i64 {
+        self.identity.user_id
+    }
     pub fn user(&self) -> &User {
         &self.identity.session.user
     }

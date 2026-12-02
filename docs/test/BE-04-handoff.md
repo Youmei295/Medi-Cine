@@ -72,3 +72,15 @@ BE-04 tests including ignored tests against that exact revision. Record commit,
 PostgreSQL version, command and output here. Any failing assertion remains a
 blocking acceptance finding; preserve the contract rather than adopting the
 frontend mock's array or composite ShowtimeContext response shapes.
+
+## Shared-build follow-up — 2 December 2026
+
+UC06–UC09 integrates all four prerequisite discovery operations. The discovery
+suite is enabled by default and has passed against the production router and
+PostgreSQL 16.6, together with both existing staff-session tests. The earlier
+FAIL/NOT RUN rows above describe the previous checkout. See the
+[UC06–UC09 handoff](UC06-UC09-handoff.md) for current shared-build evidence.
+
+The dedicated [UC01 verification](UC01-handoff.md) extends discovery coverage with
+a shared contract/schema matrix for isolated tests and the real integrated binary.
+Reviews, seat-map navigation and UI acceptance remain separately tracked.
