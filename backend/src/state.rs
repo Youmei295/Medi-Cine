@@ -12,6 +12,7 @@ use crate::{
             tickets::{PgTicketStore, TicketStore},
         },
     },
+    infrastructure::payment::PaymentProvider,
 };
 
 const DEFAULT_PUBLIC_BASE_URL: &str = "https://medi-cine.local";
@@ -23,6 +24,7 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     pub tickets: Arc<dyn TicketStore>,
     pub admission: Arc<dyn AdmissionStore>,
+    pub(crate) payment_provider: Option<Arc<PaymentProvider>>,
 }
 
 impl AppState {
@@ -43,6 +45,7 @@ impl AppState {
             clock,
             tickets,
             admission,
+            payment_provider: PaymentProvider::from_env().map(Arc::new),
         }
     }
 
@@ -64,6 +67,11 @@ impl AppState {
 
     pub fn with_admission(mut self, admission: Arc<dyn AdmissionStore>) -> Self {
         self.admission = admission;
+        self
+    }
+
+    pub fn with_payment_provider(mut self, provider: PaymentProvider) -> Self {
+        self.payment_provider = Some(Arc::new(provider));
         self
     }
 }
