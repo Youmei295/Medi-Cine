@@ -1,7 +1,7 @@
-import { Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { Suspense, useId, useState, type FormEvent } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { useSession } from '../lib/session'
-import { lastTitledPath } from '../lib/pageTitle'
+import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 
 // Site header per brief §4: logo, Đang chiếu, Sắp chiếu, search field, login / account.
 // Phones (< 640 px) get one "Phim" link instead of the two tabs. The search
@@ -87,36 +87,6 @@ export default function RootLayout() {
       <ScrollRestoration />
     </>
   )
-}
-
-/**
- * A client-side page change is silent for screen readers. After each change of
- * path (not on first load, not on ?query changes such as catalogue filters),
- * wait until the new page has set its tab title (pages load lazily, so this can
- * take a moment; give up after 2 s), then move focus to <main> so reading starts
- * at the new page and announce that title. The previous path is kept in a ref,
- * so StrictMode's second effect run on mount is not taken for a navigation.
- */
-function useRouteAnnouncer(pathname: string) {
-  const mainRef = useRef<HTMLElement>(null)
-  const previous = useRef(pathname)
-  const [announcement, setAnnouncement] = useState('')
-
-  useEffect(() => {
-    if (previous.current === pathname) return
-    previous.current = pathname
-    let waited = 0
-    const timer = setInterval(() => {
-      waited += 50
-      if (lastTitledPath() !== pathname && waited < 2000) return
-      clearInterval(timer)
-      mainRef.current?.focus({ preventScroll: true })
-      setAnnouncement(document.title)
-    }, 50)
-    return () => clearInterval(timer)
-  }, [pathname])
-
-  return { mainRef, announcement }
 }
 
 /** Sends the text to the catalogue (?q=…), which runs the search (UC01). */

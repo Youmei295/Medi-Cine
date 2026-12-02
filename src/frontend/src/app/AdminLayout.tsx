@@ -1,25 +1,43 @@
-import { Suspense } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Suspense, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Button } from '../components/ui'
+import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 import { useSession } from '../lib/session'
 import type { Role } from '../types/api'
 
 interface NavItem {
   to: string
   label: string
-  roles: Role[]
   end?: boolean
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { to: '/staff/check-in', label: 'Soát vé (Check-in)', roles: ['STAFF', 'ADMIN'] },
-  { to: '/admin', label: 'Tổng quan', roles: ['ADMIN'], end: true },
-  { to: '/admin/movies', label: 'Phim', roles: ['ADMIN'] },
-  { to: '/admin/rooms', label: 'Phòng chiếu & ghế', roles: ['ADMIN'] },
-  { to: '/admin/showtimes', label: 'Lịch chiếu', roles: ['ADMIN'] },
-  { to: '/admin/pricing', label: 'Giá vé', roles: ['ADMIN'] },
-  { to: '/admin/promotions', label: 'Khuyến mãi', roles: ['ADMIN'] },
-  { to: '/admin/reports', label: 'Báo cáo', roles: ['ADMIN'] },
+interface NavGroup {
+  heading: string
+  /** Roles that see the group. Hiding is a courtesy; the server checks every call (ADR-01). */
+  roles: Role[]
+  items: NavItem[]
+}
+
+// Sentence case, Vietnamese only (DESIGN.md named rules, decision D10).
+const NAV_GROUPS: NavGroup[] = [
+  {
+    heading: 'Tác nghiệp tại rạp',
+    roles: ['STAFF', 'ADMIN'],
+    items: [{ to: '/staff/check-in', label: 'Soát vé' }],
+  },
+  {
+    heading: 'Quản trị hệ thống',
+    roles: ['ADMIN'],
+    items: [
+      { to: '/admin', label: 'Tổng quan', end: true },
+      { to: '/admin/movies', label: 'Phim' },
+      { to: '/admin/rooms', label: 'Phòng chiếu và ghế' },
+      { to: '/admin/showtimes', label: 'Lịch chiếu' },
+      { to: '/admin/pricing', label: 'Giá vé' },
+      { to: '/admin/promotions', label: 'Khuyến mãi' },
+      { to: '/admin/reports', label: 'Báo cáo' },
+    ],
+  },
 ]
 
 const ROLE_LABEL: Record<Role, string> = {
@@ -29,22 +47,38 @@ const ROLE_LABEL: Record<Role, string> = {
 }
 
 /**
- * Shared shell for Staff & Admin screens (SAD §4.2), using the exact "Phòng chiếu" tokens
- * so customer, staff and admin screens feel like one cohesive product.
+ * Shared shell for the Staff and Admin screens (SAD §4.2, FE-03): sidebar for
+ * switching between sections, header with the signed-in user and logout.
+ *
+ * Only mounted by RequireRole after `getSession` confirmed the role, so it can
+ * read the session without a loading state. Layout uses plain CSS grid and
+ * flexbox, no experimental features, so it renders the same in current Chrome,
+ * Edge and Firefox. `wall` surfaces (sidebar, header) frame a `house` content
+ * area, so pages can place their own panels on it without a panel holding a panel.
  */
 export default function AdminLayout() {
   const { session, signOut } = useSession()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const { mainRef, announcement } = useRouteAnnouncer(pathname)
   const role: Role = session?.user.role ?? 'STAFF'
-  const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(role))
+  const groups = NAV_GROUPS.filter((group) => group.roles.includes(role))
+  const area = pathname.startsWith('/admin') ? 'Quản trị hệ thống' : 'Tác nghiệp tại rạp'
+
+  const [signingOut, setSigningOut] = useState(false)
 
   async function handleSignOut() {
-    await signOut()
-    navigate('/login', { replace: true })
+    setSigningOut(true)
+    try {
+      await signOut()
+      navigate('/login', { replace: true })
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
-    <div className="min-h-screen bg-house text-screen">
+    <div className="min-h-screen bg-house text-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
       <a
         href="#admin-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-lamp focus:px-4 focus:py-2 focus:text-house"
@@ -52,56 +86,76 @@ export default function AdminLayout() {
         Bỏ qua điều hướng
       </a>
 
-      <header className="border-b border-aisle bg-wall">
-        <div className="mx-auto flex h-16 max-w-content items-center gap-4 px-4 sm:px-6">
-          <Link to={role === 'ADMIN' ? '/admin' : '/staff/check-in'} className="display-wide py-2 text-step-0 font-extrabold sm:text-step-1">
+      <aside className="border-b border-aisle bg-wall lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
+        <div className="flex items-center gap-3 px-4 pt-3 lg:flex-col lg:items-start lg:gap-2 lg:px-5 lg:pb-2 lg:pt-6">
+          <Link to={role === 'ADMIN' ? '/admin' : '/staff/check-in'} className="display-wide py-2 text-step-1 font-extrabold tracking-tight">
             MEDI-CINE
           </Link>
-          <span className="rounded-control border border-seat-line px-2.5 py-0.5 text-caption text-dust">
-            {ROLE_LABEL[role]}
-          </span>
-          <span className="ml-auto" />
-          <Link to="/" className="hidden text-caption text-dust underline decoration-seat-line underline-offset-4 hover:text-screen sm:inline">
-            Trang khách hàng
-          </Link>
-          {session && (
-            <span className="hidden max-w-44 truncate text-caption text-dust md:inline" title={session.user.displayName}>
-              {session.user.displayName}
-            </span>
-          )}
-          <Button variant="secondary" size="sm" onClick={handleSignOut}>
-            Đăng xuất
-          </Button>
+          <span className="rounded-control border border-seat-line px-2.5 py-0.5 text-caption text-screen">{ROLE_LABEL[role]}</span>
         </div>
-      </header>
 
-      <div className="mx-auto grid max-w-content gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:py-8">
-        <aside aria-label="Điều hướng quản trị">
-          <nav className="flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
-            {visibleItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `whitespace-nowrap rounded-control border px-3.5 py-2.5 font-semibold transition-colors duration-150 ${
-                    isActive
-                      ? 'border-lamp bg-wall text-screen'
-                      : 'border-transparent text-dust hover:border-aisle hover:bg-wall/60 hover:text-screen'
-                  }`
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-        </aside>
+        <nav aria-label="Điều hướng nội bộ" className="flex gap-x-6 overflow-x-auto px-2 pb-1 pt-2 lg:block lg:overflow-visible lg:px-3 lg:pb-6">
+          {groups.map((group) => (
+            <section key={group.heading} aria-label={group.heading} className="flex shrink-0 items-center gap-1 lg:mt-5 lg:block">
+              <h2 className="sr-only lg:not-sr-only lg:px-2 lg:pb-1 lg:text-caption lg:text-dust">{group.heading}</h2>
+              <ul className="flex gap-1 lg:block">
+                {group.items.map((item) => (
+                  <li key={item.to}>
+                    <NavLink
+                      to={item.to}
+                      end={item.end}
+                      className={({ isActive }) =>
+                        `block whitespace-nowrap border-b-2 px-3 py-2.5 transition-colors duration-150 lg:border-b-0 lg:border-l-2 ${
+                          isActive
+                            ? 'border-lamp font-semibold text-screen'
+                            : 'border-transparent text-dust hover:text-screen'
+                        }`
+                      }
+                    >
+                      {item.label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </nav>
+      </aside>
 
-        <main id="admin-main" tabIndex={-1} className="min-w-0 focus:outline-none">
-          <Suspense fallback={<div aria-busy="true" aria-label="Đang tải trang" className="min-h-[50vh] rounded-panel bg-wall" />}>
+      <div className="flex min-w-0 flex-col">
+        <header className="border-b border-aisle bg-wall">
+          <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+            <p className="text-dust">{area}</p>
+            <span className="ml-auto" />
+            <Link to="/" className="hidden text-dust underline decoration-seat-line underline-offset-4 hover:text-screen sm:inline">
+              Trang khách hàng
+            </Link>
+            {session && (
+              <span className="hidden max-w-56 truncate text-dust md:inline" title={session.user.displayName}>
+                {session.user.displayName}
+              </span>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              busy={signingOut}
+              busyLabel="Đang đăng xuất…"
+              onClick={() => void handleSignOut()}
+            >
+              Đăng xuất
+            </Button>
+          </div>
+        </header>
+
+        {/* tabIndex -1: focus lands here after a page change; no ring on the whole area. */}
+        <main id="admin-main" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:py-8">
+          <Suspense fallback={<div aria-busy="true" aria-label="Đang tải trang" className="min-h-[50vh]" />}>
             <Outlet />
           </Suspense>
         </main>
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
       </div>
     </div>
   )

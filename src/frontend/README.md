@@ -1,8 +1,8 @@
 # MEDI-CINE — Customer Web App (frontend)
 
 React + TypeScript + Vite + Tailwind CSS v4 + React Router.
-SAD component 1 (Customer Web App). The Admin & Staff Dashboard will live in
-the same app later.
+SAD component 1 (Customer Web App) and component 2 (Admin & Staff Dashboard,
+`/staff/*` and `/admin/*`) in one app.
 
 ## Run
 
@@ -40,6 +40,34 @@ Booking review (`/checkout?holdId=…&showtimeId=…`: server quote, discount co
 confirm dialog before releasing the hold) and the PENDING booking
 (`/bookings/:bookingId`: reference, "Chờ thanh toán", time left to pay; payment
 button shown but inactive, UC04 comes later) complete the UC01 → UC03 flow.
+
+## Staff and Admin area (FE-03)
+
+| Path | Who | Notes |
+|---|---|---|
+| `/staff` → `/staff/check-in` | STAFF, ADMIN | Check-in and manual ticket lookup (UC12, UC19) |
+| `/admin` | ADMIN | Overview; also `movies`, `rooms`, `showtimes`, `pricing`, `promotions`, `reports` |
+
+- `src/app/AdminRouter.tsx` holds the route tree; `router.tsx` mounts it. To
+  build a screen, replace the `element` of its route and keep the path.
+- `src/app/RoleGuard.tsx` (`RequireRole`) calls `getSession` before anything is
+  rendered and fails closed: placeholder while checking, `/login?redirect=…`
+  without a valid session, a retry notice when the server cannot be reached, a
+  403 panel for the wrong role. The shell is never shown before this finishes.
+  The backend still enforces the role on every call.
+- `src/app/AdminLayout.tsx` is the shell: sidebar (items filtered by role) and
+  header (user, customer site link, logout). Pages go in `<main>`; use `Panel`
+  for their blocks (the content area is `house`, the sidebar and header `wall`).
+- Session (`src/lib/session.tsx`): only the bearer token is kept, in
+  `sessionStorage` (this tab, never in a URL or `localStorage`). The role is not
+  stored; after a reload `getSession` provides it. `useSession()` gives
+  `session`, `status` (`checking` | `authenticated` | `unauthenticated` | `error`),
+  `signIn`, `signOut`, `verifySession`.
+
+Staff and Admin need the real backend. Full set-up with Postgres, the Rust
+backend and this app: root `README.md`, "Chạy toàn bộ hệ thống". Copy
+`.env.example` to `.env` first (`VITE_BACKEND_ORIGIN`, `VITE_API_BASE_URL`,
+`VITE_USE_MOCK_AUTH`).
 
 ## Mock data
 
