@@ -17,9 +17,9 @@ use crate::{
     },
     http::{
         auth::{BoxFuture, CustomerActor},
-        v1_error::ApiError,
         pagination::Page,
         request_id::is_valid_opaque_id,
+        v1_error::ApiError,
     },
     state::AppState,
 };
