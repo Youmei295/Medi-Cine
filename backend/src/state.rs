@@ -1,24 +1,70 @@
-use std::sync::Arc;
+use std::{env, sync::Arc};
 
 use axum::extract::FromRef;
 use sqlx::PgPool;
 
-use crate::http::auth::{AuthVerifier, DbSessionVerifier};
+use crate::{
+    clock::{Clock, SystemClock},
+    http::{
+        auth::{AuthVerifier, DbSessionVerifier},
+        v1::{
+            admission::{AdmissionStore, PgAdmissionStore},
+            tickets::{PgTicketStore, TicketStore},
+        },
+    },
+};
+
+const DEFAULT_PUBLIC_BASE_URL: &str = "https://medi-cine.local";
 
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
     pub auth: Arc<dyn AuthVerifier>,
+    pub clock: Arc<dyn Clock>,
+    pub tickets: Arc<dyn TicketStore>,
+    pub admission: Arc<dyn AdmissionStore>,
 }
 
 impl AppState {
     pub fn new(pool: PgPool) -> Self {
+        let public_base_url = env::var("PUBLIC_BASE_URL")
+            .ok()
+            .filter(|v| v.starts_with("https://"))
+            .unwrap_or_else(|| DEFAULT_PUBLIC_BASE_URL.to_owned());
+
         let auth = Arc::new(DbSessionVerifier::new(pool.clone()));
-        Self { pool, auth }
+        let clock = Arc::new(SystemClock);
+        let tickets = Arc::new(PgTicketStore::new(pool.clone(), public_base_url));
+        let admission = Arc::new(PgAdmissionStore::new(pool.clone()));
+
+        Self {
+            pool,
+            auth,
+            clock,
+            tickets,
+            admission,
+        }
     }
 
     pub fn with_auth(pool: PgPool, auth: Arc<dyn AuthVerifier>) -> Self {
-        Self { pool, auth }
+        let mut state = Self::new(pool);
+        state.auth = auth;
+        state
+    }
+
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    pub fn with_tickets(mut self, tickets: Arc<dyn TicketStore>) -> Self {
+        self.tickets = tickets;
+        self
+    }
+
+    pub fn with_admission(mut self, admission: Arc<dyn AdmissionStore>) -> Self {
+        self.admission = admission;
+        self
     }
 }
 
