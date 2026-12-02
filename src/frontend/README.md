@@ -147,6 +147,15 @@ colour alone. Money is integer VND from the server quote; the page never
 computes a price. Motion 150–250 ms on `transform` / `opacity`, with a
 reduced-motion branch in the unlayered block at the end of `index.css`.
 
+## Shared UI Kit & API Foundation (for parallel FE work)
+
+To keep all Customer, Staff and Admin screens visually consistent across contributors:
+
+- **Shared UI primitives (`src/components/ui/`):** import `Button`, `LinkButton`, `Panel`, `Field`, `Input`, `Select`, `Textarea`, `StatusBadge`, `Notice`, `ConfirmDialog`, `DataTable`, `CursorPagination`, `LoadingSkeleton`, `EmptyState`, and `ErrorState` from `../components/ui` instead of duplicating raw Tailwind classes.
+- **Live UI preview (dev only):** run `npm run dev` and open `http://localhost:5173/dev/ui-kit` to inspect all shared components, tokens (including `--color-moss` for `VALID`/`SUCCESS`/`ACTIVE`), and states in one place. This route is gated by `import.meta.env.DEV` and omitted from production builds.
+- **API client & proxy (`src/api/`):** `client.ts` wraps `/api/v1` (proxied in `vite.config.ts` to `http://127.0.0.1:3000` or `VITE_BACKEND_ORIGIN`), attaches the in-memory Bearer token (`SessionProvider`, ADR-01) and `Idempotency-Key`, and normalizes `ApiHttpError`. For offline FE-only login demos without the Rust backend, run `$env:VITE_USE_MOCK_AUTH="true"; npm run dev`.
+- **Staff & Admin shell (`src/app/AdminLayout.tsx`, `src/app/RoleGuard.tsx`):** `/staff/*` (`STAFF`, `ADMIN`) and `/admin/*` (`ADMIN`) share one layout on the same "Phòng chiếu" palette.
+
 ## Add a screen
 
 1. **Data.** Add the operation to `src/mocks/mockApi.ts` with the same name
