@@ -50,10 +50,20 @@ export default function RootLayout() {
           {!onCatalogue && <HeaderSearch />}
           {session ? (
             <span className="flex items-center gap-4 text-dust">
-              <span title={session.user.displayName} className="hidden max-w-48 truncate lg:inline">
+              {session.user.role === 'ADMIN' && (
+                <Link to="/admin" className={link(pathname.startsWith('/admin'))}>
+                  Quản trị
+                </Link>
+              )}
+              {session.user.role === 'STAFF' && (
+                <Link to="/staff/check-in" className={link(pathname.startsWith('/staff'))}>
+                  Soát vé
+                </Link>
+              )}
+              <span title={session.user.displayName} className="hidden max-w-44 truncate lg:inline">
                 {session.user.displayName}
               </span>
-              <button type="button" onClick={signOut} className="hover:text-screen">
+              <button type="button" onClick={() => void signOut()} className="hover:text-screen">
                 Đăng xuất
               </button>
             </span>
