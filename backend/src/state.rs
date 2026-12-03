@@ -9,6 +9,8 @@ use crate::{
         auth::{AuthVerifier, DbSessionVerifier},
         v1::{
             admission::{AdmissionStore, PgAdmissionStore},
+            pricing::{PgPriceRuleStore, PriceRuleStore},
+            promotions::{PgPromotionStore, PromotionStore},
             tickets::{PgTicketStore, TicketStore},
         },
     },
@@ -24,6 +26,8 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     pub tickets: Arc<dyn TicketStore>,
     pub admission: Arc<dyn AdmissionStore>,
+    pub pricing: Arc<dyn PriceRuleStore>,
+    pub promotions: Arc<dyn PromotionStore>,
     pub(crate) payment_provider: Option<Arc<PaymentProvider>>,
 }
 
@@ -38,6 +42,8 @@ impl AppState {
         let clock = Arc::new(SystemClock);
         let tickets = Arc::new(PgTicketStore::new(pool.clone(), public_base_url));
         let admission = Arc::new(PgAdmissionStore::new(pool.clone()));
+        let pricing = Arc::new(PgPriceRuleStore::new(pool.clone()));
+        let promotions = Arc::new(PgPromotionStore::new(pool.clone()));
 
         Self {
             pool,
@@ -45,6 +51,8 @@ impl AppState {
             clock,
             tickets,
             admission,
+            pricing,
+            promotions,
             payment_provider: PaymentProvider::from_env().map(Arc::new),
         }
     }
@@ -67,6 +75,16 @@ impl AppState {
 
     pub fn with_admission(mut self, admission: Arc<dyn AdmissionStore>) -> Self {
         self.admission = admission;
+        self
+    }
+
+    pub fn with_pricing(mut self, pricing: Arc<dyn PriceRuleStore>) -> Self {
+        self.pricing = pricing;
+        self
+    }
+
+    pub fn with_promotions(mut self, promotions: Arc<dyn PromotionStore>) -> Self {
+        self.promotions = promotions;
         self
     }
 

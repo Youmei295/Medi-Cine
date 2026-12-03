@@ -3,11 +3,47 @@ use axum::{
         FromRequest, FromRequestParts, Query, Request,
         rejection::{JsonRejection, QueryRejection},
     },
-    http::request::Parts,
+    http::{HeaderMap, request::Parts},
 };
 use serde::de::DeserializeOwned;
 
 use crate::http::v1_error::{ApiError, ErrorDetail};
+
+/// Extracts and validates the required `Idempotency-Key` header per API_GUIDE / OpenAPI:
+/// single header value of 16 to 128 characters matching `^[A-Za-z0-9_-]+$`.
+pub fn extract_idempotency_key(headers: &HeaderMap) -> Result<&str, ApiError> {
+    let mut values = headers.get_all("idempotency-key").iter();
+    let raw = values
+        .next()
+        .ok_or_else(|| {
+            ApiError::bad_request("MALFORMED_REQUEST", "Missing Idempotency-Key header")
+        })?
+        .to_str()
+        .map_err(|_| {
+            ApiError::bad_request("MALFORMED_REQUEST", "Malformed Idempotency-Key header")
+        })?;
+
+    if values.next().is_some() {
+        return Err(ApiError::bad_request(
+            "MALFORMED_REQUEST",
+            "Duplicate Idempotency-Key header",
+        ));
+    }
+
+    let valid = (16..=128).contains(&raw.len())
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+
+    if !valid {
+        return Err(ApiError::bad_request(
+            "MALFORMED_REQUEST",
+            "Idempotency-Key must be 16 to 128 characters matching ^[A-Za-z0-9_-]+$",
+        ));
+    }
+
+    Ok(raw)
+}
 
 /// Strict JSON body extractor aligned with API_GUIDE transport rules:
 /// - Malformed JSON syntax or missing/wrong `Content-Type` -> `400 MALFORMED_JSON`
