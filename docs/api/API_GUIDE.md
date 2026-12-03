@@ -514,13 +514,17 @@ Access: CUSTOMER. Ownership: SELF.
 
 The caller must own the hold, and the quote must belong to that hold and be current and unexpired. A matching PENDING booking for the same hold returns 200 with its original snapshot even under a different key. Use one code per booking. Calculate percentage discounts in integer basis points and round the booking-level discount once to the nearest dong, half up, before applying caps. Reject zero and totals below the gateway minimum. Revalidate before committing the booking and preserve the finalized amount thereafter. Creates a PENDING booking with paymentStatus=null and issuance NOT_REQUESTED. The seats remain HELD and the price becomes fixed at booking commit. Each request requires Idempotency-Key. Reuse it for exact retries.
 
+The current backend uses a five-minute quote lifetime capped by the hold deadline. The booking inherits the hold deadline. Within the 24-hour retry window, a completed request replays its original status and body. Once the key expires, a live PENDING booking with the same quote ID can still be retrieved through a repeated create request, even when the original quote has expired. An already committed booking with a different quote ID, or a terminal booking, returns `409 HOLD_ALREADY_CONSUMED`.
+
+After a timeout, connection loss, or uncertain `503`, call `getHold` to recover the booking ID if needed, then call `getBooking` to read the durable status and deadline before initiating payment. If the hold has no booking, retry with the same key and payload. Initiating payment independently checks the persisted booking and hold.
+
 See [OpenAPI](openapi.yaml) for request fields and examples.
 
 | Status | Result |
 | --- | --- |
 | 201 | Creates a PENDING booking with paymentStatus=null and issuance NOT_REQUESTED. The seats remain HELD and the price becomes fixed at booking commit. |
 | 404 | RESOURCE_NOT_FOUND. The response never reports an unverified success. |
-| 409 | HOLD_EXPIRED / QUOTE_EXPIRED / QUOTE_STALE / HOLD_ALREADY_CONSUMED. The response never reports an unverified success. |
+| 409 | HOLD_EXPIRED / QUOTE_EXPIRED / QUOTE_STALE / HOLD_ALREADY_CONSUMED / IDEMPOTENCY_KEY_REUSED / IDEMPOTENCY_IN_PROGRESS |
 | 503 | SERVICE_UNAVAILABLE. The response never reports an unverified success. |
 | 401 | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | ROLE_FORBIDDEN. The response never reports an unverified success. |
@@ -1412,7 +1416,7 @@ Find the applicable examples under `paths./movies/{movieId}/reviews.get` in `ope
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §14.2-14.5; PDF pp49-50.
 
-Security/ownership: CUSTOMER / SELF. Preconditions: Eligibility rechecked; unique customer/movie; integer rating from 1 through 5 (approved in Q-06). No edit API; source permits report duplicate alternative.
+Security/ownership: CUSTOMER / SELF. Preconditions: Eligibility rechecked against the same owned booking: booking SUCCESS, payment SUCCESS with VERIFIED evidence, and at least one USED ticket for the requested movie; unique customer/movie; integer rating from 1 through 5 (approved in Q-06). No edit API; source permits report duplicate alternative.
 
 Effects: Create feedback + update arithmetic average/count; no booking/ticket change. Retry: REQUIRED; Follow the retry and domain rules above.
 
@@ -1422,7 +1426,7 @@ Parameters: path `movieId` (required), header `Idempotency-Key` (required). Body
 | --- | --- | --- |
 | 201 | application/json / Review | Create feedback + update arithmetic average/count; no booking/ticket change. |
 | 404 | application/json / Error | MOVIE_NOT_FOUND. The response never reports an unverified success. |
-| 403 | application/json / Error | REVIEW_INELIGIBLE. The response never reports an unverified success. |
+| 403 | application/json / Error | ROLE_FORBIDDEN / REVIEW_INELIGIBLE. The response never reports an unverified success. |
 | 409 | application/json / Error | REVIEW_ALREADY_EXISTS. The response never reports an unverified success. |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 400 | application/json / Error | MALFORMED_REQUEST. The response never reports an unverified success. |
@@ -1437,7 +1441,7 @@ Find the applicable examples under `paths./movies/{movieId}/reviews.post` in `op
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §14.2-14.5; PDF pp49-50.
 
-Security/ownership: CUSTOMER / SELF. Preconditions: SUCCESS own booking + >=1 USED own ticket for same movie; duplicate => ALREADY_REVIEWED.
+Security/ownership: CUSTOMER / SELF. Preconditions: SUCCESS own booking, its SUCCESS/VERIFIED payment, and >=1 USED own ticket from that same booking for the same movie; duplicate => ALREADY_REVIEWED.
 
 Effects: Read-only Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
 

@@ -58,6 +58,8 @@ pub(super) async fn initiate(
     if let Some(result) = retry.check(&mut tx, state.clock.now()).await? {
         return Ok(result);
     }
+    // Resolve the owner-scoped booking from PostgreSQL before starting a payment.
+    // A client could have lost the createBooking response after the booking committed.
     let (booking, hold, showtime): (i64, i64, i64) = sqlx::query_as(
         "SELECT b.id, h.id, h.showtime_id FROM bookings b JOIN seat_holds h ON h.id=b.hold_id
          WHERE b.public_id::text=$1 AND b.user_id=$2",

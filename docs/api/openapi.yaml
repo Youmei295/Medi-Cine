@@ -9513,7 +9513,7 @@ paths:
                 $ref: '#/components/schemas/Id'
               description: Trace ID without personal data or secrets.
         '403':
-          description: REVIEW_INELIGIBLE. The response never reports an unverified success.
+          description: ROLE_FORBIDDEN / REVIEW_INELIGIBLE. The response never reports an unverified success.
           content:
             application/json:
               schema:
@@ -9524,6 +9524,7 @@ paths:
                 details: []
                 requestId: req_demo_01
           x-error-codes:
+          - ROLE_FORBIDDEN
           - REVIEW_INELIGIBLE
           headers:
             X-Request-Id:

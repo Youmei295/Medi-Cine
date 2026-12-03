@@ -169,13 +169,16 @@ impl Fixture {
         body
     }
 
-    async fn pending(&self) -> (Value, Value, Value) {
+    async fn quoted_hold(&self, promotion: Option<&str>) -> (Value, Value) {
         let (status, hold) = self.hold(OWNER, "pending_seats_0001", &self.seats).await;
         assert_eq!(status, StatusCode::CREATED, "{hold}");
-        let (status, quote) = self
-            .quote(id(&hold), Some("DEMO10"), "pending_quote_0001")
-            .await;
+        let (status, quote) = self.quote(id(&hold), promotion, "pending_quote_0001").await;
         assert_eq!(status, StatusCode::CREATED, "{quote}");
+        (hold, quote)
+    }
+
+    async fn pending(&self) -> (Value, Value, Value) {
+        let (hold, quote) = self.quoted_hold(Some("DEMO10")).await;
         assert_eq!(quote["total"], 190_000);
         let (status, booking) = self
             .booking(id(&hold), id(&quote), "pending_booking_0001")
@@ -789,20 +792,12 @@ async fn concurrent_and_partial_holds_and_ownership(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
-async fn prices_expire_and_booking_retries_preserve_snapshot(pool: PgPool) {
+async fn quote_rounding_minimum_and_price_version(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (status, hold) = fixture
         .hold(OWNER, "quote_setup_hold_001", &fixture.seats[..1])
         .await;
     assert_eq!(status, StatusCode::CREATED, "{hold}");
-    let (status, quote) = fixture.quote(id(&hold), None, "quote_expiry_key_01").await;
-    assert_eq!(status, StatusCode::CREATED, "{quote}");
-    fixture.clock.set(fixture.initial + TimeDelta::minutes(5));
-    let expired = fixture
-        .booking(id(&hold), id(&quote), "stale_quote_key_01")
-        .await;
-    assert_eq!(expired.1["code"], "QUOTE_EXPIRED");
-
     sqlx::query("UPDATE price_rules SET price=100005, version=version+1")
         .execute(&pool)
         .await
@@ -836,28 +831,290 @@ async fn prices_expire_and_booking_retries_preserve_snapshot(pool: PgPool) {
     assert_eq!(stale.1["code"], "QUOTE_STALE");
     let (status, current) = fixture.quote(id(&hold), None, "current_quote_0001").await;
     assert_eq!(status, StatusCode::CREATED, "{current}");
+    assert_eq!(current["total"], 100_005);
+}
 
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn sc_x_quote_expiry_rejects_booking_and_keeps_hold(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (hold, quote) = fixture.quoted_hold(None).await;
+    let quote_expiry: DateTime<Utc> = quote["expiresAt"].as_str().unwrap().parse().unwrap();
+    let hold_expiry: DateTime<Utc> = hold["expiresAt"].as_str().unwrap().parse().unwrap();
+    assert_eq!(quote_expiry, fixture.initial + TimeDelta::minutes(5));
+    assert!(quote_expiry < hold_expiry);
+    fixture.clock.set(quote_expiry);
+    let expired = fixture
+        .booking(id(&hold), id(&quote), "stale_quote_key_01")
+        .await;
+    assert_eq!(expired.0, StatusCode::CONFLICT);
+    assert_eq!(expired.1["code"], "QUOTE_EXPIRED");
+    assert_eq!(bookings_for_hold(&pool, &hold).await, 0);
+    let current = fixture
+        .request(
+            Method::GET,
+            &format!("/seat-holds/{}", id(&hold)),
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(current.0, StatusCode::OK);
+    assert_eq!(current.1["status"], "ACTIVE");
+    assert_eq!(current.1["expiresAt"], hold["expiresAt"]);
+    assert_eq!(
+        fixture
+            .quote(id(&hold), None, "replacement_quote_001")
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+}
+
+async fn bookings_for_hold(pool: &PgPool, hold: &Value) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM bookings b JOIN seat_holds h ON h.id=b.hold_id WHERE h.public_id::text=$1")
+        .bind(id(hold)).fetch_one(pool).await.unwrap()
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn sc_x_idempotency_exact_replay_and_seeded_booking_checkpoint(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (hold, quote) = fixture.quoted_hold(Some("DEMO10")).await;
+    assert_eq!(quote["subtotal"], 200_000);
+    assert_eq!(quote["discount"], 10_000);
+    assert_eq!(quote["items"].as_array().unwrap().len(), 2);
+    assert_eq!(quote["total"], 190_000);
+    let foreign = fixture
+        .request(
+            Method::POST,
+            "/bookings",
+            Some(OTHER),
+            Some("foreign_booking_001"),
+            json!({"holdId": id(&hold), "quoteId": id(&quote)}),
+        )
+        .await;
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    assert_eq!(bookings_for_hold(&pool, &hold).await, 0);
     let first = fixture
-        .booking(id(&hold), id(&current), "booking_retry_key_1")
-        .await;
-    assert_eq!(first.0, StatusCode::CREATED, "{}", first.1);
-    let replay = fixture
-        .booking(id(&hold), id(&current), "booking_retry_key_1")
-        .await;
-    assert_eq!(first, replay);
-    let changed = fixture
         .booking(id(&hold), id(&quote), "booking_retry_key_1")
         .await;
+    assert_eq!(first.0, StatusCode::CREATED, "{}", first.1);
+    assert_eq!(first.1["status"], "PENDING");
+    assert_eq!(first.1["paymentStatus"], Value::Null);
+    assert_eq!(first.1["quoteSnapshot"], quote);
+
+    let stored: (String, i64, DateTime<Utc>, Value, String, i64, i64) = sqlx::query_as(
+        "SELECT b.public_id::text, b.total_amount, b.expires_at, b.quote_snapshot, h.status,
+              (SELECT count(*) FROM showtime_seats ss WHERE ss.held_hold_id=h.id AND ss.status='HELD'),
+              (SELECT sum(price)::bigint FROM booking_items WHERE booking_id=b.id)
+         FROM bookings b JOIN seat_holds h ON h.id=b.hold_id WHERE h.public_id::text=$1",
+    ).bind(id(&hold)).fetch_one(&pool).await.unwrap();
+    let hold_expiry: DateTime<Utc> = hold["expiresAt"].as_str().unwrap().parse().unwrap();
+    let response_expiry: DateTime<Utc> = first.1["expiresAt"].as_str().unwrap().parse().unwrap();
+    assert_eq!(
+        stored,
+        (
+            id(&first.1).to_owned(),
+            190_000,
+            hold_expiry,
+            quote.clone(),
+            "ACTIVE".into(),
+            2,
+            190_000
+        )
+    );
+    assert_eq!(response_expiry, hold_expiry);
+
+    sqlx::query("UPDATE price_rules SET price=price+1, version=version+1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE promotions SET active=false WHERE code='DEMO10'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    fixture.clock.set(fixture.initial + TimeDelta::minutes(6));
+    let replay = fixture
+        .booking(id(&hold), id(&quote), "booking_retry_key_1")
+        .await;
+    assert_eq!(first, replay);
+    assert_eq!(bookings_for_hold(&pool, &hold).await, 1);
+    let path = format!("/bookings/{}", id(&first.1));
+    let read = fixture
+        .request(Method::GET, &path, Some(OWNER), None, Value::Null)
+        .await;
+    assert_eq!(read.0, StatusCode::OK);
+    assert_eq!(id(&read.1), id(&first.1));
+    assert_eq!(read.1["quoteSnapshot"], quote);
+    assert_eq!(read.1["expiresAt"], first.1["expiresAt"]);
+    assert_eq!(
+        fixture
+            .request(Method::GET, &path, Some(OTHER), None, Value::Null)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn sc_x_idempotency_rejects_same_key_with_different_payload(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (hold, original) = fixture.quoted_hold(None).await;
+    let (status, revised) = fixture
+        .quote(id(&hold), Some("DEMO10"), "changed_promo_0001")
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let first = fixture
+        .booking(id(&hold), id(&revised), "booking_retry_key_1")
+        .await;
+    assert_eq!(first.0, StatusCode::CREATED);
+    let changed = fixture
+        .booking(id(&hold), id(&original), "booking_retry_key_1")
+        .await;
+    assert_eq!(changed.0, StatusCode::CONFLICT);
     assert_eq!(changed.1["code"], "IDEMPOTENCY_KEY_REUSED");
+    assert_eq!(bookings_for_hold(&pool, &hold).await, 1);
+    assert_eq!(
+        fixture
+            .booking(id(&hold), id(&revised), "booking_retry_key_1")
+            .await,
+        first
+    );
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn sc_x_key_expiry_reuses_pending_then_rejects_terminal_booking(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (hold, quote) = fixture.quoted_hold(None).await;
+    let first = fixture
+        .booking(id(&hold), id(&quote), "booking_retry_key_1")
+        .await;
+    assert_eq!(first.0, StatusCode::CREATED);
+
     sqlx::query("UPDATE idempotency_keys SET expires_at=created_at+interval '1 second' WHERE operation_id='createBooking'")
         .execute(&pool).await.unwrap();
-    fixture.clock.set(fixture.initial + TimeDelta::seconds(302));
+    fixture.clock.set(fixture.initial + TimeDelta::minutes(5));
     let replay = fixture
-        .booking(id(&hold), id(&current), "booking_retry_key_1")
+        .booking(id(&hold), id(&quote), "booking_retry_key_1")
         .await;
     assert_eq!(replay.0, StatusCode::OK, "{}", replay.1);
     assert_eq!(id(&replay.1), id(&first.1));
     assert_eq!(replay.1["quoteSnapshot"], first.1["quoteSnapshot"]);
+
+    fixture.clock.set(fixture.initial + TimeDelta::hours(25));
+    for _ in 0..2 {
+        let terminal = fixture
+            .booking(id(&hold), id(&quote), "booking_retry_key_1")
+            .await;
+        assert_eq!(terminal.0, StatusCode::CONFLICT);
+        assert_eq!(terminal.1["code"], "HOLD_ALREADY_CONSUMED");
+    }
+    assert_eq!(bookings_for_hold(&pool, &hold).await, 1);
+    let durable = fixture
+        .request(
+            Method::GET,
+            &format!("/bookings/{}", id(&first.1)),
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(durable.0, StatusCode::OK);
+    assert_eq!(durable.1["status"], "EXPIRED");
+    assert_eq!(durable.1["quoteSnapshot"], quote);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn concurrent_booking_keys_and_database_constraint_allow_one_booking(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (hold, quote) = fixture.quoted_hold(None).await;
+    let (first, second) = tokio::join!(
+        fixture.booking(id(&hold), id(&quote), "concurrent_booking_01"),
+        fixture.booking(id(&hold), id(&quote), "concurrent_booking_02"),
+    );
+    assert!(matches!(
+        (first.0, second.0),
+        (StatusCode::CREATED, StatusCode::OK) | (StatusCode::OK, StatusCode::CREATED)
+    ));
+    assert_eq!(id(&first.1), id(&second.1));
+    assert_eq!(bookings_for_hold(&pool, &hold).await, 1);
+
+    let duplicate = sqlx::query(
+        "INSERT INTO bookings (user_id, hold_id, quote_id, quote_snapshot,
+            subtotal, discount_amount, total_amount, created_at, expires_at)
+         SELECT user_id, hold_id, quote_id, quote_snapshot, subtotal, discount_amount,
+            total_amount, created_at, expires_at FROM bookings WHERE public_id::text=$1",
+    )
+    .bind(id(&first.1))
+    .execute(&pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        duplicate.as_database_error().unwrap().constraint(),
+        Some("uq_bookings_hold_id")
+    );
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn recover_booking_from_durable_state_before_payment(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (hold, quote) = fixture.quoted_hold(None).await;
+    let hold_path = format!("/seat-holds/{}", id(&hold));
+    sqlx::raw_sql(
+        "CREATE FUNCTION reject_booking_retry_commit() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'test commit failure'; END; $$;
+         CREATE CONSTRAINT TRIGGER reject_booking_retry_commit
+         AFTER INSERT OR UPDATE ON idempotency_keys DEFERRABLE INITIALLY DEFERRED
+         FOR EACH ROW WHEN (NEW.operation_id='createBooking')
+         EXECUTE FUNCTION reject_booking_retry_commit();",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let missing = fixture
+        .booking(id(&hold), id(&quote), "uncertain_booking_01")
+        .await;
+    assert_eq!(missing.0, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(bookings_for_hold(&pool, &hold).await, 0);
+    let read = fixture
+        .request(Method::GET, &hold_path, Some(OWNER), None, Value::Null)
+        .await;
+    assert_eq!(read.0, StatusCode::OK);
+    assert_eq!(read.1["bookingId"], Value::Null);
+
+    sqlx::query("DROP TRIGGER reject_booking_retry_commit ON idempotency_keys")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture
+            .booking(id(&hold), id(&quote), "uncertain_booking_01")
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+    // Discard the initial body to simulate a client losing the success response.
+    let read = fixture
+        .request(Method::GET, &hold_path, Some(OWNER), None, Value::Null)
+        .await;
+    let booking_id = read.1["bookingId"].as_str().unwrap();
+    let durable = fixture
+        .request(
+            Method::GET,
+            &format!("/bookings/{booking_id}"),
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(durable.0, StatusCode::OK);
+    assert_eq!(durable.1["status"], "PENDING");
+    assert_eq!(durable.1["quoteSnapshot"], quote);
+    let payment = fixture.payment(booking_id, "uncertain_payment_01").await;
+    assert_eq!(payment.0, StatusCode::CREATED, "{}", payment.1);
+    let repeated = fixture.payment(booking_id, "uncertain_payment_02").await;
+    assert_eq!(repeated.0, StatusCode::OK);
+    assert_eq!(id(&payment.1), id(&repeated.1));
+    assert_eq!(bookings_for_hold(&pool, &hold).await, 1);
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]

@@ -96,6 +96,14 @@ struct RetryKey<'a> {
     fingerprint: String,
 }
 
+#[derive(sqlx::FromRow)]
+struct RetryRecord {
+    request_hash: String,
+    response_status: Option<i32>,
+    response_body: Option<Value>,
+    expires_at: DateTime<Utc>,
+}
+
 impl<'a> RetryKey<'a> {
     fn new(
         headers: &'a HeaderMap,
@@ -142,33 +150,44 @@ impl<'a> RetryKey<'a> {
             )
             .with_retry_after(1));
         }
-        let record: Option<(String, Option<i32>, Option<Value>)> = sqlx::query_as(
-            "SELECT request_hash, response_status, response_body FROM idempotency_keys
-             WHERE scope = $1 AND operation_id = $2 AND idempotency_key = $3 AND expires_at > $4",
+        let record = sqlx::query_as(
+            "SELECT request_hash, response_status, response_body, expires_at FROM idempotency_keys
+             WHERE scope = $1 AND operation_id = $2 AND idempotency_key = $3",
         )
         .bind(&self.scope)
         .bind(self.operation)
         .bind(self.key)
-        .bind(now)
         .fetch_optional(&mut *tx)
         .await
         .map_err(database_error)?;
-        let Some((hash, status, body)) = record else {
+        self.replay(record, now)
+    }
+
+    fn replay(
+        &self,
+        record: Option<RetryRecord>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<Mutation>, ApiError> {
+        let Some(record) = record.filter(|record| now < record.expires_at) else {
             return Ok(None);
         };
-        if hash != self.fingerprint {
+        if record.request_hash != self.fingerprint {
             return Err(ApiError::conflict(
                 "IDEMPOTENCY_KEY_REUSED",
                 "The key belongs to a different request",
             ));
         }
-        let status = status
+        let status = record
+            .response_status
             .and_then(|code| StatusCode::from_u16(code as u16).ok())
             .ok_or_else(|| {
                 ApiError::conflict("IDEMPOTENCY_IN_PROGRESS", "The request is in progress")
                     .with_retry_after(1)
             })?;
-        Ok(Some(Mutation::new(status, body.unwrap_or(Value::Null))))
+        Ok(Some(Mutation::new(
+            status,
+            record.response_body.unwrap_or(Value::Null),
+        )))
     }
 
     async fn save(
@@ -199,5 +218,71 @@ impl<'a> RetryKey<'a> {
         .await
         .map_err(database_error)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn booking_key<'a>(headers: &'a HeaderMap, quote: &str) -> RetryKey<'a> {
+        RetryKey::new(
+            headers,
+            1,
+            "createBooking",
+            &json!({"holdId": "hld_demo_01", "quoteId": quote}),
+        )
+        .expect("valid retry key")
+    }
+
+    fn completed(key: &RetryKey<'_>, expires_at: DateTime<Utc>) -> RetryRecord {
+        RetryRecord {
+            request_hash: key.fingerprint.clone(),
+            response_status: Some(201),
+            response_body: Some(json!({"id": "bkg_demo_01", "status": "PENDING"})),
+            expires_at,
+        }
+    }
+
+    fn headers() -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("idempotency-key", "example_retry_key_0001".parse().unwrap());
+        headers
+    }
+
+    #[test]
+    fn sc_x_idempotency_replays_original_status_and_body() {
+        let headers = headers();
+        let key = booking_key(&headers, "qte_demo_01");
+        let now = DateTime::UNIX_EPOCH;
+        let record = completed(&key, now + Duration::hours(24));
+        let expected = record.response_body.clone().unwrap();
+        let replay = key.replay(Some(record), now).unwrap().unwrap();
+        assert_eq!(replay.status, StatusCode::CREATED);
+        assert_eq!(replay.body, expected);
+    }
+
+    #[test]
+    fn sc_x_idempotency_conflicting_payload_is_rejected() {
+        let headers = headers();
+        let first = booking_key(&headers, "qte_demo_01");
+        let changed = booking_key(&headers, "qte_demo_02");
+        let now = DateTime::UNIX_EPOCH;
+        let record = completed(&first, now + Duration::hours(24));
+        let Err(error) = changed.replay(Some(record), now) else {
+            panic!("changed payload must be rejected");
+        };
+        assert_eq!(error.status, StatusCode::CONFLICT);
+        assert_eq!(error.code, "IDEMPOTENCY_KEY_REUSED");
+    }
+
+    #[test]
+    fn sc_x_key_expiry_defers_to_domain_at_exact_deadline() {
+        let headers = headers();
+        let key = booking_key(&headers, "qte_demo_01");
+        let expires_at = DateTime::UNIX_EPOCH + Duration::hours(24);
+        let record = completed(&key, expires_at);
+        assert!(key.replay(Some(record), expires_at).unwrap().is_none());
     }
 }

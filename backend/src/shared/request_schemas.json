@@ -514,5 +514,25 @@
       "WEEKEND",
       "EARLY"
     ]
+  },
+  "ReviewInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "rating": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5
+      },
+      "text": {
+        "type": "string",
+        "minLength": 0,
+        "maxLength": 2000
+      }
+    },
+    "required": [
+      "rating"
+    ],
+    "description": "Q-06 approves the 1–5 scale. Ratings are integers from 1 through 5. Omitted text is treated as empty. A duplicate returns 409. This API defines no review update operation."
   }
 }
