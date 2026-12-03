@@ -2748,7 +2748,7 @@ paths:
       tags:
       - UC11
       summary: listBookings
-      description: 'PROPOSED TARGET. Owner only. Sort by createdAt descending, then id descending. The read neither
+      description: 'PROPOSED TARGET. Owner only. Sort by createdAt descending, then public booking id descending. The read neither
         expires nor modifies records. Effects: Read-only. Domain state is unchanged by the read. GET may be retried.
         For mutations, follow the operation guards and version rules in API_GUIDE.md.'
       security:
@@ -2761,7 +2761,7 @@ paths:
       x-ownership: SELF
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §11.2-11.5; PDF pp41-43
-      x-preconditions: Owner only. Sort by createdAt descending, then id descending. The read neither expires nor
+      x-preconditions: Owner only. Sort by createdAt descending, then public booking id descending. The read neither expires nor
         modifies records.
       x-effects: Read-only
       x-idempotency: DOMAIN_OR_READ
@@ -2782,13 +2782,13 @@ paths:
           type: string
           minLength: 1
           maxLength: 512
-        description: cursor
+        description: Opaque continuation cursor for the same booking owner and status filter.
       - name: status
         in: query
         required: false
         schema:
           $ref: '#/components/schemas/BookingStatus'
-        description: status
+        description: Filter by a single stored booking status.
       responses:
         '200':
           description: The operation succeeds without changing domain state.
@@ -12042,6 +12042,39 @@ components:
       required:
       - holdId
       - quoteId
+    LegacyBookingSnapshot:
+      type: object
+      description: Immutable financial snapshot backfilled by migration 013 for bookings from storage v6.
+      additionalProperties: false
+      properties:
+        migratedFromV6:
+          const: true
+        currency:
+          const: VND
+        subtotal:
+          $ref: '#/components/schemas/Money'
+        discount:
+          $ref: '#/components/schemas/Money'
+        total:
+          $ref: '#/components/schemas/Money'
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              seatLabel:
+                type: string
+              seatType:
+                type: string
+              unitPrice:
+                $ref: '#/components/schemas/Money'
+              discount:
+                $ref: '#/components/schemas/Money'
+              payable:
+                $ref: '#/components/schemas/Money'
+            required: [seatLabel, seatType, unitPrice, discount, payable]
+      required: [migratedFromV6, currency, subtotal, discount, total, items]
     Booking:
       type: object
       additionalProperties: false
@@ -12060,8 +12093,14 @@ components:
           anyOf:
           - $ref: '#/components/schemas/Id'
           - type: 'null'
+        paymentProviderOutcome:
+          type: [string, 'null']
+          enum: [UNKNOWN, SUCCESS, FAILED, null]
+          description: Latest recorded provider outcome. Null when no payment exists. Use getPayment to inspect verification and reconciliation.
         quoteSnapshot:
-          $ref: '#/components/schemas/Quote'
+          oneOf:
+          - $ref: '#/components/schemas/Quote'
+          - $ref: '#/components/schemas/LegacyBookingSnapshot'
         createdAt:
           type: string
           format: date-time

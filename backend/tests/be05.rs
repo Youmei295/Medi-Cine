@@ -255,6 +255,289 @@ fn signed_callback(
     format!("{content}&vnp_SecureHash={signature}")
 }
 
+async fn history_booking(fixture: &Fixture, seat: &str, name: &str) -> Value {
+    let (status, hold) = fixture
+        .hold(OWNER, &format!("uc11_hold_{name}"), &[seat.to_owned()])
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{hold}");
+    let (status, quote) = fixture
+        .quote(id(&hold), None, &format!("uc11_quote_{name}"))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{quote}");
+    let (status, booking) = fixture
+        .booking(id(&hold), id(&quote), &format!("uc11_booking_{name}"))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{booking}");
+    booking
+}
+
+async fn history_read(fixture: &Fixture, path: &str, actor: Option<&str>) -> (StatusCode, Value) {
+    fixture
+        .request(Method::GET, path, actor, None, Value::Null)
+        .await
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn uc11_history_pages_current_states_and_immutable_snapshots(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let list = "/me/bookings";
+    let owner = Some(OWNER);
+    let empty = json!({"items": [], "nextCursor": null});
+    assert_eq!(
+        history_read(&fixture, list, owner).await,
+        (StatusCode::OK, empty.clone())
+    );
+
+    let confirmed = history_booking(&fixture, &fixture.seats[0], "confirmed").await;
+    let expiring = history_booking(&fixture, &fixture.seats[1], "expired").await;
+    assert_eq!(confirmed["createdAt"], expiring["createdAt"]);
+    let (status, paid) = fixture
+        .payment(id(&confirmed), "uc11_payment_confirmed")
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{paid}");
+    let payment_ref = reference(&pool, &paid).await;
+    let amount = confirmed["quoteSnapshot"]["total"].as_i64().unwrap() * 100;
+    assert_eq!(
+        fixture
+            .callback(&signed_callback(MERCHANT, &payment_ref, amount, "00", "00"))
+            .await["RspCode"],
+        "00"
+    );
+
+    let deadline = expiring["expiresAt"].as_str().unwrap().parse().unwrap();
+    fixture.clock.set(deadline);
+    let expiring_path = format!("/bookings/{}", id(&expiring));
+    let (status, at_deadline) = history_read(&fixture, &expiring_path, owner).await;
+    assert_eq!(status, StatusCode::OK, "{at_deadline}");
+    assert_eq!(at_deadline["status"], "PENDING");
+    assert_eq!(at_deadline["remainingSeconds"], 0);
+    let (status, still_pending) =
+        history_read(&fixture, "/me/bookings?status=PENDING", owner).await;
+    assert_eq!(status, StatusCode::OK, "{still_pending}");
+    assert_eq!(still_pending["items"][0]["id"], expiring["id"]);
+    assert!(
+        medi_cine_backend::jobs::hold_expiry::run_once(&pool, deadline)
+            .await
+            .unwrap(),
+        "reads must leave expiry to the job"
+    );
+
+    let (status, first) = history_read(&fixture, "/me/bookings?limit=1", owner).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let cursor = first["nextCursor"].as_str().unwrap();
+    let mut expected = [id(&confirmed), id(&expiring)];
+    expected.sort_unstable_by(|left, right| right.cmp(left));
+    assert_eq!(first["items"].as_array().unwrap().len(), 1);
+    assert_eq!(first["items"][0]["id"], expected[0]);
+    for (path, actor) in [
+        (format!("{list}?cursor={cursor}"), Some(OTHER)),
+        (format!("{list}?cursor={cursor}&status=PENDING"), owner),
+    ] {
+        let (status, body) = history_read(&fixture, &path, actor).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], "INVALID_CURSOR");
+    }
+
+    fixture.clock.set(deadline + TimeDelta::seconds(1));
+    let unknown = history_booking(&fixture, &fixture.seats[1], "unknown").await;
+    let (status, initiated) = fixture.payment(id(&unknown), "uc11_payment_unknown").await;
+    assert_eq!(status, StatusCode::CREATED, "{initiated}");
+    let (status, second) = history_read(
+        &fixture,
+        &format!("/me/bookings?limit=1&cursor={cursor}"),
+        owner,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second["items"].as_array().unwrap().len(), 1);
+    assert_eq!(second["items"][0]["id"], expected[1]);
+    assert_eq!(second["nextCursor"], Value::Null);
+    let (status, refresh) = history_read(&fixture, list, owner).await;
+    assert_eq!(status, StatusCode::OK, "{refresh}");
+    assert_eq!(refresh["items"].as_array().unwrap().len(), 3);
+    assert_eq!(refresh["items"][0]["id"], unknown["id"]);
+
+    sqlx::query("UPDATE price_rules SET price = price + 1000, version = version + 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let expected_states = [
+        (
+            &confirmed,
+            "SUCCESS",
+            json!("SUCCESS"),
+            json!("SUCCESS"),
+            "PENDING",
+            Value::Null,
+        ),
+        (
+            &expiring,
+            "EXPIRED",
+            Value::Null,
+            Value::Null,
+            "NOT_REQUESTED",
+            json!("HOLD_EXPIRED"),
+        ),
+        (
+            &unknown,
+            "PENDING",
+            json!("PENDING"),
+            json!("UNKNOWN"),
+            "NOT_REQUESTED",
+            Value::Null,
+        ),
+    ];
+    for (booking, state, payment, outcome, issuance, reason) in expected_states {
+        let path = format!("/bookings/{}", id(booking));
+        let (status, detail) = history_read(&fixture, &path, owner).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["quoteSnapshot"], booking["quoteSnapshot"]);
+        assert_eq!(detail["expiresAt"], booking["expiresAt"]);
+        assert_eq!(detail["status"], state);
+        assert_eq!(detail["paymentStatus"], payment);
+        assert_eq!(detail["paymentProviderOutcome"], outcome);
+        assert_eq!(detail["ticketIssuanceStatus"], issuance);
+        assert_eq!(detail["failureReason"], reason);
+        let (status, filtered) =
+            history_read(&fixture, &format!("/me/bookings?status={state}"), owner).await;
+        assert_eq!(status, StatusCode::OK, "{filtered}");
+        assert_eq!(filtered, json!({"items": [detail], "nextCursor": null}));
+    }
+    assert_eq!(
+        history_read(&fixture, "/me/bookings?status=FAILED", owner).await,
+        (StatusCode::OK, empty)
+    );
+
+    let ticket_store = PgTicketStore::new(pool.clone(), "https://medi-cine.example.invalid".into());
+    assert_eq!(
+        ticket_store
+            .process_payment_confirmed_outbox(10)
+            .await
+            .unwrap(),
+        1
+    );
+    let (status, detail) =
+        history_read(&fixture, &format!("/bookings/{}", id(&confirmed)), owner).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["ticketIssuanceStatus"], "READY");
+    let expired_tickets: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM tickets t JOIN booking_items bi ON bi.id = t.booking_item_id
+         JOIN bookings b ON b.id = bi.booking_id WHERE b.public_id::text = $1",
+    )
+    .bind(id(&expiring))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(expired_tickets, 0);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn uc11_history_conceals_foreign_bookings_and_validates_auth_and_queries(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let booking = history_booking(&fixture, &fixture.seats[0], "private").await;
+    let path = format!("/bookings/{}", id(&booking));
+    let list = "/me/bookings";
+    let (status, mut foreign) = history_read(&fixture, &path, Some(OTHER)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign["code"], "RESOURCE_NOT_FOUND");
+    let (status, mut missing) = history_read(
+        &fixture,
+        &format!("/bookings/{}", uuid::Uuid::new_v4()),
+        Some(OTHER),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // Each request has its own trace ID.
+    foreign
+        .as_object_mut()
+        .unwrap()
+        .remove("requestId")
+        .unwrap();
+    missing
+        .as_object_mut()
+        .unwrap()
+        .remove("requestId")
+        .unwrap();
+    assert_eq!(foreign, missing);
+    assert_eq!(
+        history_read(&fixture, list, Some(OTHER)).await,
+        (StatusCode::OK, json!({"items": [], "nextCursor": null}))
+    );
+
+    for (query, code) in [
+        ("status=CONFIRMED", "INVALID_QUERY"),
+        ("status=PENDING&status=EXPIRED", "INVALID_QUERY"),
+        ("ownerId=usr_demo_01", "INVALID_QUERY"),
+        ("limit=0", "INVALID_QUERY"),
+        ("cursor=garbage", "INVALID_CURSOR"),
+    ] {
+        let (status, body) = history_read(&fixture, &format!("{list}?{query}"), Some(OWNER)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["code"], code);
+    }
+    for path in [list, path.as_str()] {
+        let (status, body) = history_read(&fixture, path, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["code"], "AUTH_REQUIRED");
+    }
+    sqlx::query("UPDATE sessions SET created_at = $1 - interval '1 hour', expires_at = $1")
+        .bind(fixture.initial)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for path in [list, path.as_str()] {
+        let (status, body) = history_read(&fixture, path, Some(OWNER)).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body["code"], "AUTH_REQUIRED");
+    }
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn uc11_production_router_reads_history_and_reports_database_outage(pool: PgPool) {
+    let mut fixture = Fixture::new(&pool).await;
+    let booking = history_booking(&fixture, &fixture.seats[0], "production").await;
+    fixture.app = medi_cine_backend::bootstrap::router::router(pool.clone(), TimeDelta::hours(8));
+    let detail = format!("/bookings/{}", id(&booking));
+    let routes = ["/me/bookings", detail.as_str()];
+
+    let (status, page) = history_read(&fixture, routes[0], Some(OWNER)).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["items"][0]["id"], booking["id"]);
+    let (status, body) = history_read(&fixture, routes[1], Some(OWNER)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["quoteSnapshot"], booking["quoteSnapshot"]);
+    for path in routes {
+        let (status, body) = history_read(&fixture, path, Some("adm_user_01")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["code"], "ROLE_FORBIDDEN");
+    }
+
+    pool.close().await;
+    for path in routes {
+        let (status, body) = history_read(&fixture, path, Some(OWNER)).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+        assert_eq!(body["code"], "SERVICE_UNAVAILABLE");
+    }
+
+    let recovered_pool = PgPool::connect_with(pool.connect_options().as_ref().clone())
+        .await
+        .unwrap();
+    fixture.app =
+        medi_cine_backend::bootstrap::router::router(recovered_pool.clone(), TimeDelta::hours(8));
+    let (status, recovered) = history_read(&fixture, &detail, Some(OWNER)).await;
+    assert_eq!(status, StatusCode::OK, "{recovered}");
+    for field in [
+        "id",
+        "status",
+        "quoteSnapshot",
+        "expiresAt",
+        "failureReason",
+    ] {
+        assert_eq!(recovered[field], body[field], "{field}");
+    }
+    recovered_pool.close().await;
+}
+
 async fn wait_for_blocked_query(pool: &PgPool, query_pattern: &str) {
     use std::time::Duration;
 
@@ -1445,4 +1728,15 @@ async fn verified_decline_releases_seats_and_records_the_failure(pool: PgPool) {
         (event.as_str(), reason.as_str(), seats),
         ("EVT-PAYMENT-FAILED", "PROVIDER_PAYMENT_FAILED", 2)
     );
+    let (status, detail) = history_read(
+        &fixture,
+        &format!("/bookings/{}", id(&booking)),
+        Some(OWNER),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["status"], "FAILED");
+    assert_eq!(detail["paymentStatus"], "FAILED");
+    assert_eq!(detail["failureReason"], "PROVIDER_PAYMENT_FAILED");
+    assert_eq!(detail["ticketIssuanceStatus"], "NOT_REQUESTED");
 }

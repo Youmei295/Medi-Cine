@@ -538,11 +538,13 @@ See [OpenAPI](openapi.yaml) for request fields and examples.
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §11.2-11.5; PDF pp41-43.
 
-Security/ownership: CUSTOMER / SELF. Preconditions: Owner only. Sort by createdAt descending, then id descending. The read neither expires nor modifies records.
+Security/ownership: CUSTOMER / SELF. The authenticated session identifies the owner. Sort by `createdAt` descending, then public booking `id` descending. The read neither expires nor modifies records.
 
 Effects: Read-only Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
 
 Parameters: query `limit` (optional), query `cursor` (optional), query `status` (optional). Body: none.
+
+`limit` defaults to 20 and accepts 1–100. Supply a single `status` from `PENDING`, `SUCCESS`, `FAILED`, or `EXPIRED`. Use the same customer account and filter when following the opaque cursor. Newer bookings sort ahead of the continuation boundary and appear when the first page is refreshed. Each page reads current stored status, so a booking that changes status can enter or leave a filtered result between requests. At the end, `nextCursor` is `null`. An empty result is `200` with `items: []` and `nextCursor: null`.
 
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
@@ -561,6 +563,8 @@ Find the applicable examples under `paths./me/bookings.get` in `openapi.yaml`. T
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §3.2-3.5; PDF pp16-19; pa/pa3/Use_Case_Specification_v1.1.pdf §4.2-4.5; PDF pp20-22; pa/pa3/Use_Case_Specification_v1.1.pdf §11.2-11.5; PDF pp41-43.
 
 Security/ownership: CUSTOMER / SELF. Preconditions: Owner only. Returns the latest state. Zero remaining time does not authorize the browser to change the status.
+
+The response includes the saved `quoteSnapshot`, booking deadline, and persisted ticket issuance state. Bookings migrated from storage v6 keep their original, smaller snapshot. Missing and foreign booking IDs both return `404 RESOURCE_NOT_FOUND` with the same message. An initiated payment awaiting its provider result has `paymentStatus: PENDING` and `paymentProviderOutcome: UNKNOWN`. Use `getPayment` for verification and reconciliation details. Expired bookings remain visible, with `remainingSeconds: 0` and a failure reason. Legacy terminal bookings without a stored reason use the generic `BOOKING_EXPIRED` or `BOOKING_FAILED` code.
 
 Effects: Read-only Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
 
