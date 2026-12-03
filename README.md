@@ -8,7 +8,7 @@ Tài liệu ERD: [`docs/database/`](docs/database/). Ghi chú cho backend: [`doc
 
 ## Backend Status
 
-The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. The server implements UC06–UC09, public movie/showtime discovery, ticket retrieval and staff admission. The operational and identity endpoints are listed below.
+The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. The server implements UC06–UC09 and UC14, public movie/showtime discovery, ticket retrieval and staff admission. The operational and identity endpoints are listed below.
 
 | Endpoint | Behavior |
 | --- | --- |
@@ -31,6 +31,8 @@ The `/admin/movies`, `/admin/rooms` and `/admin/showtimes` collections implement
 Public `GET /movies`, `/movies/{id}`, `/showtimes` and `/showtimes/{id}` use the `/api/v1` base and contract page shapes. BE-04 discovery acceptance now runs by default. [UC06–UC09 evidence](docs/test/UC06-UC09-handoff.md) records the shared-build results. Provider IPN/QueryDr, gateway refunds, WSS delivery and the remaining booking/payment HTTP endpoints remain separate integration work.
 
 UC01 has a shared HTTP acceptance matrix for isolated SQLx tests and the integrated executable. These Cargo tests also require Python with PyYAML and jsonschema (`PYTHON` may select the interpreter). See [UC01 verification](docs/test/UC01-handoff.md) and run `python scripts/check_uc01_build.py` against the dedicated test PostgreSQL container.
+
+UC14 provides public review lists plus Customer-only eligibility and submission at `/api/v1/movies/{movieId}/reviews` and `/api/v1/movies/{movieId}/review-eligibility`. Submission requires a SUCCESS booking, its SUCCESS/VERIFIED payment and a USED ticket for the same movie and owner. Reviews are unique per Customer/movie; public movie averages and counts are derived from stored reviews. See [UC14 evidence](docs/test/UC14-handoff.md).
 
 Set `DATABASE_URL` to a PostgreSQL connection URL. `BIND_ADDR` is optional and defaults to `127.0.0.1:3000`.
 

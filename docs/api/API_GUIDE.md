@@ -1412,7 +1412,7 @@ Find the applicable examples under `paths./movies/{movieId}/reviews.get` in `ope
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §14.2-14.5; PDF pp49-50.
 
-Security/ownership: CUSTOMER / SELF. Preconditions: Eligibility rechecked; unique customer/movie; integer rating from 1 through 5 (approved in Q-06). No edit API; source permits report duplicate alternative.
+Security/ownership: CUSTOMER / SELF. Preconditions: Eligibility rechecked against the same owned booking: booking SUCCESS, payment SUCCESS with VERIFIED evidence, and at least one USED ticket for the requested movie; unique customer/movie; integer rating from 1 through 5 (approved in Q-06). No edit API; source permits report duplicate alternative.
 
 Effects: Create feedback + update arithmetic average/count; no booking/ticket change. Retry: REQUIRED; Follow the retry and domain rules above.
 
@@ -1422,7 +1422,7 @@ Parameters: path `movieId` (required), header `Idempotency-Key` (required). Body
 | --- | --- | --- |
 | 201 | application/json / Review | Create feedback + update arithmetic average/count; no booking/ticket change. |
 | 404 | application/json / Error | MOVIE_NOT_FOUND. The response never reports an unverified success. |
-| 403 | application/json / Error | REVIEW_INELIGIBLE. The response never reports an unverified success. |
+| 403 | application/json / Error | ROLE_FORBIDDEN / REVIEW_INELIGIBLE. The response never reports an unverified success. |
 | 409 | application/json / Error | REVIEW_ALREADY_EXISTS. The response never reports an unverified success. |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 400 | application/json / Error | MALFORMED_REQUEST. The response never reports an unverified success. |
@@ -1437,7 +1437,7 @@ Find the applicable examples under `paths./movies/{movieId}/reviews.post` in `op
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §14.2-14.5; PDF pp49-50.
 
-Security/ownership: CUSTOMER / SELF. Preconditions: SUCCESS own booking + >=1 USED own ticket for same movie; duplicate => ALREADY_REVIEWED.
+Security/ownership: CUSTOMER / SELF. Preconditions: SUCCESS own booking, its SUCCESS/VERIFIED payment, and >=1 USED own ticket from that same booking for the same movie; duplicate => ALREADY_REVIEWED.
 
 Effects: Read-only Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
 
