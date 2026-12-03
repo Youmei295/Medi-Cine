@@ -10,10 +10,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use sqlx::{PgPool, Row};
+use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
 use crate::{
@@ -29,7 +29,10 @@ use crate::{
         extract::{StrictJson, ValidatedQuery, extract_idempotency_key},
         pagination::{CursorToken, Page, parse_page_limit},
         request_id::is_valid_opaque_id,
-        v1::pricing::{WriteOutcome, check_idempotency_replay, store_idempotency_record},
+        v1::pricing::{
+            WriteOutcome, check_idempotency_replay, record_audit_log, store_idempotency_record,
+            unwrap_strict_json,
+        },
         v1_error::{ApiError, ErrorDetail},
     },
     state::AppState,
@@ -76,7 +79,8 @@ pub trait PromotionStore: Send + Sync {
     ) -> BoxFuture<'a, Result<WriteOutcome<PromotionDto>, ApiError>>;
 }
 
-/// PostgreSQL implementation of UC15 backed by `promotions` and its 3 condition join tables.
+/// PostgreSQL implementation of UC15 backed by `promotions`, its 3 condition join tables,
+/// `audit_logs`, and `idempotency_keys`.
 #[derive(Clone)]
 pub struct PgPromotionStore {
     pool: PgPool,
@@ -88,6 +92,8 @@ impl PgPromotionStore {
     }
 }
 
+type ConditionLists = (Vec<String>, Vec<String>, Vec<SeatType>);
+
 impl PromotionStore for PgPromotionStore {
     fn list_promotions<'a>(
         &'a self,
@@ -98,6 +104,12 @@ impl PromotionStore for PgPromotionStore {
         Box::pin(async move {
             let fetch_limit = i64::from(limit) + 1;
             let cursor_id = cursor.map(|c| c.id);
+
+            let mut tx = self
+                .pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
 
             let rows = sqlx::query(
                 r#"
@@ -112,26 +124,35 @@ impl PromotionStore for PgPromotionStore {
             )
             .bind(cursor_id)
             .bind(fetch_limit)
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *tx)
             .await
             .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
 
             let has_more = rows.len() > limit as usize;
             let take = rows.len().min(limit as usize);
-            let mut items = Vec::with_capacity(take);
-            let mut last_id = None;
+            let page_rows = &rows[..take];
 
-            for row in rows.into_iter().take(take) {
+            let mut promo_ids = Vec::with_capacity(take);
+            for row in page_rows {
                 let id: i64 = row
                     .try_get("id")
                     .map_err(|_| ApiError::internal("Failed to read promotion id"))?;
-                last_id = Some(id);
-                let conditions = load_pg_conditions(&self.pool, id).await?;
-                items.push(map_promotion_row(&row, conditions)?);
+                promo_ids.push(id);
+            }
+
+            let mut conditions_map = load_pg_conditions_batch(&mut tx, &promo_ids).await?;
+            tx.commit()
+                .await
+                .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+
+            let mut items = Vec::with_capacity(take);
+            for (row, id) in page_rows.iter().zip(promo_ids.iter().copied()) {
+                let conditions = conditions_map.remove(&id).unwrap_or_default();
+                items.push(map_promotion_row(row, conditions)?);
             }
 
             let next_cursor = if has_more {
-                if let Some(id) = last_id {
+                if let Some(&id) = promo_ids.last() {
                     Some(CursorToken::new(scope_parts, DateTime::<Utc>::UNIX_EPOCH, id).encode()?)
                 } else {
                     None
@@ -153,6 +174,12 @@ impl PromotionStore for PgPromotionStore {
                 return Ok(None);
             };
 
+            let mut tx = self
+                .pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+
             let row = sqlx::query(
                 r#"
                 SELECT
@@ -163,7 +190,7 @@ impl PromotionStore for PgPromotionStore {
                 "#,
             )
             .bind(uuid)
-            .fetch_optional(&self.pool)
+            .fetch_optional(&mut *tx)
             .await
             .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
 
@@ -174,7 +201,14 @@ impl PromotionStore for PgPromotionStore {
             let id: i64 = row
                 .try_get("id")
                 .map_err(|_| ApiError::internal("Failed to read promotion id"))?;
-            let conditions = load_pg_conditions(&self.pool, id).await?;
+            let conditions = load_pg_conditions_batch(&mut tx, &[id])
+                .await?
+                .remove(&id)
+                .unwrap_or_default();
+            tx.commit()
+                .await
+                .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+
             Ok(Some(map_promotion_row(&row, conditions)?))
         })
     }
@@ -241,7 +275,10 @@ impl PromotionStore for PgPromotionStore {
                 Ok(row) => row
                     .try_get("id")
                     .map_err(|_| ApiError::internal("Failed to read promotion id"))?,
-                Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+                Err(sqlx::Error::Database(db_err))
+                    if db_err.code().as_deref() == Some("23505")
+                        && db_err.constraint() == Some("uq_promotions_code") =>
+                {
                     return Err(ApiError::conflict(
                         "PROMOTION_CODE_DUPLICATE",
                         "A promotion with this code already exists",
@@ -268,6 +305,18 @@ impl PromotionStore for PgPromotionStore {
                 max_discount: input.max_discount,
             };
 
+            record_audit_log(
+                &mut tx,
+                actor.user_id,
+                "PROMOTION",
+                promo_id,
+                "createPromotion",
+                None,
+                &dto,
+                now,
+            )
+            .await?;
+
             store_idempotency_record(
                 &mut tx,
                 &scope,
@@ -277,6 +326,7 @@ impl PromotionStore for PgPromotionStore {
                 201,
                 &dto,
                 "PROMOTION",
+                promo_id,
                 now,
             )
             .await?;
@@ -356,7 +406,10 @@ impl PromotionStore for PgPromotionStore {
                 return Err(ApiError::version_conflict(current_version));
             }
 
-            let existing_conditions = load_pg_conditions_tx(&mut tx, promo_id).await?;
+            let existing_conditions = load_pg_conditions_batch(&mut tx, &[promo_id])
+                .await?
+                .remove(&promo_id)
+                .unwrap_or_default();
             let existing = map_promotion_row(&row, existing_conditions)?;
             let merged = apply_promotion_patch(&existing, patch)?;
             let resolved = resolve_pg_condition_refs(&mut tx, &merged.conditions).await?;
@@ -394,7 +447,10 @@ impl PromotionStore for PgPromotionStore {
 
             match updated {
                 Ok(_) => {}
-                Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+                Err(sqlx::Error::Database(db_err))
+                    if db_err.code().as_deref() == Some("23505")
+                        && db_err.constraint() == Some("uq_promotions_code") =>
+                {
                     return Err(ApiError::conflict(
                         "PROMOTION_CODE_DUPLICATE",
                         "A promotion with this code already exists",
@@ -408,7 +464,7 @@ impl PromotionStore for PgPromotionStore {
             replace_pg_conditions(&mut tx, promo_id, &resolved).await?;
 
             let dto = PromotionDto {
-                id: existing.id,
+                id: existing.id.clone(),
                 version: new_version,
                 code: merged.code,
                 name: merged.name.trim().to_owned(),
@@ -421,6 +477,18 @@ impl PromotionStore for PgPromotionStore {
                 max_discount: merged.max_discount,
             };
 
+            record_audit_log(
+                &mut tx,
+                actor.user_id,
+                "PROMOTION",
+                promo_id,
+                "updatePromotion",
+                Some(&existing),
+                &dto,
+                now,
+            )
+            .await?;
+
             store_idempotency_record(
                 &mut tx,
                 &scope,
@@ -430,6 +498,7 @@ impl PromotionStore for PgPromotionStore {
                 200,
                 &dto,
                 "PROMOTION",
+                promo_id,
                 now,
             )
             .await?;
@@ -453,33 +522,61 @@ async fn resolve_pg_condition_refs(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     cond: &PromotionConditions,
 ) -> Result<ResolvedConditionIds, ApiError> {
-    let mut movie_ids = Vec::with_capacity(cond.movie_ids.len());
-    for raw in &cond.movie_ids {
-        let Ok(u) = Uuid::parse_str(raw) else {
+    let movie_ids = if cond.movie_ids.is_empty() {
+        Vec::new()
+    } else {
+        let mut uuids = Vec::with_capacity(cond.movie_ids.len());
+        for raw in &cond.movie_ids {
+            let Ok(u) = Uuid::parse_str(raw) else {
+                return Err(ApiError::unprocessable(
+                    "INVALID_REFERENCE",
+                    "Referenced movie does not exist",
+                    vec![ErrorDetail::new("conditions.movieIds", "unknown movieId")],
+                ));
+            };
+            uuids.push(u);
+        }
+        let found: Vec<i64> =
+            sqlx::query_scalar("SELECT id FROM movies WHERE public_id = ANY($1) ORDER BY id ASC")
+                .bind(&uuids)
+                .fetch_all(&mut **tx)
+                .await
+                .map_err(|_| ApiError::service_unavailable("Failed to verify movie references"))?;
+        if found.len() != uuids.len() {
             return Err(ApiError::unprocessable(
                 "INVALID_REFERENCE",
                 "Referenced movie does not exist",
                 vec![ErrorDetail::new("conditions.movieIds", "unknown movieId")],
             ));
-        };
-        let found: Option<i64> = sqlx::query_scalar("SELECT id FROM movies WHERE public_id = $1")
-            .bind(u)
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(|_| ApiError::service_unavailable("Failed to verify movie reference"))?;
-        let Some(id) = found else {
-            return Err(ApiError::unprocessable(
-                "INVALID_REFERENCE",
-                "Referenced movie does not exist",
-                vec![ErrorDetail::new("conditions.movieIds", "unknown movieId")],
-            ));
-        };
-        movie_ids.push(id);
-    }
+        }
+        found
+    };
 
-    let mut showtime_ids = Vec::with_capacity(cond.showtime_ids.len());
-    for raw in &cond.showtime_ids {
-        let Ok(u) = Uuid::parse_str(raw) else {
+    let showtime_ids = if cond.showtime_ids.is_empty() {
+        Vec::new()
+    } else {
+        let mut uuids = Vec::with_capacity(cond.showtime_ids.len());
+        for raw in &cond.showtime_ids {
+            let Ok(u) = Uuid::parse_str(raw) else {
+                return Err(ApiError::unprocessable(
+                    "INVALID_REFERENCE",
+                    "Referenced showtime does not exist",
+                    vec![ErrorDetail::new(
+                        "conditions.showtimeIds",
+                        "unknown showtimeId",
+                    )],
+                ));
+            };
+            uuids.push(u);
+        }
+        let found: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM showtimes WHERE public_id = ANY($1) ORDER BY id ASC",
+        )
+        .bind(&uuids)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(|_| ApiError::service_unavailable("Failed to verify showtime references"))?;
+        if found.len() != uuids.len() {
             return Err(ApiError::unprocessable(
                 "INVALID_REFERENCE",
                 "Referenced showtime does not exist",
@@ -488,44 +585,31 @@ async fn resolve_pg_condition_refs(
                     "unknown showtimeId",
                 )],
             ));
-        };
-        let found: Option<i64> =
-            sqlx::query_scalar("SELECT id FROM showtimes WHERE public_id = $1")
-                .bind(u)
-                .fetch_optional(&mut **tx)
+        }
+        found
+    };
+
+    let seat_type_ids = if cond.seat_types.is_empty() {
+        Vec::new()
+    } else {
+        let names: Vec<&str> = cond.seat_types.iter().map(|st| st.as_str()).collect();
+        let found: Vec<i64> =
+            sqlx::query_scalar("SELECT id FROM seat_types WHERE name = ANY($1) ORDER BY id ASC")
+                .bind(&names)
+                .fetch_all(&mut **tx)
                 .await
                 .map_err(|_| {
-                    ApiError::service_unavailable("Failed to verify showtime reference")
+                    ApiError::service_unavailable("Failed to verify seatType references")
                 })?;
-        let Some(id) = found else {
-            return Err(ApiError::unprocessable(
-                "INVALID_REFERENCE",
-                "Referenced showtime does not exist",
-                vec![ErrorDetail::new(
-                    "conditions.showtimeIds",
-                    "unknown showtimeId",
-                )],
-            ));
-        };
-        showtime_ids.push(id);
-    }
-
-    let mut seat_type_ids = Vec::with_capacity(cond.seat_types.len());
-    for st in &cond.seat_types {
-        let found: Option<i64> = sqlx::query_scalar("SELECT id FROM seat_types WHERE name = $1")
-            .bind(st.as_str())
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(|_| ApiError::service_unavailable("Failed to verify seatType reference"))?;
-        let Some(id) = found else {
+        if found.len() != names.len() {
             return Err(ApiError::unprocessable(
                 "INVALID_REFERENCE",
                 "Referenced seatType does not exist",
                 vec![ErrorDetail::new("conditions.seatTypes", "unknown seatType")],
             ));
-        };
-        seat_type_ids.push(id);
-    }
+        }
+        found
+    };
 
     Ok(ResolvedConditionIds {
         movie_ids,
@@ -544,13 +628,15 @@ async fn replace_pg_conditions(
         .execute(&mut **tx)
         .await
         .map_err(|_| ApiError::service_unavailable("Failed to clear promotion movies"))?;
-    for movie_id in &resolved.movie_ids {
-        sqlx::query("INSERT INTO promotion_movies (promotion_id, movie_id) VALUES ($1, $2)")
-            .bind(promo_id)
-            .bind(movie_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(|_| ApiError::service_unavailable("Failed to save promotion movie"))?;
+    if !resolved.movie_ids.is_empty() {
+        sqlx::query(
+            "INSERT INTO promotion_movies (promotion_id, movie_id) SELECT $1, unnest($2::bigint[])",
+        )
+        .bind(promo_id)
+        .bind(&resolved.movie_ids)
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| ApiError::service_unavailable("Failed to save promotion movies"))?;
     }
 
     sqlx::query("DELETE FROM promotion_showtimes WHERE promotion_id = $1")
@@ -558,13 +644,15 @@ async fn replace_pg_conditions(
         .execute(&mut **tx)
         .await
         .map_err(|_| ApiError::service_unavailable("Failed to clear promotion showtimes"))?;
-    for showtime_id in &resolved.showtime_ids {
-        sqlx::query("INSERT INTO promotion_showtimes (promotion_id, showtime_id) VALUES ($1, $2)")
-            .bind(promo_id)
-            .bind(showtime_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(|_| ApiError::service_unavailable("Failed to save promotion showtime"))?;
+    if !resolved.showtime_ids.is_empty() {
+        sqlx::query(
+            "INSERT INTO promotion_showtimes (promotion_id, showtime_id) SELECT $1, unnest($2::bigint[])",
+        )
+        .bind(promo_id)
+        .bind(&resolved.showtime_ids)
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| ApiError::service_unavailable("Failed to save promotion showtimes"))?;
     }
 
     sqlx::query("DELETE FROM promotion_seat_types WHERE promotion_id = $1")
@@ -572,139 +660,97 @@ async fn replace_pg_conditions(
         .execute(&mut **tx)
         .await
         .map_err(|_| ApiError::service_unavailable("Failed to clear promotion seat types"))?;
-    for seat_type_id in &resolved.seat_type_ids {
+    if !resolved.seat_type_ids.is_empty() {
         sqlx::query(
-            "INSERT INTO promotion_seat_types (promotion_id, seat_type_id) VALUES ($1, $2)",
+            "INSERT INTO promotion_seat_types (promotion_id, seat_type_id) SELECT $1, unnest($2::bigint[])",
         )
         .bind(promo_id)
-        .bind(seat_type_id)
+        .bind(&resolved.seat_type_ids)
         .execute(&mut **tx)
         .await
-        .map_err(|_| ApiError::service_unavailable("Failed to save promotion seat type"))?;
+        .map_err(|_| ApiError::service_unavailable("Failed to save promotion seat types"))?;
     }
 
     Ok(())
 }
 
-async fn load_pg_conditions(
-    pool: &PgPool,
-    promo_id: i64,
-) -> Result<(Vec<String>, Vec<String>, Vec<SeatType>), ApiError> {
-    let movie_uuids: Vec<Uuid> = sqlx::query_scalar(
+async fn load_pg_conditions_batch(
+    conn: &mut PgConnection,
+    promo_ids: &[i64],
+) -> Result<HashMap<i64, ConditionLists>, ApiError> {
+    let mut map: HashMap<i64, ConditionLists> = HashMap::with_capacity(promo_ids.len());
+    if promo_ids.is_empty() {
+        return Ok(map);
+    }
+
+    let movie_rows: Vec<(i64, Uuid)> = sqlx::query_as(
         r#"
-        SELECT m.public_id
+        SELECT pm.promotion_id, m.public_id
         FROM promotion_movies pm
         JOIN movies m ON m.id = pm.movie_id
-        WHERE pm.promotion_id = $1
-        ORDER BY m.id ASC
+        WHERE pm.promotion_id = ANY($1)
+        ORDER BY pm.promotion_id ASC, m.id ASC
         "#,
     )
-    .bind(promo_id)
-    .fetch_all(pool)
+    .bind(promo_ids)
+    .fetch_all(&mut *conn)
     .await
     .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
 
-    let showtime_uuids: Vec<Uuid> = sqlx::query_scalar(
+    for (promo_id, public_id) in movie_rows {
+        map.entry(promo_id)
+            .or_default()
+            .0
+            .push(public_id.to_string());
+    }
+
+    let showtime_rows: Vec<(i64, Uuid)> = sqlx::query_as(
         r#"
-        SELECT sh.public_id
+        SELECT ps.promotion_id, sh.public_id
         FROM promotion_showtimes ps
         JOIN showtimes sh ON sh.id = ps.showtime_id
-        WHERE ps.promotion_id = $1
-        ORDER BY sh.id ASC
+        WHERE ps.promotion_id = ANY($1)
+        ORDER BY ps.promotion_id ASC, sh.id ASC
         "#,
     )
-    .bind(promo_id)
-    .fetch_all(pool)
+    .bind(promo_ids)
+    .fetch_all(&mut *conn)
     .await
     .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
 
-    let seat_type_names: Vec<String> = sqlx::query_scalar(
+    for (promo_id, public_id) in showtime_rows {
+        map.entry(promo_id)
+            .or_default()
+            .1
+            .push(public_id.to_string());
+    }
+
+    let seat_type_rows: Vec<(i64, String)> = sqlx::query_as(
         r#"
-        SELECT st.name
+        SELECT pst.promotion_id, st.name
         FROM promotion_seat_types pst
         JOIN seat_types st ON st.id = pst.seat_type_id
-        WHERE pst.promotion_id = $1
-        ORDER BY st.id ASC
+        WHERE pst.promotion_id = ANY($1)
+        ORDER BY pst.promotion_id ASC, st.id ASC
         "#,
     )
-    .bind(promo_id)
-    .fetch_all(pool)
+    .bind(promo_ids)
+    .fetch_all(&mut *conn)
     .await
     .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
 
-    let seat_types = seat_type_names
-        .iter()
-        .filter_map(|n| SeatType::parse_db(n))
-        .collect();
+    for (promo_id, seat_type_name) in seat_type_rows {
+        let seat_type = SeatType::parse_db(&seat_type_name)
+            .ok_or_else(|| ApiError::internal("Stored promotion seat_type is invalid"))?;
+        map.entry(promo_id).or_default().2.push(seat_type);
+    }
 
-    Ok((
-        movie_uuids.into_iter().map(|u| u.to_string()).collect(),
-        showtime_uuids.into_iter().map(|u| u.to_string()).collect(),
-        seat_types,
-    ))
-}
-
-async fn load_pg_conditions_tx(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    promo_id: i64,
-) -> Result<(Vec<String>, Vec<String>, Vec<SeatType>), ApiError> {
-    let movie_uuids: Vec<Uuid> = sqlx::query_scalar(
-        r#"
-        SELECT m.public_id
-        FROM promotion_movies pm
-        JOIN movies m ON m.id = pm.movie_id
-        WHERE pm.promotion_id = $1
-        ORDER BY m.id ASC
-        "#,
-    )
-    .bind(promo_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
-
-    let showtime_uuids: Vec<Uuid> = sqlx::query_scalar(
-        r#"
-        SELECT sh.public_id
-        FROM promotion_showtimes ps
-        JOIN showtimes sh ON sh.id = ps.showtime_id
-        WHERE ps.promotion_id = $1
-        ORDER BY sh.id ASC
-        "#,
-    )
-    .bind(promo_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
-
-    let seat_type_names: Vec<String> = sqlx::query_scalar(
-        r#"
-        SELECT st.name
-        FROM promotion_seat_types pst
-        JOIN seat_types st ON st.id = pst.seat_type_id
-        WHERE pst.promotion_id = $1
-        ORDER BY st.id ASC
-        "#,
-    )
-    .bind(promo_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
-
-    let seat_types = seat_type_names
-        .iter()
-        .filter_map(|n| SeatType::parse_db(n))
-        .collect();
-
-    Ok((
-        movie_uuids.into_iter().map(|u| u.to_string()).collect(),
-        showtime_uuids.into_iter().map(|u| u.to_string()).collect(),
-        seat_types,
-    ))
+    Ok(map)
 }
 
 fn map_promotion_row(
     row: &sqlx::postgres::PgRow,
-    (movie_ids, showtime_ids, seat_types): (Vec<String>, Vec<String>, Vec<SeatType>),
+    (movie_ids, showtime_ids, seat_types): ConditionLists,
 ) -> Result<PromotionDto, ApiError> {
     let public_id: Uuid = row
         .try_get("public_id")
@@ -754,11 +800,20 @@ fn map_promotion_row(
 }
 
 /// In-memory store for deterministic UC15 HTTP tests (`SC-U15-B02`, `SC-U15-A01`, `SC-U15-A02`).
+type InMemoryIdempotencyKey = (String, String, String);
+
+#[derive(Debug, Clone)]
+struct InMemoryIdempotencyEntry<T> {
+    request_hash: String,
+    dto: T,
+    expires_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Default)]
 struct InMemoryPromotionState {
     next_id: i64,
     promotions: Vec<(i64, PromotionDto)>,
-    idempotency: HashMap<(String, String, String), (String, PromotionDto)>,
+    idempotency: HashMap<InMemoryIdempotencyKey, InMemoryIdempotencyEntry<PromotionDto>>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -846,7 +901,7 @@ impl PromotionStore for InMemoryPromotionStore {
         idempotency_key: &'a str,
         request_hash: &'a str,
         input: &'a PromotionInput,
-        _now: DateTime<Utc>,
+        now: DateTime<Utc>,
     ) -> BoxFuture<'a, Result<WriteOutcome<PromotionDto>, ApiError>> {
         Box::pin(async move {
             let mut guard = self
@@ -859,14 +914,16 @@ impl PromotionStore for InMemoryPromotionStore {
                 "createPromotion".to_owned(),
                 idempotency_key.to_owned(),
             );
-            if let Some((stored_hash, stored_dto)) = guard.idempotency.get(&key) {
-                if stored_hash != request_hash {
+            if let Some(entry) = guard.idempotency.get(&key)
+                && entry.expires_at > now
+            {
+                if entry.request_hash != request_hash {
                     return Err(ApiError::conflict(
                         "IDEMPOTENCY_KEY_REUSED",
                         "Idempotency-Key was already used with a different request payload",
                     ));
                 }
-                return Ok(WriteOutcome::Replayed(stored_dto.clone()));
+                return Ok(WriteOutcome::Replayed(entry.dto.clone()));
             }
 
             if guard.promotions.iter().any(|(_, p)| p.code == input.code) {
@@ -892,9 +949,14 @@ impl PromotionStore for InMemoryPromotionStore {
                 max_discount: input.max_discount,
             };
             guard.promotions.push((id, dto.clone()));
-            guard
-                .idempotency
-                .insert(key, (request_hash.to_owned(), dto.clone()));
+            guard.idempotency.insert(
+                key,
+                InMemoryIdempotencyEntry {
+                    request_hash: request_hash.to_owned(),
+                    dto: dto.clone(),
+                    expires_at: now + Duration::hours(24),
+                },
+            );
 
             Ok(WriteOutcome::Committed(dto))
         })
@@ -907,7 +969,7 @@ impl PromotionStore for InMemoryPromotionStore {
         idempotency_key: &'a str,
         request_hash: &'a str,
         patch: &'a PromotionUpdate,
-        _now: DateTime<Utc>,
+        now: DateTime<Utc>,
     ) -> BoxFuture<'a, Result<WriteOutcome<PromotionDto>, ApiError>> {
         Box::pin(async move {
             let mut guard = self
@@ -920,14 +982,16 @@ impl PromotionStore for InMemoryPromotionStore {
                 "updatePromotion".to_owned(),
                 idempotency_key.to_owned(),
             );
-            if let Some((stored_hash, stored_dto)) = guard.idempotency.get(&key) {
-                if stored_hash != request_hash {
+            if let Some(entry) = guard.idempotency.get(&key)
+                && entry.expires_at > now
+            {
+                if entry.request_hash != request_hash {
                     return Err(ApiError::conflict(
                         "IDEMPOTENCY_KEY_REUSED",
                         "Idempotency-Key was already used with a different request payload",
                     ));
                 }
-                return Ok(WriteOutcome::Replayed(stored_dto.clone()));
+                return Ok(WriteOutcome::Replayed(entry.dto.clone()));
             }
 
             let Some(pos) = guard
@@ -972,9 +1036,14 @@ impl PromotionStore for InMemoryPromotionStore {
             };
 
             guard.promotions[pos].1 = updated.clone();
-            guard
-                .idempotency
-                .insert(key, (request_hash.to_owned(), updated.clone()));
+            guard.idempotency.insert(
+                key,
+                InMemoryIdempotencyEntry {
+                    request_hash: request_hash.to_owned(),
+                    dto: updated.clone(),
+                    expires_at: now + Duration::hours(24),
+                },
+            );
 
             Ok(WriteOutcome::Committed(updated))
         })
@@ -1032,9 +1101,10 @@ async fn create_promotion(
     AdminActor(actor): AdminActor,
     State(state): State<AppState>,
     headers: HeaderMap,
-    StrictJson(input): StrictJson<PromotionInput>,
+    body: Result<StrictJson<PromotionInput>, ApiError>,
 ) -> Result<Response, ApiError> {
     let idempotency_key = extract_idempotency_key(&headers)?;
+    let input = unwrap_strict_json(body)?;
     validate_promotion_state(&input)?;
     let hash = compute_json_fingerprint("POST:/api/v1/admin/promotions", &input)?;
     let now = state.clock.now();
@@ -1059,9 +1129,10 @@ async fn update_promotion(
     State(state): State<AppState>,
     Path(promotion_id): Path<String>,
     headers: HeaderMap,
-    StrictJson(patch): StrictJson<PromotionUpdate>,
+    body: Result<StrictJson<PromotionUpdate>, ApiError>,
 ) -> Result<Response, ApiError> {
     let idempotency_key = extract_idempotency_key(&headers)?;
+    let patch = unwrap_strict_json(body)?;
     if !is_valid_opaque_id(&promotion_id) {
         return Err(ApiError::not_found("Promotion not found"));
     }

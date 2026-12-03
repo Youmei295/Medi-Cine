@@ -10,24 +10,34 @@ use serde::de::DeserializeOwned;
 use crate::http::v1_error::{ApiError, ErrorDetail};
 
 /// Extracts and validates the required `Idempotency-Key` header per API_GUIDE / OpenAPI:
-/// 16 to 128 characters matching `^[A-Za-z0-9_-]+$`.
+/// single header value of 16 to 128 characters matching `^[A-Za-z0-9_-]+$`.
 pub fn extract_idempotency_key(headers: &HeaderMap) -> Result<&str, ApiError> {
-    let raw = headers
-        .get("idempotency-key")
-        .ok_or_else(|| ApiError::bad_request("INVALID_HEADER", "Missing Idempotency-Key header"))?
+    let mut values = headers.get_all("idempotency-key").iter();
+    let raw = values
+        .next()
+        .ok_or_else(|| {
+            ApiError::bad_request("MALFORMED_REQUEST", "Missing Idempotency-Key header")
+        })?
         .to_str()
-        .map_err(|_| ApiError::bad_request("INVALID_HEADER", "Malformed Idempotency-Key header"))?
-        .trim();
+        .map_err(|_| {
+            ApiError::bad_request("MALFORMED_REQUEST", "Malformed Idempotency-Key header")
+        })?;
 
-    let valid = raw.len() >= 16
-        && raw.len() <= 128
+    if values.next().is_some() {
+        return Err(ApiError::bad_request(
+            "MALFORMED_REQUEST",
+            "Duplicate Idempotency-Key header",
+        ));
+    }
+
+    let valid = (16..=128).contains(&raw.len())
         && raw
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
 
     if !valid {
         return Err(ApiError::bad_request(
-            "INVALID_HEADER",
+            "MALFORMED_REQUEST",
             "Idempotency-Key must be 16 to 128 characters matching ^[A-Za-z0-9_-]+$",
         ));
     }

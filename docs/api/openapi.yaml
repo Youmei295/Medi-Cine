@@ -2047,8 +2047,9 @@ paths:
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §2.2-2.5; PDF pp13-15
       - pa/pa3/Use_Case_Specification_v1.1.pdf §3.2-3.5; PDF pp16-19
-      x-preconditions: Only the owner can release a hold with no booking. Retrying after release or expiry has no
-        effect. UC03 cancellation here occurs before booking creation.
+      x-preconditions: Only the owner can release a hold with no booking. A new release attempt on an expired hold
+        returns 409 without modifying allocations. An already released hold returns 204. An exact retry with the
+        original key replays the recorded result. UC03 cancellation here occurs before booking creation.
       x-effects: Moves the hold from ACTIVE to RELEASED. Releases only seats still assigned to that hold and leaves
         SOLD seats intact.
       x-idempotency: REQUIRED
@@ -2080,7 +2081,7 @@ paths:
                 $ref: '#/components/schemas/Id'
               description: Trace ID without personal data or secrets.
         '409':
-          description: HOLD_HAS_BOOKING / HOLD_CONSUMED. The response never reports an unverified success.
+          description: HOLD_HAS_BOOKING / HOLD_CONSUMED / HOLD_EXPIRED. The response never reports an unverified success.
           content:
             application/json:
               schema:
@@ -2093,6 +2094,7 @@ paths:
           x-error-codes:
           - HOLD_HAS_BOOKING
           - HOLD_CONSUMED
+          - HOLD_EXPIRED
           - IDEMPOTENCY_IN_PROGRESS
           - IDEMPOTENCY_KEY_REUSED
           headers:

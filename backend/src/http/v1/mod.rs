@@ -3,14 +3,14 @@ pub mod notifications;
 pub mod pricing;
 pub mod promotions;
 pub mod reports;
-mod reservations;
+pub(crate) mod reservations;
 pub mod tickets;
 
 use axum::Router;
 
 use crate::{http::v1_error::ApiError, state::AppState};
 
-/// Builds the `/api/v1` router.
+/// Builds the /api/v1 router.
 pub fn router() -> Router<AppState> {
     Router::new()
         .merge(tickets::router())
@@ -20,6 +20,7 @@ pub fn router() -> Router<AppState> {
         .merge(reports::router())
         .merge(notifications::router())
         .merge(reservations::router())
+        .merge(crate::realtime::router())
         .fallback(api_not_found)
 }
 

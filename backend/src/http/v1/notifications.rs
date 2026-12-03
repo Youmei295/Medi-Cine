@@ -437,9 +437,12 @@ impl NotificationStore for PgNotificationStore {
             .await
             .map_err(|_| ApiError::service_unavailable("Failed to mark notification read"))?;
 
-            if updated.is_none() {
+            let Some(updated_row) = updated else {
                 return Err(ApiError::not_found("Notification not found"));
-            }
+            };
+            let notification_id: i64 = updated_row
+                .try_get("id")
+                .map_err(|_| ApiError::internal("Failed to read notification id"))?;
 
             let row = sqlx::query(
                 r#"
@@ -509,6 +512,7 @@ impl NotificationStore for PgNotificationStore {
                 200,
                 &dto,
                 "NOTIFICATION",
+                notification_id,
                 now,
             )
             .await?;

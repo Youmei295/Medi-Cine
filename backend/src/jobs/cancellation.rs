@@ -28,7 +28,8 @@ pub async fn run_once(pool: &PgPool, now: DateTime<Utc>) -> Result<bool> {
         queue_refund(&mut tx, payment, Some(actor), "SHOWTIME_CANCELLED").await?;
     }
     sqlx::query("UPDATE booking_items bi SET status='RELEASED' FROM bookings b JOIN seat_holds h ON h.id=b.hold_id WHERE bi.booking_id=b.id AND h.showtime_id=$1 AND b.status<>'SUCCESS'").bind(sh).execute(&mut *tx).await?;
-    sqlx::query("UPDATE showtime_seats SET status='AVAILABLE',held_hold_id=NULL,held_until=NULL WHERE showtime_id=$1 AND status='HELD'").bind(sh).execute(&mut *tx).await?;
+    let changed: Vec<i64> = sqlx::query_scalar("UPDATE showtime_seats SET status='AVAILABLE',held_hold_id=NULL,held_until=NULL WHERE showtime_id=$1 AND status='HELD' RETURNING id").bind(sh).fetch_all(&mut *tx).await?;
+    crate::realtime::inventory::append_changes(&mut tx, sh, now, &changed).await?;
     sqlx::query("UPDATE seat_holds SET status='EXPIRED' WHERE showtime_id=$1 AND status='ACTIVE'")
         .bind(sh)
         .execute(&mut *tx)
