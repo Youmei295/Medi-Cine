@@ -4,8 +4,18 @@ use medi_cine_backend::bootstrap::{config::Config, router};
 use medi_cine_backend::infrastructure::database;
 use tokio::net::TcpListener;
 
+fn main() -> Result<(), Box<dyn Error>> {
+    // Load environment variables before Tokio starts its worker threads.
+    match dotenvy::dotenv() {
+        Ok(_) => {}
+        Err(error) if error.not_found() => {}
+        Err(_) => return Err("Could not load .env: check file permissions and syntax".into()),
+    }
+    run()
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn run() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
     let pool = database::connect_lazy(&config.database_url)?;
     let job_pool = pool.clone();
