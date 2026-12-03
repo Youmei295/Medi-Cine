@@ -12,7 +12,7 @@ Giảm giá phần trăm dùng điểm cơ bản. Công thức `(subtotal * basi
 
 | Minh chứng / vướng mắc |
 | --- |
-| - **PASS 5/5 ca** (SC-U18-B02, SC-U18-A01, SC-U18-A02, SC-X-ROUNDING, SC-X-ZERO-AMOUNT) qua router Axum trên PostgreSQL 16.6.<br>- `DEMO10` giảm 200.000 xuống 190.000 VND, chia đều 5.000 VND/ghế. Mã hết hạn hoặc sai điều kiện bị từ chối, giá gốc giữ nguyên.<br>- Half-up: 2.500,5 → 2.501 VND. Từ chối tổng 0 và 4.999 VND, chấp nhận 5.000 VND.<br>- Xác nhận: mã hết hạn hoặc đổi phiên bản → `409 QUOTE_STALE`. Booking đã tạo giữ snapshot bất biến.<br>- **109/109 test Rust PASS**. Vướng mắc trước khi kích hoạt thanh toán: xác minh ngưỡng riêng của merchant trên VNPAY Sandbox theo [Q-04](../api/DECISIONS.md). |
+| - **PASS 5/5 ca** (SC-U18-B02, SC-U18-A01, SC-U18-A02, SC-X-ROUNDING, SC-X-ZERO-AMOUNT) qua router Axum trên PostgreSQL 16.6.<br>- `DEMO10` giảm 200.000 xuống 190.000 VND, chia đều 5.000 VND/ghế. Mã hết hạn hoặc sai điều kiện bị từ chối, giá gốc giữ nguyên.<br>- Half-up: 2.500,5 → 2.501 VND. Backend từ chối tổng 0 và 4.999 VND, chấp nhận 5.000 VND theo [Q-04](../api/DECISIONS.md).<br>- Xác nhận: mã hết hạn hoặc đổi phiên bản → `409 QUOTE_STALE`. Booking đã tạo giữ snapshot bất biến.<br>- **109/109 test Rust PASS**.<br>- **VNPAY Sandbox:** NCB từ chối 5.000 VND do hạn mức và chấp nhận 25.000 VND ngày 03/12/2026. Chữ ký URL trả về hợp lệ, số tiền khớp và cả hai mã kết quả đều là `00`.<br>- **Vướng mắc:** Chưa xác định ngưỡng tối thiểu chính xác của NCB. Xác nhận thanh toán phía backend còn cần IPN hoặc QueryDr đã xác minh. |
 
 ## Tái lập
 
