@@ -35,7 +35,7 @@ impl Default for LoginLimits {
 }
 
 impl LoginLimits {
-    fn check(&self, peer: IpAddr) -> Result<(), ApiError> {
+    pub(super) fn check(&self, peer: IpAddr) -> Result<(), ApiError> {
         let mut window = self.attempts.lock().map_err(|_| ApiError::UNAVAILABLE)?;
         if window.0.elapsed() >= Duration::from_secs(60) {
             window.0 = Instant::now();
@@ -47,6 +47,12 @@ impl LoginLimits {
         }
         *count += 1;
         Ok(())
+    }
+    pub(super) fn worker(&self) -> Result<tokio::sync::OwnedSemaphorePermit, ApiError> {
+        self.workers
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| ApiError::RATE)
     }
 }
 
@@ -109,7 +115,7 @@ pub(crate) async fn login(
         ));
     }
     let row = sqlx::query_as::<_, Credentials>(
-        "SELECT id, password_hash FROM users WHERE lower(email) = lower($1) AND status = 'ACTIVE'",
+        "SELECT id, password_hash FROM users WHERE lower(btrim(email)) = lower(btrim($1)) AND status = 'ACTIVE'",
     )
     .bind(input.email)
     .fetch_optional(&state.pool)

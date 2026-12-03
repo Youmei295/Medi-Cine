@@ -8,6 +8,13 @@ pub trait Clock: Send + Sync {
     fn now(&self) -> DateTime<Utc>;
 }
 
+pub(crate) struct FunctionClock(pub Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>);
+impl Clock for FunctionClock {
+    fn now(&self) -> DateTime<Utc> {
+        (self.0)()
+    }
+}
+
 /// Production clock backed by `Utc::now()`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemClock;

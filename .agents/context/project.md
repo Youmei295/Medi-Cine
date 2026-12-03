@@ -9,6 +9,8 @@
 
 ## Trạng thái checkout
 
-Backend nằm trong `backend/`. [Cargo.toml](../../backend/Cargo.toml) khai báo Rust 2024, Axum, Tokio và SQLx hỗ trợ PostgreSQL. [main.rs](../../backend/src/main.rs) khởi động máy chủ Axum. `config.rs` đọc cấu hình, `db.rs` tạo pool SQLx và `http/` chứa router cùng các handler. Máy chủ có `/health` để kiểm tra tiến trình và `/ready` để kiểm tra PostgreSQL. API nghiệp vụ, migration và frontend đang chờ triển khai. `src/` ở gốc và `docs/test/` đang giữ chỗ.
+Backend nằm trong `backend/`, dùng Rust 2024, Axum, Tokio và SQLx/PostgreSQL. `bootstrap/` lắp cấu hình/router; `modules/identity`, `catalogue`, `cinema`, `scheduling` triển khai UC06–UC09; `http/v1/` chứa ticket/admission. Có discovery phim/suất chiếu công khai, `/health`, `/ready`, migration `001`–`018` và seed UUID ổn định `sql/seed/003_uc0609.sql`. Worker hủy suất chạy từ `main.rs`, dùng outbox và giao dịch PostgreSQL.
+
+Bằng chứng và cách tái lập: [bàn giao UC06–UC09](../../docs/test/UC06-UC09-handoff.md). Test SQLx dùng database riêng; BE-04 discovery đã bỏ ignore. Booking/payment có dịch vụ giao dịch phục vụ fence và kiểm thử, nhưng các HTTP endpoint tương ứng cùng IPN/QueryDr thực tế chưa hoàn chỉnh. Frontend và WSS transport chưa triển khai. `src/` ở gốc vẫn là placeholder.
 
 Đọc [nghiệp vụ](domain.md) để xác định quy tắc miền và [tiêu chí kiểm tra](quality-gates.md) để chọn bằng chứng phù hợp với thay đổi. Dùng [mẫu giao việc](../templates/task-brief.md) khi xác định phạm vi và [mẫu bàn giao](../templates/handoff.md) khi chuyển tiếp công việc.

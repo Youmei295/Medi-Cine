@@ -8,6 +8,19 @@ use tokio::net::TcpListener;
 async fn main() -> Result<(), Box<dyn Error>> {
     let config = Config::from_env()?;
     let pool = database::connect_lazy(&config.database_url)?;
+    let job_pool = pool.clone();
+    let jobs = tokio::spawn(async move {
+        loop {
+            match medi_cine_backend::jobs::cancellation::run_once(&job_pool, chrono::Utc::now())
+                .await
+            {
+                Ok(true) => continue,
+                Err(_) => eprintln!("Cancellation worker will retry after a database error"),
+                Ok(false) => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    });
     let listener = TcpListener::bind(config.bind_addr).await?;
 
     println!("Listening on {}", listener.local_addr()?);
@@ -17,6 +30,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .await?;
+    jobs.abort();
 
     Ok(())
 }

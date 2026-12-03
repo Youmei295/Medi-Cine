@@ -2,6 +2,10 @@
 
 This guide introduces the MEDI-CINE API for frontend and backend implementers. The four cinema PDFs provide the project requirements. The [Rust backend](../../backend/src/main.rs) exposes operational probes at `/health` and `/ready`. BE-01 implements capabilities, login, session introspection, and logout under `/api/v1`. See the [repository README](../../README.md) for the project layout and backend status.
 
+Runtime UC06–UC09 and the four public movie/showtime read operations are implemented. Their HTTP, database, seed and concurrency evidence is recorded in the [UC06–UC09 handoff](../test/UC06-UC09-handoff.md). The operation catalogue below remains the target contract catalogue; PROPOSED labels are not runtime acceptance results.
+
+The [UC01 verification](../test/UC01-handoff.md) records separate local and integrated-executable discovery checks, including filters, pagination, Vietnam date boundaries and database failures.
+
 ## How to use this documentation
 
 1. Review the sources, conflicts, proposals, and approved decisions and remaining evidence in [DECISIONS.md](DECISIONS.md).
