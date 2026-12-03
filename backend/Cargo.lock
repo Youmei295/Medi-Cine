@@ -906,6 +906,7 @@ dependencies = [
  "email_address",
  "getrandom",
  "hex",
+ "hmac",
  "http-body-util",
  "qrcode",
  "reqwest",
@@ -916,6 +917,7 @@ dependencies = [
  "tokio",
  "tower",
  "tower-http",
+ "url",
  "uuid",
 ]
 
