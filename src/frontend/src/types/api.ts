@@ -1,7 +1,8 @@
 // Types mirrored from docs/api/openapi.yaml (status: PROPOSED).
 // Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking),
-// UC06 (login), UC07 (admin movies) and UC08 (admin rooms & seat layout) are
-// copied here. Keep field names identical to the contract.
+// UC06 (login), UC07 (admin movies), UC08 (admin rooms & seat layout) and
+// UC09 (admin showtimes & cancellation) are copied here. Keep field names
+// identical to the contract.
 
 export type Id = string
 /** RFC 3339 date-time, UTC with the Z suffix in responses. */
@@ -129,12 +130,47 @@ export interface Showtime {
   cancellationStatus: 'NONE' | 'PROCESSING' | 'COMPLETED'
 }
 
+export interface ShowtimeInput {
+  movieId: Id
+  roomId: Id
+  startsAt: Timestamp
+  pricingCategory: PricingCategory
+  status: 'DRAFT' | 'ACTIVE'
+}
+
+export interface ShowtimeUpdate {
+  expectedVersion: number
+  movieId?: Id
+  roomId?: Id
+  startsAt?: Timestamp
+  pricingCategory?: PricingCategory
+  status?: 'ACTIVE'
+}
+
+export interface CancellationImpact {
+  showtimeId: Id
+  version: number
+  affectedBookings: number
+  heldSeats: number
+  soldTickets: number
+  impactToken: string
+  expiresAt: Timestamp
+}
+
+export interface CancelShowtimeInput {
+  expectedVersion: number
+  impactToken: string
+  confirm: true
+  reason: string
+}
+
 export interface Room {
   id: Id
   name: string
   format: ScreenFormat
   rows: number
   columns: number
+  operationalStatus?: RoomOperationalStatus
 }
 
 // ---- Admin Rooms & Layout (UC08) ----

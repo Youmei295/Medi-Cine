@@ -16,4 +16,5 @@ export const AdminWorkspacePlaceholder = lazy(() => import('../pages/admin/Admin
 export const AdminNotFoundPage = lazy(() => import('../pages/admin/AdminNotFoundPage'))
 export const MovieManagementPage = lazy(() => import('../pages/admin/MovieManagementPage'))
 export const RoomLayoutEditor = lazy(() => import('../pages/admin/RoomLayoutEditor'))
+export const ShowtimeSchedulerPage = lazy(() => import('../pages/admin/ShowtimeSchedulerPage'))
 export const UiKitPreviewPage = lazy(() => import('../pages/UiKitPreviewPage'))

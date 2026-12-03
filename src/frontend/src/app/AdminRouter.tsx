@@ -6,6 +6,7 @@ import {
   AdminWorkspacePlaceholder,
   MovieManagementPage,
   RoomLayoutEditor,
+  ShowtimeSchedulerPage,
 } from './lazyPages'
 
 /*
@@ -73,12 +74,7 @@ export const adminRoutes: RouteObject[] = [
           },
           {
             path: 'showtimes',
-            element: screen(
-              'Quản lý lịch chiếu',
-              'UC09',
-              'Trần Tấn Phát (FS)',
-              'Xếp lịch chống trùng giờ dọn phòng và huỷ suất chiếu có cảnh báo.',
-            ),
+            element: <ShowtimeSchedulerPage />,
           },
           {
             path: 'pricing',
