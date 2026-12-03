@@ -85,11 +85,18 @@ pub trait AuthVerifier: Send + Sync {
 #[derive(Clone)]
 pub struct DbSessionVerifier {
     pool: PgPool,
+    clock: Arc<dyn crate::clock::Clock>,
 }
 
 impl DbSessionVerifier {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            clock: Arc::new(crate::clock::SystemClock),
+        }
+    }
+    pub fn with_clock(pool: PgPool, clock: Arc<dyn crate::clock::Clock>) -> Self {
+        Self { pool, clock }
     }
 }
 
@@ -108,11 +115,12 @@ impl AuthVerifier for DbSessionVerifier {
                 JOIN users u ON u.id = s.user_id
                 WHERE s.token_hash = $1
                   AND s.revoked_at IS NULL
-                  AND s.expires_at > now()
+                  AND s.expires_at > $2
                   AND u.status = 'ACTIVE'
                 "#,
             )
             .bind(token_hash)
+            .bind(self.clock.now())
             .fetch_optional(&self.pool)
             .await
             .map_err(|_| {

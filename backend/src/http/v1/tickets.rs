@@ -267,7 +267,7 @@ impl TicketStore for PgTicketStore {
                     sh.public_id AS showtime_public_id,
                     sh.start_time AS starts_at,
                     s.public_id AS seat_public_id,
-                    s.label AS seat_label,
+                    showtime_seat_label(sh.id,s.id) AS seat_label,
                     t.status AS ticket_status,
                     t.qr_code AS qr_text,
                     t.used_at AS used_at
@@ -324,7 +324,7 @@ impl TicketStore for PgTicketStore {
                     sh.public_id AS showtime_public_id,
                     sh.start_time AS starts_at,
                     s.public_id AS seat_public_id,
-                    s.label AS seat_label,
+                    showtime_seat_label(sh.id,s.id) AS seat_label,
                     t.status AS ticket_status,
                     t.qr_code AS qr_text,
                     t.used_at AS used_at
@@ -396,6 +396,24 @@ impl TicketStore for PgTicketStore {
                 .await
                 .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
 
+            let showtime: Option<i64> = sqlx::query_scalar(
+                "SELECT h.showtime_id FROM bookings b JOIN seat_holds h ON h.id=b.hold_id WHERE b.id=$1",
+            ).bind(booking_id).fetch_optional(&mut *tx).await
+                .map_err(|_|ApiError::service_unavailable("Database unavailable"))?;
+            if let Some(sh) = showtime {
+                let status: String =
+                    sqlx::query_scalar("SELECT status FROM showtimes WHERE id=$1 FOR UPDATE")
+                        .bind(sh)
+                        .fetch_one(&mut *tx)
+                        .await
+                        .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+                if status == "CANCELLED" {
+                    return Err(ApiError::conflict(
+                        "SHOWTIME_CANCELLED",
+                        "Cannot issue tickets for a cancelled showtime",
+                    ));
+                }
+            }
             let booking = sqlx::query(
                 r#"
                 SELECT b.id, b.status,
