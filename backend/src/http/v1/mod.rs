@@ -1,4 +1,6 @@
 pub mod admission;
+pub mod pricing;
+pub mod promotions;
 pub(crate) mod reservations;
 pub mod tickets;
 
@@ -11,6 +13,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .merge(tickets::router())
         .merge(admission::router())
+        .merge(pricing::router())
+        .merge(promotions::router())
         .merge(reservations::router())
         .merge(crate::realtime::router())
         .fallback(api_not_found)
