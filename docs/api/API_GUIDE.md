@@ -239,7 +239,7 @@ Find the applicable examples under `paths./showtimes/{showtimeId}.get` in `opena
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §2.2-2.5; PDF pp13-15.
 
-Security/ownership: PUBLIC / NONE. Preconditions: The snapshot is authoritative. For OUT_OF_SERVICE seats, state=null. The response omits owner and hold IDs. See STATE_AND_EVENTS.md for WSS resynchronization. Public layout includes rows/columns/screenPosition and per-seat row/number bound to layoutVersion; gaps absent, labels arbitrary, no Admin API required.
+Security/ownership: PUBLIC / NONE. Preconditions: The snapshot is authoritative. For OUT_OF_SERVICE seats, state=null. The response omits owner and hold IDs. See STATE_AND_EVENTS.md for WSS resynchronization. Public layout includes rows/columns/screenPosition and per-seat row/number bound to layoutVersion; gaps absent, labels arbitrary, no Admin API required. The inventory version is the response field `version`, which the client sends as `afterVersion` together with `streamEpoch`.
 
 Effects: Read-only Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
 
@@ -464,7 +464,7 @@ Find the applicable examples under `paths./seat-holds/{holdId}.get` in `openapi.
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §2.2-2.5; PDF pp13-15; pa/pa3/Use_Case_Specification_v1.1.pdf §3.2-3.5; PDF pp16-19.
 
-Security/ownership: CUSTOMER / SELF. Preconditions: Only the owner can release a hold with no booking. Retrying after release or expiry has no effect. UC03 cancellation here occurs before booking creation.
+Security/ownership: CUSTOMER / SELF. Preconditions: Only the owner can release a hold with no booking. A new release attempt on an expired hold returns 409 without modifying allocations. An already released hold returns 204. An exact retry with the original key replays the recorded result. UC03 cancellation here occurs before booking creation.
 
 Effects: Moves the hold from ACTIVE to RELEASED. Releases only seats still assigned to that hold and leaves SOLD seats intact. Retry: REQUIRED; Follow the retry and domain rules above.
 
@@ -473,7 +473,7 @@ Parameters: path `holdId` (required), header `Idempotency-Key` (required). Body:
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
 | 204 |  | Moves the hold from ACTIVE to RELEASED. Releases only seats still assigned to that hold and leaves SOLD seats intact. |
-| 409 | application/json / Error | HOLD_HAS_BOOKING / HOLD_CONSUMED. The response never reports an unverified success. |
+| 409 | application/json / Error | HOLD_HAS_BOOKING / HOLD_CONSUMED / HOLD_EXPIRED. The response never reports an unverified success. |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | application/json / Error | ROLE_FORBIDDEN. The response never reports an unverified success. |
 | 404 | application/json / Error | RESOURCE_NOT_FOUND. The response never reports an unverified success. |

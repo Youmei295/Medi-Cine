@@ -225,9 +225,11 @@ async fn save(
     .ok_or_else(|| ApiError::unprocessable("INVALID_REFERENCE", "Unknown room", vec![]))?;
     let mid: i64 = movie.get("id");
     let rid: i64 = room.get("id");
+    let layout_version: i32 = room.get("layout_version");
+    let mut layout_changed = false;
     let old = if let Some(public) = public {
         let row =
-            sqlx::query("SELECT id,version,status FROM showtimes WHERE public_id=$1 FOR UPDATE")
+            sqlx::query("SELECT id,version,status,room_id,layout_version FROM showtimes WHERE public_id=$1 FOR UPDATE")
                 .bind(id(public)?)
                 .fetch_one(&mut *db)
                 .await?;
@@ -255,6 +257,8 @@ async fn save(
         } else if value["status"] == original["status"] {
             return showtime(db, public, true, now).await;
         }
+        layout_changed = row.get::<i64, _>("room_id") != rid
+            || row.get::<i32, _>("layout_version") != layout_version;
         Some(row.get::<i64, _>("id"))
     } else {
         None
@@ -303,15 +307,20 @@ async fn save(
     }
     let sh: i64 = if let Some(sh) = old {
         sqlx::query("UPDATE showtimes SET movie_id=$1,room_id=$2,start_time=$3,end_time=$4,occupied_until=$5,cleaning_minutes=$6,layout_version=$7,capacity_snapshot=$8,pricing_category=$9,status=$10,version=version+1,inventory_version=inventory_version+1 WHERE id=$11")
-            .bind(mid).bind(rid).bind(starts).bind(ends).bind(occupied).bind(cleaning).bind(room.get::<i32,_>("layout_version")).bind(capacity as i32).bind(value["pricingCategory"].as_str().unwrap()).bind(value["status"].as_str().unwrap()).bind(sh).execute(&mut *db).await?;
+            .bind(mid).bind(rid).bind(starts).bind(ends).bind(occupied).bind(cleaning).bind(layout_version).bind(capacity as i32).bind(value["pricingCategory"].as_str().unwrap()).bind(value["status"].as_str().unwrap()).bind(sh).execute(&mut *db).await?;
         sh
     } else {
         sqlx::query_scalar("INSERT INTO showtimes(movie_id,room_id,start_time,end_time,occupied_until,cleaning_minutes,layout_version,capacity_snapshot,pricing_category,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id")
-            .bind(mid).bind(rid).bind(starts).bind(ends).bind(occupied).bind(cleaning).bind(room.get::<i32,_>("layout_version")).bind(capacity as i32).bind(value["pricingCategory"].as_str().unwrap()).bind(value["status"].as_str().unwrap()).fetch_one(&mut *db).await?
+            .bind(mid).bind(rid).bind(starts).bind(ends).bind(occupied).bind(cleaning).bind(layout_version).bind(capacity as i32).bind(value["pricingCategory"].as_str().unwrap()).bind(value["status"].as_str().unwrap()).fetch_one(&mut *db).await?
     };
     if value["status"] == "ACTIVE" {
-        sqlx::query("DELETE FROM showtime_seats ss WHERE showtime_id=$1 AND NOT EXISTS(SELECT 1 FROM booking_items bi WHERE bi.showtime_seat_id=ss.id)").bind(sh).execute(&mut *db).await?;
+        sqlx::query("DELETE FROM showtime_seats ss WHERE showtime_id=$1
+                    AND NOT EXISTS(SELECT 1 FROM booking_items bi WHERE bi.showtime_seat_id=ss.id)
+                    AND NOT EXISTS(SELECT 1 FROM seat_hold_selections selected WHERE selected.showtime_seat_id=ss.id)").bind(sh).execute(&mut *db).await?;
         sqlx::query("INSERT INTO showtime_seats(showtime_id,seat_id) SELECT $1,id FROM seats WHERE room_id=$2 AND is_active AND retired_at IS NULL ON CONFLICT(showtime_id,seat_id) DO NOTHING").bind(sh).bind(rid).execute(&mut *db).await?;
+    }
+    if layout_changed {
+        crate::realtime::inventory::append_layout_change(db, sh, now).await?;
     }
     let public: Uuid = sqlx::query_scalar("SELECT public_id FROM showtimes WHERE id=$1")
         .bind(sh)

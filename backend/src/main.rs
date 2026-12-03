@@ -21,6 +21,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     });
+    let expiry_pool = pool.clone();
+    let expiry_job = tokio::spawn(async move {
+        loop {
+            match medi_cine_backend::jobs::hold_expiry::run_once(&expiry_pool, chrono::Utc::now())
+                .await
+            {
+                Ok(true) => continue,
+                Err(_) => eprintln!("Hold expiry worker will retry after a database error"),
+                Ok(false) => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    });
     let listener = TcpListener::bind(config.bind_addr).await?;
 
     println!("Listening on {}", listener.local_addr()?);
@@ -31,6 +44,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     )
     .await?;
     jobs.abort();
+    expiry_job.abort();
 
     Ok(())
 }

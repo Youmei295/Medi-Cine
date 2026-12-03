@@ -1,5 +1,5 @@
 mod booking;
-mod hold;
+pub(crate) mod hold;
 mod payment;
 
 use axum::{

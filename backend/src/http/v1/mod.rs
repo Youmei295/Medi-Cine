@@ -1,5 +1,5 @@
 pub mod admission;
-mod reservations;
+pub(crate) mod reservations;
 pub mod tickets;
 
 use axum::Router;
@@ -12,6 +12,7 @@ pub fn router() -> Router<AppState> {
         .merge(tickets::router())
         .merge(admission::router())
         .merge(reservations::router())
+        .merge(crate::realtime::router())
         .fallback(api_not_found)
 }
 
