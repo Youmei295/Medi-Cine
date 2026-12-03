@@ -187,6 +187,31 @@ fn id(response: &Value) -> &str {
     response["id"].as_str().unwrap()
 }
 
+fn test_database_url(pool: &PgPool) -> url::Url {
+    let mut url = url::Url::parse(&std::env::var("DATABASE_URL").unwrap()).unwrap();
+    url.set_path(pool.connect_options().get_database().unwrap());
+    url
+}
+
+fn approve_refund_cli(pool: &PgPool, refund: uuid::Uuid, token: &str) -> std::process::Output {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_medi-cine-backend"))
+        .args(["approve-refund", &refund.to_string()])
+        .env("DATABASE_URL", test_database_url(pool).as_str())
+        .env_remove("VNPAY_SANDBOX_VERIFIED")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(child.stdin.take().unwrap(), "{token}").unwrap();
+    child.wait_with_output().unwrap()
+}
+
 async fn reference(pool: &PgPool, payment: &Value) -> String {
     sqlx::query_scalar(
         "SELECT transaction_ref FROM payments WHERE public_id::text=$1 AND gateway='SIMULATION'",
@@ -264,6 +289,14 @@ async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPoo
         "97"
     );
     assert_eq!(fixture.callback(&signed).await["RspCode"], "00");
+    let stored_raw: String = sqlx::query_scalar(
+        "SELECT raw_payload->>'rawQuery' FROM payment_events WHERE payment_id=(SELECT id FROM payments WHERE public_id::text=$1)",
+    )
+    .bind(id(&payment))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_raw, signed);
 
     // This is a new physical connection, opened after the endpoint sends its ACK.
     let mut observer = PgConnection::connect_with(&pool.connect_options())
@@ -359,18 +392,23 @@ async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPoo
     assert_eq!(allowed.1["id"], id(&payment));
 
     let ticket_store = PgTicketStore::new(pool.clone(), "https://medi-cine.example.invalid".into());
-    assert_eq!(
-        ticket_store
-            .process_payment_confirmed_outbox(10)
-            .await
-            .unwrap(),
-        1
+    let (first, second) = tokio::join!(
+        ticket_store.process_payment_confirmed_outbox(10),
+        ticket_store.process_payment_confirmed_outbox(10)
     );
+    assert_eq!(first.unwrap() + second.unwrap(), 1);
     let issued: i64 = sqlx::query_scalar("SELECT count(*) FROM tickets")
         .fetch_one(&mut observer)
         .await
         .unwrap();
     assert_eq!(issued, 2);
+    let issuance_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox_events WHERE event_type='EVT-TICKETS-ISSUED'",
+    )
+    .fetch_one(&mut observer)
+    .await
+    .unwrap();
+    assert_eq!(issuance_events, 1);
 
     let conflicting = signed_callback(MERCHANT, &reference, amount, "24", "02");
     assert_eq!(fixture.callback(&conflicting).await["RspCode"], "00");
@@ -393,6 +431,79 @@ async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPoo
                 (SELECT count(*) FROM outbox_events WHERE event_type='JOB-PAYMENT-RECONCILE')",
     ).fetch_one(&mut observer).await.unwrap();
     assert_eq!(counts, (2, 1, 1));
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn backend_process_issues_tickets_after_simulated_ipn(pool: PgPool) {
+    use std::{
+        io,
+        net::TcpListener,
+        process::{Child, Command, Stdio},
+        time::Duration,
+    };
+
+    struct BackendProcess(Child);
+    impl Drop for BackendProcess {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let fixture = Fixture::new(&pool).await;
+    let (_, booking, payment) = fixture.pending().await;
+    let reference = reference(&pool, &payment).await;
+    let callback = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
+    assert_eq!(fixture.callback(&callback).await["RspCode"], "00");
+
+    let socket = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let bind_addr = socket.local_addr().unwrap();
+    drop(socket);
+    let database_url = test_database_url(&pool);
+    let mut server = BackendProcess(
+        Command::new(env!("CARGO_BIN_EXE_medi-cine-backend"))
+            .env("BIND_ADDR", bind_addr.to_string())
+            .env("DATABASE_URL", database_url.as_str())
+            .env_remove("VNPAY_SANDBOX_VERIFIED")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let result = tokio::time::timeout(Duration::from_secs(10), async {
+        let client = reqwest::Client::new();
+        loop {
+            if server.0.try_wait()?.is_some() {
+                return Err(io::Error::other("Backend exited before ticket issuance"));
+            }
+            let health = client
+                .get(format!("http://{bind_addr}/health"))
+                .send()
+                .await;
+            if health.is_ok_and(|reply| reply.status() == StatusCode::OK) {
+                let ready = client.get(format!("http://{bind_addr}/ready")).send().await;
+                let state: (String, i64) = sqlx::query_as(
+                    "SELECT b.ticket_issuance_status, count(t.id)
+                     FROM bookings b LEFT JOIN booking_items bi ON bi.booking_id=b.id
+                     LEFT JOIN tickets t ON t.booking_item_id=bi.id
+                     WHERE b.public_id::text=$1 GROUP BY b.id",
+                )
+                .bind(id(&booking))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if ready.is_ok_and(|reply| reply.status() == StatusCode::OK)
+                    && state == ("READY".to_owned(), 2)
+                {
+                    return Ok(());
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await;
+    result
+        .expect("Backend did not issue tickets before timeout")
+        .unwrap();
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
@@ -576,6 +687,159 @@ async fn late_success_cannot_resell_or_issue_tickets(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(owned_by_next, 2);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn late_success_after_resale_waits_for_authorized_refund(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (_, original_booking, original_payment) = fixture.pending().await;
+    let original_reference = reference(&pool, &original_payment).await;
+
+    // Expire the first booking, then have another customer complete a new booking
+    // for the released seats before the original provider success arrives.
+    fixture.clock.set(fixture.initial + TimeDelta::minutes(10));
+    let (status, next_hold) = fixture
+        .hold(OTHER, "resold_hold_key_0001", &fixture.seats)
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{next_hold}");
+    let (status, next_quote) = fixture
+        .request(
+            Method::POST,
+            &format!("/seat-holds/{}/quotes", id(&next_hold)),
+            Some(OTHER),
+            Some("resold_quote_key_0001"),
+            json!({"promotionCode": null}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{next_quote}");
+    let (status, next_booking) = fixture
+        .request(
+            Method::POST,
+            "/bookings",
+            Some(OTHER),
+            Some("resold_booking_key_0001"),
+            json!({"holdId": id(&next_hold), "quoteId": id(&next_quote)}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{next_booking}");
+    let (status, next_payment) = fixture
+        .request(
+            Method::POST,
+            &format!("/bookings/{}/payments", id(&next_booking)),
+            Some(OTHER),
+            Some("resold_payment_key_0001"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{next_payment}");
+    let next_reference = reference(&pool, &next_payment).await;
+    assert_eq!(
+        fixture
+            .callback(&signed_callback(
+                MERCHANT,
+                &next_reference,
+                next_payment["amount"].as_i64().unwrap() * 100,
+                "00",
+                "00"
+            ))
+            .await["RspCode"],
+        "00"
+    );
+
+    assert_eq!(
+        fixture
+            .callback(&signed_callback(
+                MERCHANT,
+                &original_reference,
+                19_000_000,
+                "00",
+                "00"
+            ))
+            .await["RspCode"],
+        "00"
+    );
+    let (original_status, provider, reconciliation, refund_status, sold): (String, String, String, String, i64) = sqlx::query_as(
+        "SELECT p.status,p.provider_outcome,p.reconciliation_status,p.refund_status,
+           (SELECT count(*) FROM booking_items bi JOIN showtime_seats ss ON ss.id=bi.showtime_seat_id
+            JOIN bookings b ON b.id=bi.booking_id
+            WHERE b.public_id::text=$2 AND bi.status='ACTIVE' AND ss.status='SOLD')
+         FROM payments p WHERE p.public_id::text=$1",
+    ).bind(id(&original_payment)).bind(id(&next_booking)).fetch_one(&pool).await.unwrap();
+    assert_eq!(
+        (
+            original_status.as_str(),
+            provider.as_str(),
+            reconciliation.as_str(),
+            refund_status.as_str(),
+            sold
+        ),
+        ("EXPIRED", "SUCCESS", "REQUIRED", "AWAITING_APPROVAL", 2)
+    );
+    let (refund_id, refund_amount, approval_status): (uuid::Uuid, i64, String) = sqlx::query_as(
+        "SELECT r.public_id,r.amount,r.status FROM refunds r JOIN payments p ON p.id=r.payment_id
+         WHERE p.public_id::text=$1",
+    )
+    .bind(id(&original_payment))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (refund_amount, approval_status.as_str()),
+        (190_000, "AWAITING_APPROVAL")
+    );
+
+    let admin: i64 =
+        sqlx::query_scalar("SELECT id FROM users WHERE public_id=be02_demo.id('adm_user_01')")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    sqlx::query("INSERT INTO user_permissions(user_id,permission) VALUES($1,'SHOWTIME_CANCEL') ON CONFLICT DO NOTHING")
+        .bind(admin).execute(&pool).await.unwrap();
+    let rejected = approve_refund_cli(&pool, refund_id, "be02-invalid-session");
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("Invalid, expired, or revoked"));
+    let token = "be02-test-session:adm_user_01";
+    let forbidden = approve_refund_cli(&pool, refund_id, token);
+    assert!(!forbidden.status.success());
+    assert!(String::from_utf8_lossy(&forbidden.stderr).contains("Refund approval denied"));
+    sqlx::query("INSERT INTO user_permissions(user_id,permission) VALUES($1,'REFUND_APPROVE')")
+        .bind(admin)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let approved = approve_refund_cli(&pool, refund_id, token);
+    assert!(
+        approved.status.success(),
+        "{}",
+        String::from_utf8_lossy(&approved.stderr)
+    );
+    assert!(String::from_utf8_lossy(&approved.stdout).contains("queued (PENDING)"));
+    let duplicate = approve_refund_cli(&pool, refund_id, token);
+    assert!(!duplicate.status.success());
+
+    let (approved_by, state, paid_total, issued): (i64, String, i64, i64) = sqlx::query_as(
+        "SELECT r.approved_by,r.status,p.refunded_amount,(SELECT count(*) FROM tickets t
+           JOIN booking_items bi ON bi.id=t.booking_item_id
+           JOIN bookings b ON b.id=bi.booking_id WHERE b.public_id::text=$2)
+         FROM refunds r JOIN payments p ON p.id=r.payment_id WHERE r.public_id=$1",
+    )
+    .bind(refund_id)
+    .bind(id(&original_booking))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (approved_by, state.as_str(), paid_total, issued),
+        (admin, "PENDING", 0, 0)
+    );
+    let audit_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_logs WHERE actor_id=$1 AND action='approveRefund'",
+    )
+    .bind(admin)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(audit_count, 2);
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]

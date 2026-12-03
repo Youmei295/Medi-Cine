@@ -19,6 +19,7 @@ use crate::{
         v1_error::ApiError,
     },
     infrastructure::payment::ProviderResult,
+    jobs::cancellation::queue_refund,
     state::AppState,
 };
 
@@ -37,6 +38,7 @@ struct PaymentSession {
     gateway: String,
     provider_merchant_code: Option<String>,
     transaction_ref: String,
+    provider_created_at: DateTime<Utc>,
     expires_at: DateTime<Utc>,
 }
 
@@ -97,8 +99,8 @@ pub(super) async fn initiate(
         )
     })?;
     let new = sqlx::query(
-        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, expires_at, provider_merchant_code)
-         VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (booking_id) DO NOTHING",
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, expires_at, provider_merchant_code, provider_created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (booking_id) DO NOTHING",
     )
     .bind(booking)
     .bind(provider.gateway())
@@ -106,6 +108,7 @@ pub(super) async fn initiate(
     .bind(amount)
     .bind(expires_at)
     .bind(provider.merchant())
+    .bind(now)
     .execute(&mut *tx)
     .await
     .map_err(database_error)?
@@ -131,7 +134,7 @@ pub(super) async fn initiate(
         provider.checkout(
             &pending.transaction_ref,
             amount,
-            now,
+            pending.provider_created_at,
             pending.expires_at,
             ip,
         )
@@ -187,7 +190,7 @@ pub(super) async fn initiate(
 
 async fn session(db: &mut PgConnection, booking: i64) -> Result<PaymentSession, ApiError> {
     sqlx::query_as(
-        "SELECT id, public_id::text, status, session_status, gateway, provider_merchant_code, transaction_ref, expires_at
+        "SELECT id, public_id::text, status, session_status, gateway, provider_merchant_code, transaction_ref, provider_created_at, expires_at
                     FROM payments WHERE booking_id=$1",
     )
     .bind(booking)
@@ -274,6 +277,7 @@ struct Attempt {
     payment_id: i64,
     amount: i64,
     provider_outcome: String,
+    verification_status: String,
     provider_txn_no: Option<String>,
     booking_id: i64,
     booking_status: String,
@@ -288,6 +292,30 @@ async fn apply_ipn(
     gateway: &str,
     merchant: &str,
     evidence: ProviderResult,
+) -> Result<&'static str, ApiError> {
+    apply_evidence(state, gateway, merchant, evidence, false).await
+}
+
+pub(crate) async fn apply_querydr(
+    state: &AppState,
+    gateway: &str,
+    merchant: &str,
+    evidence: ProviderResult,
+) -> Result<(), ApiError> {
+    match apply_evidence(state, gateway, merchant, evidence, true).await? {
+        "00" | "02" => Ok(()),
+        _ => Err(ApiError::service_unavailable(
+            "QueryDr no longer matches the stored payment",
+        )),
+    }
+}
+
+async fn apply_evidence(
+    state: &AppState,
+    gateway: &str,
+    merchant: &str,
+    evidence: ProviderResult,
+    authoritative: bool,
 ) -> Result<&'static str, ApiError> {
     let mut tx = state.pool.begin().await.map_err(database_error)?;
     let showtime: Option<i64> = sqlx::query_scalar(
@@ -306,7 +334,7 @@ async fn apply_ipn(
     };
     let showtime_status = hold::lock_showtime(&mut tx, showtime).await?;
     let current: Attempt = sqlx::query_as(
-        "SELECT p.id AS payment_id, p.amount, p.provider_outcome, p.provider_txn_no,
+        "SELECT p.id AS payment_id, p.amount, p.provider_outcome, p.provider_txn_no,p.verification_status,
              b.id AS booking_id, b.status AS booking_status, h.id AS hold_id, h.status AS hold_status,
              LEAST(h.expires_at, b.expires_at, p.expires_at, st.start_time) AS expires_at,
              EXISTS (SELECT FROM seat_hold_selections WHERE hold_id=h.id)
@@ -336,7 +364,7 @@ async fn apply_ipn(
     .bind(&evidence.fingerprint)
     .bind(evidence.outcome)
     .bind(current.amount)
-    .bind(json!(evidence.fields))
+    .bind(json!({"rawQuery": evidence.raw_query, "fields": evidence.fields}))
     .bind(now)
     .fetch_optional(&mut *tx)
     .await
@@ -345,18 +373,32 @@ async fn apply_ipn(
         return Ok("02");
     };
     let now = state.clock.now();
-    let conflict = current
+    let provider_conflict = current
         .provider_txn_no
         .as_ref()
         .is_some_and(|prior| prior != &evidence.transaction)
         || (current.provider_outcome != "UNKNOWN" && current.provider_outcome != evidence.outcome);
+    let conflict = !authoritative && provider_conflict;
     if conflict {
         queue_reconciliation(&mut tx, &current, event_id, now, "PROVIDER_CONFLICT", true).await?;
+    } else if authoritative && provider_conflict && current.booking_status == "SUCCESS" {
+        // QueryDr cannot reverse tickets already issued after an earlier verified success.
+        // Preserve fulfillment and leave the financial contradiction for manual resolution.
+        sqlx::query(
+            "UPDATE payments SET verification_status='CONFLICT',reconciliation_status='REQUIRED',
+                resolution_reason='QUERYDR_CONFLICT_AFTER_FULFILLMENT' WHERE id=$1",
+        )
+        .bind(current.payment_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_error)?;
     } else {
         sqlx::query("UPDATE payments SET provider_outcome=$2, provider_txn_no=$3,
-                        verification_status=CASE WHEN verification_status='CONFLICT' THEN 'CONFLICT' ELSE 'VERIFIED' END
+                        verification_status=CASE WHEN $4 OR verification_status<>'CONFLICT' THEN 'VERIFIED' ELSE verification_status END,
+                        reconciliation_status=CASE WHEN $4 THEN 'RESOLVED' ELSE reconciliation_status END,
+                        resolution_reason=CASE WHEN $4 THEN NULL ELSE resolution_reason END
                      WHERE id=$1")
-            .bind(current.payment_id).bind(evidence.outcome).bind(&evidence.transaction)
+            .bind(current.payment_id).bind(evidence.outcome).bind(&evidence.transaction).bind(authoritative)
             .execute(&mut *tx).await.map_err(database_error)?;
         let live = current.hold_status == "ACTIVE"
             && now < current.expires_at
@@ -378,15 +420,32 @@ async fn apply_ipn(
                 hold::expire(&mut tx, current.hold_id, showtime, now).await?;
             }
             if current.booking_status != "SUCCESS" && evidence.outcome == "SUCCESS" {
-                queue_reconciliation(
-                    &mut tx,
-                    &current,
-                    event_id,
-                    now,
-                    "PAYMENT_OUTSIDE_FULFILLMENT",
-                    false,
-                )
-                .await?;
+                if !authoritative {
+                    queue_reconciliation(
+                        &mut tx,
+                        &current,
+                        event_id,
+                        now,
+                        "PAYMENT_OUTSIDE_FULFILLMENT",
+                        false,
+                    )
+                    .await?;
+                }
+                // A verified collection that cannot produce tickets stays attached to the
+                // closed booking. Create a refund intent for separate authorization; this
+                // only queues approval and never calls VNPAY's refund operation.
+                if authoritative || current.verification_status != "CONFLICT" {
+                    queue_refund(
+                        &mut tx,
+                        current.payment_id,
+                        None,
+                        "PAYMENT_OUTSIDE_FULFILLMENT",
+                    )
+                    .await
+                    .map_err(|_| {
+                        ApiError::service_unavailable("Could not queue refund approval")
+                    })?;
+                }
             }
         }
     }

@@ -1,13 +1,32 @@
+mod refund_cli;
+
 use std::error::Error;
 
 use medi_cine_backend::bootstrap::{config::Config, router};
+use medi_cine_backend::http::v1::tickets::PgTicketStore;
 use medi_cine_backend::infrastructure::database;
 use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    let mut args = std::env::args_os().skip(1);
+    if let Some(command) = args.next() {
+        return refund_cli::run(command, args).await;
+    }
+
     let config = Config::from_env()?;
     let pool = database::connect_lazy(&config.database_url)?;
+    let tickets = PgTicketStore::from_env(pool.clone());
+    let ticket_job = tokio::spawn(async move {
+        loop {
+            match tickets.process_payment_confirmed_outbox(25).await {
+                Ok(25) => continue,
+                Err(_) => eprintln!("Ticket issuance worker will retry after an error"),
+                Ok(_) => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    });
     let job_pool = pool.clone();
     let jobs = tokio::spawn(async move {
         loop {
@@ -34,6 +53,43 @@ async fn main() -> Result<(), Box<dyn Error>> {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     });
+    let reconcile_pool = pool.clone();
+    let reconcile_provider =
+        medi_cine_backend::infrastructure::payment::PaymentProvider::from_env();
+    let refund_pool = pool.clone();
+    let refund_provider = reconcile_provider.clone();
+    let refund_job = tokio::spawn(async move {
+        loop {
+            match medi_cine_backend::jobs::refund::run_once(
+                &refund_pool,
+                refund_provider.as_ref(),
+                chrono::Utc::now(),
+            )
+            .await
+            {
+                Ok(true) => continue,
+                Err(_) => eprintln!("Refund worker will retry after a database error"),
+                Ok(false) => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    });
+    let reconcile_job = tokio::spawn(async move {
+        loop {
+            match medi_cine_backend::jobs::payment_reconcile::run_once(
+                &reconcile_pool,
+                reconcile_provider.as_ref(),
+                chrono::Utc::now(),
+            )
+            .await
+            {
+                Ok(true) => continue,
+                Err(_) => eprintln!("Payment reconciliation worker will retry after an error"),
+                Ok(false) => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    });
     let listener = TcpListener::bind(config.bind_addr).await?;
 
     println!("Listening on {}", listener.local_addr()?);
@@ -44,7 +100,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     )
     .await?;
     jobs.abort();
+    ticket_job.abort();
     expiry_job.abort();
+    reconcile_job.abort();
+    refund_job.abort();
 
     Ok(())
 }

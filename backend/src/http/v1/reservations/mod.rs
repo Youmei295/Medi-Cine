@@ -1,6 +1,6 @@
 mod booking;
 pub(crate) mod hold;
-mod payment;
+pub(crate) mod payment;
 
 use axum::{
     Json, Router,

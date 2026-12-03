@@ -1,4 +1,4 @@
-use std::{env, sync::Arc};
+use std::sync::Arc;
 
 use axum::extract::FromRef;
 use sqlx::PgPool;
@@ -17,8 +17,6 @@ use crate::{
     infrastructure::payment::PaymentProvider,
 };
 
-const DEFAULT_PUBLIC_BASE_URL: &str = "https://medi-cine.local";
-
 #[derive(Clone)]
 pub struct AppState {
     pub pool: PgPool,
@@ -33,14 +31,9 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(pool: PgPool) -> Self {
-        let public_base_url = env::var("PUBLIC_BASE_URL")
-            .ok()
-            .filter(|v| v.starts_with("https://"))
-            .unwrap_or_else(|| DEFAULT_PUBLIC_BASE_URL.to_owned());
-
         let auth = Arc::new(DbSessionVerifier::new(pool.clone()));
         let clock = Arc::new(SystemClock);
-        let tickets = Arc::new(PgTicketStore::new(pool.clone(), public_base_url));
+        let tickets = Arc::new(PgTicketStore::from_env(pool.clone()));
         let admission = Arc::new(PgAdmissionStore::new(pool.clone()));
         let pricing = Arc::new(PgPriceRuleStore::new(pool.clone()));
         let promotions = Arc::new(PgPromotionStore::new(pool.clone()));
