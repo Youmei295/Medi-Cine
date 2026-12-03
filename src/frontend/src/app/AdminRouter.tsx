@@ -1,6 +1,6 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { RequireRole } from './RoleGuard'
-import { AdminLayout, AdminNotFoundPage, AdminWorkspacePlaceholder } from './lazyPages'
+import { AdminLayout, AdminNotFoundPage, AdminWorkspacePlaceholder, ShowtimeSchedulerPage } from './lazyPages'
 
 /*
  * AdminRouter (SAD §4.2): the Staff and Admin route tree, mounted by router.tsx
@@ -77,12 +77,7 @@ export const adminRoutes: RouteObject[] = [
           },
           {
             path: 'showtimes',
-            element: screen(
-              'Quản lý lịch chiếu',
-              'UC09',
-              'Trần Tấn Phát (FS)',
-              'Xếp lịch chống trùng giờ dọn phòng và huỷ suất chiếu có cảnh báo.',
-            ),
+            element: <ShowtimeSchedulerPage />,
           },
           {
             path: 'pricing',
