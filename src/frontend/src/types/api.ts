@@ -1,7 +1,7 @@
 // Types mirrored from docs/api/openapi.yaml (status: PROPOSED).
 // Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking),
-// UC06 (login) and UC07 (admin movies) are copied here. Keep field names
-// identical to the contract.
+// UC06 (login), UC07 (admin movies) and UC08 (admin rooms & seat layout) are
+// copied here. Keep field names identical to the contract.
 
 export type Id = string
 /** RFC 3339 date-time, UTC with the Z suffix in responses. */
@@ -16,6 +16,7 @@ export type ScreenFormat = '2D' | '3D' | 'IMAX'
 export type SeatType = 'REGULAR' | 'VIP' | 'SWEETBOX'
 export type SeatState = 'AVAILABLE' | 'HELD' | 'SOLD'
 export type SeatOperationalStatus = 'ACTIVE' | 'OUT_OF_SERVICE'
+export type RoomOperationalStatus = 'ACTIVE' | 'INACTIVE'
 export type PricingCategory = 'WEEKDAY' | 'WEEKEND' | 'EARLY'
 export type ShowtimeStatus = 'DRAFT' | 'ACTIVE' | 'CANCELLED' | 'COMPLETED'
 export type HoldStatus = 'ACTIVE' | 'RELEASED' | 'EXPIRED' | 'CONSUMED'
@@ -134,6 +135,50 @@ export interface Room {
   format: ScreenFormat
   rows: number
   columns: number
+}
+
+// ---- Admin Rooms & Layout (UC08) ----
+export interface SeatConfig {
+  id: Id
+  /** 1-based; row 1 is nearest the screen. */
+  row: number
+  /** 1-based column coordinate, left to right facing the screen. */
+  number: number
+  label: string
+  type: SeatType
+  operationalStatus: SeatOperationalStatus
+}
+
+export interface AdminRoom {
+  id: Id
+  version: number
+  name: string
+  format: ScreenFormat
+  rows: number
+  columns: number
+  operationalStatus: RoomOperationalStatus
+  seats: SeatConfig[]
+}
+
+export interface RoomInput {
+  name: string
+  format: ScreenFormat
+  rows: number
+  columns: number
+}
+
+export interface RoomUpdate {
+  expectedVersion: number
+  name?: string
+  format?: ScreenFormat
+  operationalStatus?: RoomOperationalStatus
+}
+
+export interface LayoutInput {
+  expectedVersion: number
+  rows: number
+  columns: number
+  seats: SeatConfig[]
 }
 
 // ---- Seat map and hold (UC02) ----
