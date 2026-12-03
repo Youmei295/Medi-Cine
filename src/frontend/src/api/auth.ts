@@ -1,4 +1,4 @@
-import type { Capabilities, Session, SessionInfo } from '../types/api'
+import type { Capabilities, Session, SessionInfo, User } from '../types/api'
 import { apiRequest } from './client'
 
 export function getCapabilities(signal?: AbortSignal): Promise<Capabilities> {
@@ -11,6 +11,13 @@ export function loginApi(email: string, password: string): Promise<Session> {
     body: { email: email.trim(), password },
     token: null,
   })
+}
+
+export function registerCustomerApi(
+  body: { displayName: string; email: string; password: string },
+  idempotencyKey: string,
+): Promise<User> {
+  return apiRequest('/auth/registrations', { method: 'POST', body, idempotencyKey, token: null })
 }
 
 export function getSessionApi(token?: string | null, signal?: AbortSignal): Promise<SessionInfo> {

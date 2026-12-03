@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
 import type { Booking } from '../types/api'
-import { ApiRequestError, getBooking } from '../mocks/mockApi'
+import { ApiHttpError } from '../api/client'
+import { getBooking } from '../api/reservations'
 import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
@@ -20,10 +21,11 @@ import { usePageTitle } from '../lib/pageTitle'
 type State = { status: 'loading' } | { status: 'error'; notFound: boolean } | { status: 'ready'; booking: Booking }
 
 export default function BookingPendingPage() {
-  const { session } = useSession()
+  const { session, status } = useSession()
   const { pathname } = useLocation()
+  if (status === 'checking') return <Shell><p role="status">Đang kiểm tra phiên đăng nhập…</p></Shell>
   if (!session) return <Navigate to={`/login?redirect=${encodeURIComponent(pathname)}`} replace />
-  return <PendingBooking />
+  return <PendingBooking key={pathname} />
 }
 
 function PendingBooking() {
@@ -38,7 +40,7 @@ function PendingBooking() {
       .then((booking) => alive && setResult({ key, state: { status: 'ready', booking } }))
       .catch((e: unknown) => {
         if (alive)
-          setResult({ key, state: { status: 'error', notFound: e instanceof ApiRequestError && e.status === 404 } })
+          setResult({ key, state: { status: 'error', notFound: e instanceof ApiHttpError && e.status === 404 } })
       })
     return () => {
       alive = false
@@ -53,7 +55,7 @@ function PendingBooking() {
     booking
       ? booking.status === 'EXPIRED'
         ? `Đơn ${booking.id} đã hết hạn`
-        : `Đơn ${booking.id}: chờ thanh toán`
+        : `Đơn ${booking.id}`
       : state.status === 'error'
         ? state.notFound
           ? 'Không tìm thấy đơn đặt vé'
@@ -79,7 +81,7 @@ function PendingBooking() {
           <h1 className="text-step-2 font-semibold">{state.notFound ? 'Không tìm thấy đơn đặt vé' : 'Không tải được đơn đặt vé'}</h1>
           <p className="mt-2 text-dust">
             {state.notFound
-              ? 'Đơn chỉ được lưu trong phiên thử nghiệm này; tải lại trang sẽ làm mất đơn.'
+              ? 'Không tìm thấy đơn này trong tài khoản của bạn.'
               : 'Kiểm tra kết nối rồi thử lại.'}
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-5">
@@ -99,6 +101,8 @@ function PendingBooking() {
   const b = state.booking
   const q = b.quoteSnapshot
   const expired = b.status === 'EXPIRED'
+  const pending = b.status === 'PENDING'
+  const statusLabel = b.status === 'SUCCESS' ? 'Đã thanh toán' : b.status === 'FAILED' ? 'Thanh toán thất bại' : 'Chờ thanh toán'
   const lowTime = remaining <= 60
 
   return (
@@ -121,7 +125,7 @@ function PendingBooking() {
             <h1 className="display-wide text-step-4 font-bold sm:text-step-5">
               <span className="sr-only">Mã đơn </span>
               {/* The text face: in the wide display face O and 0 look alike in a code people read out. */}
-              <span className="tabular font-sans font-semibold tracking-wide">{b.id}</span>
+              <span className="break-all tabular font-sans font-semibold tracking-wide">{b.id}</span>
             </h1>
             {/* What happened, said under the code rather than as a label over it (Phase 7 polish). */}
             <p className="mt-1 text-dust">Đơn đặt vé đã được tạo.</p>
@@ -130,14 +134,14 @@ function PendingBooking() {
             <dl className="mt-6 grid gap-4 sm:grid-cols-3">
               <Fact label="Trạng thái">
                 <span className="inline-flex items-center gap-2">
-                  <ClockIcon />
-                  Chờ thanh toán
+                  {pending && <ClockIcon />}
+                  {statusLabel}
                 </span>
               </Fact>
               <Fact label="Số tiền phải trả">
                 <span className="tabular">{formatVnd(q.total)}</span>
               </Fact>
-              <Fact label="Thời hạn thanh toán">
+              {pending && <Fact label="Thời hạn thanh toán">
                 <span
                   role="timer"
                   aria-live={lowTime ? 'polite' : 'off'}
@@ -145,7 +149,7 @@ function PendingBooking() {
                 >
                   còn {formatCountdown(remaining)}
                 </span>
-              </Fact>
+              </Fact>}
             </dl>
           </>
         )}
@@ -181,7 +185,7 @@ function PendingBooking() {
           </dl>
         </section>
 
-        {!expired && (
+        {pending && (
           <div className="mt-8">
             {/* UC04 Make Payment is a later sprint: shown so the flow is clear, not active. */}
             <button

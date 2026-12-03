@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { loginApi } from '../api/auth'
-import { ApiHttpError } from '../api/client'
+import { loginApi, registerCustomerApi } from '../api/auth'
+import { ApiHttpError, generateIdempotencyKey } from '../api/client'
+import { getSeatMapApi } from '../api/discovery'
+import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
 import { Button, Field, Input } from '../components/ui'
-import { ApiRequestError, getShowtime, login as mockLogin, registerCustomer, type ShowtimeContext } from '../mocks/mockApi'
+import { ApiRequestError, login as mockLogin, registerCustomer } from '../mocks/mockApi'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { formatTime, formatWeekdayDay } from '../lib/format'
@@ -119,7 +121,7 @@ export default function LoginPage() {
           )}
         </div>
 
-        {!session && mode === 'login' && <DemoAccountHint />}
+        {USE_MOCK_AUTH && !session && mode === 'login' && <DemoAccountHint />}
       </div>
     </div>
   )
@@ -172,16 +174,13 @@ function AuthForm({
     }
     setBusy(true)
     try {
-      let nextSession
+      const login = USE_MOCK_AUTH ? mockLogin : loginApi
       if (register) {
-        // BE POST /auth/registrations is pending (UC06); uses mock until BE merges.
-        await registerCustomer({ displayName: values.displayName, email: values.email, password: values.password })
-        nextSession = await mockLogin(values.email, values.password)
-      } else {
-        nextSession = USE_MOCK_AUTH
-          ? await mockLogin(values.email, values.password)
-          : await loginApi(values.email, values.password)
+        const input = { displayName: values.displayName.trim(), email: values.email.trim(), password: values.password }
+        if (USE_MOCK_AUTH) await registerCustomer(input)
+        else await registerCustomerApi(input, generateIdempotencyKey('registration'))
       }
+      const nextSession = await login(values.email, values.password)
       signIn(nextSession)
       const destination = hasExplicitRedirect ? redirect : defaultRouteForRole(nextSession.user.role)
       navigate(destination, { replace: true })
@@ -297,7 +296,7 @@ interface BookingInfo {
 
 /** What the customer was doing: movie, time, room and the seats picked (not held yet). */
 function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn: boolean }) {
-  const { movie, showtime, room } = booking.context
+  const { movie, showtime } = booking.context
   return (
     <div className="mt-3 text-dust">
       <p>
@@ -305,7 +304,6 @@ function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn:
         <span className="tabular">
           {formatTime(showtime.startsAt)} {formatWeekdayDay(showtime.startsAt)}
         </span>
-        , {room.name}
       </p>
       {booking.seatLabels.length > 0 && (
         <p className="mt-2 text-caption">
@@ -325,9 +323,11 @@ function useBookingContext(redirect: string): BookingInfo | null {
   useEffect(() => {
     if (!showtimeId) return
     let alive = true
-    getShowtime(showtimeId)
-      .then((context) => {
-        if (alive) setResult({ id: showtimeId, info: { context, seatLabels: pendingSeatLabels(showtimeId) } })
+    const picked = pendingSeatIds(showtimeId)
+    Promise.all([getShowtimeContext(showtimeId), picked.size ? getSeatMapApi(showtimeId).catch(() => null) : null])
+      .then(([context, map]) => {
+        const seatLabels = map?.seats.filter((seat) => picked.has(seat.seatId)).map((seat) => seat.label) ?? []
+        if (alive) setResult({ id: showtimeId, info: { context, seatLabels } })
       })
       .catch(() => {
         /* unknown showtime: show the plain login panel */
@@ -340,13 +340,13 @@ function useBookingContext(redirect: string): BookingInfo | null {
   return result && result.id === showtimeId ? result.info : null
 }
 
-/** Same key as SeatSelectionPage; seat ids end in their label ("room-01-D5" -> "D5"). */
-function pendingSeatLabels(showtimeId: string): string[] {
+/** Same key as SeatSelectionPage. Labels come from the server's seat map. */
+function pendingSeatIds(showtimeId: string): Set<string> {
   try {
     const ids = JSON.parse(sessionStorage.getItem(`medicine.pendingSeats.${showtimeId}`) ?? '[]') as string[]
-    return ids.map((id) => id.split('-').pop() ?? id)
+    return new Set(ids)
   } catch {
-    return []
+    return new Set()
   }
 }
 

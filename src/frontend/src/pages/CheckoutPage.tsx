@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Hold, Quote } from '../types/api'
+import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import {
-  ApiRequestError,
   createBooking,
   createQuote,
   getHold,
-  getShowtime,
+  getShowtimeContext,
   releaseHold,
-  type PromotionProblem,
   type ShowtimeContext,
-} from '../mocks/mockApi'
+} from '../api/reservations'
 import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
@@ -36,8 +35,9 @@ type CodeResult = { tone: 'ok' | 'error'; text: string } | null
 const CODE_PATTERN = /^[A-Z0-9_-]{1,40}$/
 
 export default function CheckoutPage() {
-  const { session } = useSession()
+  const { session, status } = useSession()
   const { pathname, search } = useLocation()
+  if (status === 'checking') return <Shell><CheckoutSkeleton /></Shell>
   if (!session) return <Navigate to={`/login?redirect=${encodeURIComponent(pathname + search)}`} replace />
   return <Checkout />
 }
@@ -61,9 +61,10 @@ function Checkout() {
     let alive = true
     getHold(holdId)
       .then(async (h) => {
+        if (!alive) return
         if (h.bookingId) return navigate(`/bookings/${h.bookingId}`, { replace: true }) // already booked
-        if (h.status !== 'ACTIVE') return alive && setPhase('expired')
-        const [ctx, q] = await Promise.all([getShowtime(h.showtimeId), createQuote(h.id, null)])
+        if (h.status !== 'ACTIVE') return setPhase('expired')
+        const [ctx, q] = await Promise.all([getShowtimeContext(h.showtimeId), createQuote(h.id, null)])
         if (!alive) return
         setHold(h)
         setContext(ctx)
@@ -72,7 +73,7 @@ function Checkout() {
       })
       .catch((e: unknown) => {
         if (!alive) return
-        const code = e instanceof ApiRequestError ? e.body.code : null
+        const code = e instanceof ApiHttpError ? e.body.code : null
         // A hold that no longer exists (e.g. the page was reloaded) reads as expired.
         setPhase(code === 'HOLD_EXPIRED' || code === 'RESOURCE_NOT_FOUND' || code === 'HOLD_NOT_FOUND' ? 'expired' : 'error')
       })
@@ -137,39 +138,95 @@ function Review({
   onHoldExpired: () => void
 }) {
   const navigate = useNavigate()
-  const { movie, room, showtime } = context
+  const { movie, showtime } = context
   const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState(false)
+  const [promotionBusy, setPromotionBusy] = useState(false)
+  const [promotionNeedsReset, setPromotionNeedsReset] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [refreshNeeded, setRefreshNeeded] = useState(false)
   /** 3.2.2.3: the total the customer saw before the server changed it. */
   const [previousTotal, setPreviousTotal] = useState<number | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [releasing, setReleasing] = useState(false)
+  const [releaseFailure, setReleaseFailure] = useState(false)
+  const bookingRetry = useRef<{ quoteId: string; key: string } | null>(null)
+  const releaseKey = useRef<string | null>(null)
+  const confirming = useRef(false)
+
+  async function recoverBooking(): Promise<boolean> {
+    const current = await getHold(hold.id)
+    if (current.bookingId) {
+      // The destination reads the durable booking before rendering its status.
+      navigate(`/bookings/${current.bookingId}`, { replace: true })
+      return true
+    }
+    if (current.status !== 'ACTIVE') {
+      onHoldExpired()
+      return true
+    }
+    return false
+  }
+
+  async function refreshQuote(currentQuote?: Quote) {
+    setRefreshNeeded(true)
+    try {
+      const next = currentQuote ?? await createQuote(hold.id, quote.promotionCode).catch((error: unknown) => {
+        if (quote.promotionCode && error instanceof ApiHttpError && error.status === 422) {
+          return createQuote(hold.id, null)
+        }
+        throw error
+      })
+      setPreviousTotal((total) => total ?? quote.total)
+      setQuote(next)
+      setPromotionNeedsReset(false)
+      setRefreshNeeded(false)
+    } catch (error) {
+      if (error instanceof ApiHttpError && error.body.code === 'HOLD_EXPIRED') onHoldExpired()
+      else setFailure('Chưa lấy được báo giá mới. Kiểm tra kết nối rồi thử lại.')
+    }
+  }
 
   async function confirm() {
-    if (busy) return // 3.2.2.4: a second click does nothing while the first is running
+    if (confirming.current || promotionBusy || promotionNeedsReset || releasing) return
+    confirming.current = true
     setBusy(true)
-    setFailure(false)
+    setFailure(null)
     try {
-      const booking = await createBooking(hold.id, quote.id)
+      if (refreshNeeded) return await refreshQuote()
+      if (bookingRetry.current?.quoteId !== quote.id) {
+        bookingRetry.current = { quoteId: quote.id, key: generateIdempotencyKey('booking') }
+      }
+      const booking = await createBooking(hold.id, quote.id, bookingRetry.current.key)
       navigate(`/bookings/${booking.id}`)
     } catch (e) {
-      const body = e instanceof ApiRequestError ? e.body : null
-      if (body?.code === 'QUOTE_STALE' && body.context?.currentQuote) {
-        setPreviousTotal((t) => t ?? quote.total)
-        setQuote(body.context.currentQuote)
-      } else if (body?.code === 'HOLD_EXPIRED' || body?.code === 'QUOTE_EXPIRED') {
+      const body = e instanceof ApiHttpError ? e.body : null
+      if (body?.code === 'QUOTE_STALE' || body?.code === 'QUOTE_EXPIRED') {
+        await refreshQuote(body.context?.currentQuote)
+      } else if (body?.code === 'HOLD_EXPIRED') {
         onHoldExpired()
       } else {
-        setFailure(true)
+        if (await recoverBooking().catch(() => false)) return
+        setFailure('Kiểm tra kết nối rồi bấm "Thử lại" để kiểm tra hoặc tiếp tục tạo đơn.')
       }
+    } finally {
+      confirming.current = false
       setBusy(false)
     }
   }
 
   async function releaseAndGoBack() {
     setReleasing(true)
-    await releaseHold(hold.id)
-    navigate(seatsUrl)
+    setReleaseFailure(false)
+    releaseKey.current ??= generateIdempotencyKey('release')
+    try {
+      await releaseHold(hold.id, releaseKey.current)
+      navigate(seatsUrl)
+    } catch (error) {
+      if (error instanceof ApiHttpError && error.body.code === 'HOLD_EXPIRED') navigate(seatsUrl)
+      else if (!(await recoverBooking().catch(() => false))) setReleaseFailure(true)
+    } finally {
+      setReleasing(false)
+    }
   }
 
   const priceChanged = previousTotal !== null
@@ -195,7 +252,7 @@ function Review({
               {movie.title}
             </h1>
             <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-dust">
-              <span>{room.name}</span>
+              <span>{quote.roomName}</span>
               <span className="tabular">
                 {formatTime(showtime.startsAt)}, {formatDate(showtime.startsAt)}
               </span>
@@ -211,7 +268,12 @@ function Review({
             <h2 className="mt-10 text-step-1 font-semibold">Ghế đã giữ ({quote.items.length} ghế)</h2>
             <PriceLines quote={quote} />
 
-            <DiscountCode holdId={hold.id} quote={quote} setQuote={setQuote} disabled={busy || priceChanged} onHoldExpired={onHoldExpired} />
+            <DiscountCode
+              holdId={hold.id} quote={quote} setQuote={setQuote}
+              disabled={busy || priceChanged || refreshNeeded || releasing}
+              onHoldExpired={onHoldExpired} onBusyChange={setPromotionBusy}
+              needsReset={promotionNeedsReset} setNeedsReset={setPromotionNeedsReset}
+            />
           </div>
 
           <aside className="lg:col-span-4">
@@ -246,9 +308,9 @@ function Review({
 
               {previousTotal !== null && (
                 <div role="alert" className="mt-5 rounded-control border border-velvet px-4 py-3 text-caption">
-                  <p className="font-semibold text-velvet">Giá vé vừa thay đổi</p>
+                  <p className="font-semibold text-velvet">Vui lòng xác nhận báo giá mới</p>
                   <p className="mt-1 text-screen">
-                    Tổng tiền từ <span className="tabular line-through">{formatVnd(previousTotal)}</span> thành{' '}
+                    Tổng tiền trước đó là <span className="tabular">{formatVnd(previousTotal)}</span>. Tổng tiền mới là{' '}
                     <span className="tabular font-semibold">{formatVnd(quote.total)}</span>. Bảng giá ở trên đã cập nhật; đơn chỉ
                     được tạo khi bạn đồng ý giá mới.
                   </p>
@@ -257,27 +319,23 @@ function Review({
 
               {failure && (
                 <div role="alert" className="mt-5 rounded-control border border-velvet px-4 py-3 text-caption">
-                  <p className="font-semibold text-velvet">Chưa tạo được đơn đặt vé</p>
-                  <p className="mt-1 text-screen">Ghế vẫn đang được giữ cho bạn. Kiểm tra kết nối rồi bấm "Thử lại".</p>
+                  <p className="mt-1 text-screen">{failure}</p>
                 </div>
               )}
 
               <button
                 type="button"
-                onClick={() => {
-                  if (priceChanged) setPreviousTotal(null)
-                  void confirm()
-                }}
-                disabled={busy}
+                onClick={confirm}
+                disabled={busy || promotionBusy || promotionNeedsReset || releasing}
                 aria-busy={busy || undefined}
                 className={`${PRIMARY} mt-5 w-full disabled:cursor-wait disabled:opacity-80`}
               >
-                {busy ? 'Đang tạo đơn…' : priceChanged ? 'Đồng ý giá mới và tiếp tục' : failure ? 'Thử lại' : 'Tiếp tục thanh toán'}
+                {busy ? 'Đang xử lý…' : failure ? 'Thử lại' : priceChanged ? 'Đồng ý báo giá mới và tiếp tục' : 'Tiếp tục thanh toán'}
               </button>
               <button
                 type="button"
                 onClick={() => dialogRef.current?.showModal()}
-                disabled={busy}
+                disabled={busy || promotionBusy}
                 className="mt-2 w-full rounded-control border border-seat-line px-5 py-3 text-screen transition-colors hover:border-lamp disabled:opacity-60"
               >
                 Quay lại chọn ghế
@@ -304,6 +362,7 @@ function Review({
           Ghế <span className="tabular text-screen">{quote.items.map((i) => i.seatLabel).join(', ')}</span> sẽ được trả lại để
           người khác có thể chọn. Bạn sẽ chọn lại ghế ở bước trước.
         </p>
+        {releaseFailure && <p role="alert" className="mt-2 text-velvet">Chưa bỏ giữ được ghế. Vui lòng thử lại.</p>}
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="rounded-control border border-seat-line px-5 py-3 text-screen hover:border-lamp">
             Ở lại trang này
@@ -372,12 +431,18 @@ function DiscountCode({
   setQuote,
   disabled,
   onHoldExpired,
+  onBusyChange,
+  needsReset,
+  setNeedsReset,
 }: {
   holdId: string
   quote: Quote
   setQuote: (q: Quote) => void
   disabled: boolean
   onHoldExpired: () => void
+  onBusyChange: (busy: boolean) => void
+  needsReset: boolean
+  setNeedsReset: (needed: boolean) => void
 }) {
   const [text, setText] = useState('')
   const [result, setResult] = useState<CodeResult>(null)
@@ -388,41 +453,53 @@ function DiscountCode({
   async function requote(code: string | null): Promise<Quote> {
     const next = await createQuote(holdId, code)
     setQuote(next)
+    setNeedsReset(false)
     return next
   }
 
   async function apply(event: FormEvent) {
     event.preventDefault()
+    if (busy || disabled) return
     const code = text.trim().toUpperCase()
     if (!code) return setResult({ tone: 'error', text: 'Nhập mã giảm giá rồi bấm "Áp dụng".' })
     if (!CODE_PATTERN.test(code))
       return setResult({ tone: 'error', text: 'Mã chỉ gồm chữ không dấu, số, "-" hoặc "_".' })
     setBusy(true)
+    onBusyChange(true)
     try {
       const next = await requote(code)
       setResult({ tone: 'ok', text: `Đã áp dụng mã ${code}: giảm ${formatVnd(next.discount)}.` })
       setText('')
     } catch (e) {
-      const body = e instanceof ApiRequestError ? e.body : null
+      const body = e instanceof ApiHttpError ? e.body : null
       if (body?.code === 'HOLD_EXPIRED') return onHoldExpired()
-      const problem = body?.details.find((d) => d.field === 'promotionCode')?.reason as PromotionProblem | undefined
-      // The previous discount is dropped too: the API asks for a fresh quote without a code.
-      if (quote.promotionCode) await requote(null).catch(() => undefined)
-      setResult({ tone: 'error', text: `${promotionMessage(code, problem)} Giá vé giữ nguyên, chưa giảm.` })
+      const rejected = body?.code === 'PROMOTION_INVALID' || body?.code === 'PROMOTION_INELIGIBLE'
+      if (rejected) {
+        setNeedsReset(true)
+        await requote(null).catch(() => undefined)
+      }
+      setResult({ tone: 'error', text: rejected
+        ? `Mã ${code} không hợp lệ hoặc không áp dụng cho đơn này.`
+        : `Chưa áp dụng được mã ${code}. Vui lòng thử lại.` })
     } finally {
       setBusy(false)
+      onBusyChange(false)
     }
   }
 
   async function remove() {
+    if (busy || disabled) return
     setBusy(true)
+    onBusyChange(true)
     try {
       await requote(null)
       setResult({ tone: 'ok', text: 'Đã bỏ mã giảm giá.' })
-    } catch {
+    } catch (e) {
+      if (e instanceof ApiHttpError && e.body.code === 'HOLD_EXPIRED') return onHoldExpired()
       setResult({ tone: 'error', text: 'Chưa bỏ được mã. Thử lại.' })
     } finally {
       setBusy(false)
+      onBusyChange(false)
     }
   }
 
@@ -481,27 +558,13 @@ function DiscountCode({
           {result.text}
         </p>
       )}
+      {needsReset && (
+        <button type="button" onClick={remove} disabled={busy || disabled} className="mt-2 text-lamp underline">
+          Lấy lại báo giá không có mã
+        </button>
+      )}
     </form>
   )
-}
-
-function promotionMessage(code: string, problem: PromotionProblem | undefined): string {
-  switch (problem) {
-    case 'NOT_FOUND':
-      return `Không có mã ${code}. Kiểm tra lại chính tả.`
-    case 'EXPIRED':
-      return `Mã ${code} đã hết hạn.`
-    case 'NOT_STARTED':
-      return `Mã ${code} chưa đến ngày sử dụng.`
-    case 'MIN_SUBTOTAL':
-      return `Mã ${code} cần đơn có tổng tiền cao hơn đơn này.`
-    case 'SEAT_TYPE':
-      return `Mã ${code} chỉ áp dụng cho loại ghế không có trong đơn này.`
-    case 'NOT_FOR_SHOWTIME':
-      return `Mã ${code} không áp dụng cho suất chiếu này.`
-    default:
-      return `Chưa kiểm tra được mã ${code}.`
-  }
 }
 
 /** 3.2.2.1: the hold ran out before the booking was created. */

@@ -42,3 +42,26 @@ git diff --check
 | Luồng qua VNPAY Sandbox của BE-05 | NOT RUN | Q-01 còn mở. BE-02 có checkout và browser return đã ký, chưa thu được IPN từ VNPAY và chưa có phản hồi QueryDr đã ký khớp giao dịch. |
 
 [Chi tiết Sandbox của BE-02](BE-02-handoff.md#sandbox-evidence-2026-12-01)
+
+## Kiểm tra bổ sung UC03 ngày 03/12/2026
+
+Chạy bộ Cargo trên PostgreSQL 16.16 với database riêng cho từng test SQLx. Kết quả chung là 71 PASS, hai test ngoài UC03 được đánh dấu ignore sẵn. Rustfmt, Clippy, trình xác minh hợp đồng và `git diff --check` đều PASS.
+
+| Kịch bản | Kết quả | Bằng chứng trong `backend/tests/be05.rs` |
+| --- | --- | --- |
+| SC-X-QUOTE-EXPIRY | PASS | Đúng thời điểm quote hết hạn, API trả `409 QUOTE_EXPIRED`, không tạo booking. Hold còn ACTIVE và có thể tạo quote mới. |
+| SC-X-IDEMPOTENCY | PASS | Cùng key và payload trả lại đúng status 201 và body ban đầu sau khi giá, khuyến mãi và thời gian đã thay đổi. |
+| SC-X-KEY-EXPIRY | PASS | Key hết hạn trả booking cũ khi còn PENDING. Sau khi booking hết hạn, API trả `409 HOLD_ALREADY_CONSUMED`. Insert trùng trực tiếp bị `uq_bookings_hold_id` chặn. |
+| Cùng key và payload khác | PASS | API trả `409 IDEMPOTENCY_KEY_REUSED` và chỉ có một booking trong DB. |
+| Checkpoint với fixture BE-02/BE-05 | PASS | Đọc từ DB và đối chiếu ID booking, tổng 190.000 VND, thời hạn bằng hold, hai ghế vẫn HELD và snapshot đúng với quote có mã khuyến mãi. |
+| Khôi phục trước thanh toán | PASS · SIMULATION | Lỗi tại commit trả 503 và rollback. Sau khi mô phỏng mất phản hồi thành công, đọc ID qua `getHold` và trạng thái qua `getBooking` trước khi thực hiện thanh toán thử nghiệm. Hai lần khởi tạo cùng booking cho cùng payment ID. |
+
+## Xác minh UC03 từ trình duyệt ngày 03/12/2026
+
+Chrome headless chạy qua Vite proxy tới Axum và PostgreSQL 16.16 với migration 001–020. Fixture BE-02/BE-05 chạy trên DB thử nghiệm với suất chiếu tương lai và mã `DEMO10` còn hiệu lực.
+
+| Kịch bản | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| SC-U03-B01–B04, SC-U18-B02 | PASS | Đăng ký và đăng nhập, giữ ghế, đặt 100.000 VND khi không dùng mã và 90.000 VND với `DEMO10`. Tải lại trang giữ nguyên booking ID và trạng thái `PENDING`. |
+| SC-X-QUOTE-EXPIRY | PASS | Đặt quote fixture về quá khứ trong khi hold còn hiệu lực. API trả 409, giao diện tải quote mới và chờ khách xác nhận lại. |
+| SC-X-IDEMPOTENCY, SC-U03-A05 | PASS | Nhấp đúp phát một yêu cầu tạo booking. Mô phỏng lỗi mạng trước khi gửi rồi mất phản hồi sau commit. Giao diện dùng lại cùng key và đọc booking từ DB. Gửi lại đúng request trả 201 cùng booking ID. DB có hai booking cho hai hold và 0 payment. |
