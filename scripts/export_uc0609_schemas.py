@@ -8,7 +8,7 @@ root = Path(__file__).resolve().parents[1]
 schemas = yaml.safe_load((root / 'docs/api/openapi.yaml').read_text(encoding='utf-8'))['components']['schemas']
 names = ['RegisterInput', 'ProfileInput', 'CredentialInput', 'MovieInput', 'MovieUpdate',
          'RoomInput', 'RoomUpdate', 'LayoutInput', 'ShowtimeInput', 'ShowtimeUpdate',
-         'CancelShowtimeInput', 'SeatConfig', 'SeatType', 'Id', 'Category']
+         'CancelShowtimeInput', 'SeatConfig', 'SeatType', 'Id', 'Category', 'ReviewInput']
 output = json.dumps({name: schemas[name] for name in names}, ensure_ascii=False, indent=2) + '\n'
 path = root / 'backend/src/shared/request_schemas.json'
 if '--check' in sys.argv:

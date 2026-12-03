@@ -53,6 +53,7 @@ fn routes(state: AppState, additional: Router<AppState>) -> Router {
         .merge(crate::modules::catalogue::api::router())
         .merge(crate::modules::cinema::api::router())
         .merge(crate::modules::scheduling::api::router())
+        .merge(crate::modules::review::api::router())
         .route("/capabilities", get(capabilities))
         .route("/auth/sessions", post(crate::modules::identity::login))
         .route(

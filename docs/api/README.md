@@ -6,6 +6,8 @@ Runtime UC06–UC09 and the four public movie/showtime read operations are imple
 
 The [UC01 verification](../test/UC01-handoff.md) records separate local and integrated-executable discovery checks, including filters, pagination, Vietnam date boundaries and database failures.
 
+UC14 implements eligibility, submission and public review listing. The [UC14 handoff](../test/UC14-handoff.md) records payment/ticket eligibility, duplicate races, aggregate ratings and real-binary HTTP acceptance.
+
 ## How to use this documentation
 
 1. Review the sources, conflicts, proposals, and approved decisions and remaining evidence in [DECISIONS.md](DECISIONS.md).
