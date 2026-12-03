@@ -13,6 +13,7 @@ use crate::{
         auth::CustomerActor,
         v1_error::{ApiError, ErrorContext},
     },
+    realtime::inventory::append_changes,
     state::AppState,
 };
 
@@ -61,39 +62,6 @@ pub(super) async fn lock_showtime(db: &mut PgConnection, id: i64) -> Result<Stri
         .map_err(database_error)
 }
 
-async fn advance_inventory(
-    db: &mut PgConnection,
-    showtime: i64,
-    now: DateTime<Utc>,
-    changed: &[i64],
-) -> Result<(), ApiError> {
-    sqlx::query(
-        "WITH inventory AS (
-           UPDATE showtimes SET inventory_version = inventory_version + 1 WHERE id = $1
-           RETURNING id, public_id, inventory_version, layout_version, stream_epoch
-         )
-         INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload, available_at)
-         SELECT 'SHOWTIME', id, 'EVT-SEAT',
-           jsonb_build_object('type', 'seat_state_changed',
-                              'showtimeId', public_id, 'version', inventory_version,
-                              'layoutVersion', layout_version, 'streamEpoch', stream_epoch,
-                              'eventId', gen_random_uuid(), 'occurredAt', to_char($2::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
-                              'changes', COALESCE((
-                                SELECT jsonb_agg(jsonb_build_object('seatId', s.public_id,
-                                                                   'state', ss.status))
-                                FROM showtime_seats ss JOIN seats s ON s.id = ss.seat_id
-                                WHERE ss.id = ANY($3)
-                              ), '[]'::jsonb)), $2 FROM inventory",
-    )
-    .bind(showtime)
-    .bind(now)
-    .bind(changed)
-    .execute(db)
-    .await
-    .map_err(database_error)?;
-    Ok(())
-}
-
 pub(super) async fn finish(
     db: &mut PgConnection,
     hold: i64,
@@ -121,13 +89,13 @@ pub(super) async fn finish(
     .fetch_all(&mut *db)
     .await
     .map_err(database_error)?;
-    if !changed.is_empty() {
-        advance_inventory(db, showtime, now, &changed).await?;
-    }
+    append_changes(db, showtime, now, &changed)
+        .await
+        .map_err(database_error)?;
     Ok(())
 }
 
-pub(super) async fn expire(
+pub(crate) async fn expire(
     db: &mut PgConnection,
     hold: i64,
     showtime: i64,
@@ -156,6 +124,27 @@ pub(super) async fn expire(
         }
     }
     finish(db, hold, showtime, "EXPIRED", now).await
+}
+
+/// Recheck deadlines after acquiring the showtime lock.
+pub(crate) async fn expire_showtime(
+    db: &mut PgConnection,
+    showtime: i64,
+    now: DateTime<Utc>,
+) -> Result<bool, ApiError> {
+    let expired: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM seat_holds
+         WHERE showtime_id = $1 AND status = 'ACTIVE' AND expires_at <= $2 ORDER BY id",
+    )
+    .bind(showtime)
+    .bind(now)
+    .fetch_all(&mut *db)
+    .await
+    .map_err(database_error)?;
+    for id in &expired {
+        expire(db, *id, showtime, now).await?;
+    }
+    Ok(!expired.is_empty())
 }
 
 async fn view(db: &mut PgConnection, hold: &Hold, now: DateTime<Utc>) -> Result<Value, ApiError> {
@@ -205,7 +194,10 @@ pub(super) async fn seat_map(
             'streamEpoch', st.stream_epoch, 'version', st.inventory_version,
             'serverTime', to_char($2::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), 'currency', 'VND',
             'seats', COALESCE((
-                 SELECT jsonb_agg(layout.seat || jsonb_build_object(
+                 SELECT jsonb_agg(jsonb_build_object(
+                    'seatId', layout.seat->'seatId', 'row', layout.seat->'row',
+                    'number', layout.seat->'number', 'label', layout.seat->'label',
+                    'type', layout.seat->'type', 'operationalStatus', layout.seat->'operationalStatus',
                     'state', CASE WHEN layout.seat->>'operationalStatus' <> 'ACTIVE' THEN NULL
                                   WHEN ss.status = 'HELD' AND ss.held_until <= $2 THEN 'AVAILABLE'
                                   ELSE COALESCE(ss.status, 'AVAILABLE') END,
@@ -287,12 +279,7 @@ pub(super) async fn create(
             Vec::new(),
         ));
     }
-    let expired: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM seat_holds WHERE showtime_id = $1 AND status = 'ACTIVE' AND expires_at <= $2",
-    ).bind(showtime).bind(now).fetch_all(&mut *tx).await.map_err(database_error)?;
-    for hold in expired {
-        expire(&mut tx, hold, showtime, now).await?;
-    }
+    expire_showtime(&mut tx, showtime, now).await?;
     let valid: Vec<(String, i64, String, bool)> = sqlx::query_as(
         "SELECT s.public_id::text, ss.id, ss.status, pr.id IS NOT NULL
          FROM showtimes st JOIN room_layout_versions l ON l.room_id = st.room_id AND l.layout_version = st.layout_version
@@ -363,7 +350,9 @@ pub(super) async fn create(
             "The selection changed before being acquired",
         ));
     }
-    advance_inventory(&mut tx, showtime, now, &seat_rows).await?;
+    append_changes(&mut tx, showtime, now, &seat_rows)
+        .await
+        .map_err(database_error)?;
     let result = Mutation::new(StatusCode::CREATED, view(&mut tx, &hold, now).await?);
     retry.save(&mut tx, now, &result).await?;
     tx.commit().await.map_err(database_error)?;
@@ -417,13 +406,11 @@ pub(super) async fn release(
             "The hold has an existing booking",
         ));
     }
+    if hold.status == "EXPIRED" || (hold.status == "ACTIVE" && now >= hold.expires_at) {
+        return Err(ApiError::conflict("HOLD_EXPIRED", "The hold has expired"));
+    }
     if hold.status == "ACTIVE" {
-        let status = if now >= hold.expires_at {
-            "EXPIRED"
-        } else {
-            "RELEASED"
-        };
-        finish(&mut tx, hold.id, hold.showtime_id, status, now).await?;
+        finish(&mut tx, hold.id, hold.showtime_id, "RELEASED", now).await?;
     }
     let result = Mutation::new(StatusCode::NO_CONTENT, Value::Null);
     retry.save(&mut tx, now, &result).await?;
