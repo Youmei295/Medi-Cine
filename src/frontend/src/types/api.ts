@@ -1,8 +1,9 @@
 // Types mirrored from docs/api/openapi.yaml (status: PROPOSED).
 // Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking),
-// UC06 (login), UC07 (admin movies), UC08 (admin rooms & seat layout) and
-// UC09 (admin showtimes & cancellation) are copied here. Keep field names
-// identical to the contract.
+// UC06 (login), UC07 (admin movies), UC08 (admin rooms & seat layout),
+// UC09 (admin showtimes & cancellation), UC12 (staff admission) and UC19
+// (manual ticket lookup) are copied here. Keep field names identical to the
+// contract.
 
 export type Id = string
 /** RFC 3339 date-time, UTC with the Z suffix in responses. */
@@ -24,6 +25,17 @@ export type HoldStatus = 'ACTIVE' | 'RELEASED' | 'EXPIRED' | 'CONSUMED'
 export type BookingStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED'
 export type PaymentStatus = 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED'
 export type DiscountType = 'FIXED_AMOUNT' | 'PERCENTAGE'
+export type TicketStatus = 'UNUSED' | 'USED' | 'CANCELLED'
+export type AdmissionPreviewResult = 'VALID' | 'USED' | 'INVALID'
+export type AdmissionReason =
+  | 'NONE'
+  | 'NOT_FOUND'
+  | 'UNPAID'
+  | 'WRONG_SHOWTIME'
+  | 'SHOWTIME_CANCELLED'
+  | 'OUTSIDE_WINDOW'
+  | 'TICKET_CANCELLED'
+  | 'ALREADY_USED'
 
 // ---- Identity (UC06) ----
 export interface User {
@@ -336,6 +348,50 @@ export interface Booking {
   ticketIssuanceStatus: 'NOT_REQUESTED' | 'PENDING' | 'READY' | 'RETRYING'
   resolutionStatus: 'NONE' | 'REQUIRED' | 'IN_PROGRESS' | 'RESOLVED'
   showtimeStatus: ShowtimeStatus
+}
+
+// ---- Staff Admission & Ticket Lookup (UC12, UC19) ----
+export interface TicketLookup {
+  ticketId: Id
+  movieTitle: string
+  roomName: string
+  showtimeId: Id
+  startsAt: Timestamp
+  seatLabel: string
+  status: TicketStatus
+}
+
+export interface TicketLookupInput {
+  ticketIdentifier: string
+}
+
+export interface AdmissionInput {
+  showtimeId: Id
+  ticketIdentifier: string
+}
+
+export interface AdmissionConfirmInput {
+  attemptId: Id
+  showtimeId: Id
+  ticketIdentifier: string
+}
+
+export interface AdmissionPreview {
+  result: AdmissionPreviewResult
+  reason: AdmissionReason
+  ticket: TicketLookup | null
+  serverTime: Timestamp
+  usedAt: Timestamp | null
+}
+
+export interface Admission {
+  id: Id
+  attemptId: Id
+  ticketId: Id
+  showtimeId: Id
+  status: 'RECORDED'
+  recordedAt: Timestamp
+  staffId: Id
 }
 
 // ---- Errors ----
