@@ -25,6 +25,7 @@ use super::{
 
 const MINIMUM_PAYABLE_VND: i64 = 5_000;
 const MAX_MONEY_VND: i64 = 9_000_000_000_000;
+const QUOTE_TTL: Duration = Duration::minutes(5);
 
 pub(super) fn check_amount(total: i64) -> Result<(), ApiError> {
     let (code, message) = if total == 0 {
@@ -283,7 +284,7 @@ pub(super) async fn quote(
         "SELECT st.public_id::text, m.public_id::text, m.title, r.public_id::text, r.name, st.start_time
          FROM showtimes st JOIN movies m ON m.id=st.movie_id JOIN rooms r ON r.id=st.room_id WHERE st.id=$1",
         ).bind(hold.showtime_id).fetch_one(&mut *tx).await.map_err(database_error)?;
-    let expires = hold.expires_at.min(now + Duration::minutes(5));
+    let expires = hold.expires_at.min(now + QUOTE_TTL);
     if state.clock.now() >= expires {
         return Err(ApiError::conflict(
             "HOLD_EXPIRED",
@@ -348,6 +349,24 @@ struct StoredQuote {
     latest: bool,
 }
 
+fn require_unexpired_quote(expires_at: DateTime<Utc>, now: DateTime<Utc>) -> Result<(), ApiError> {
+    if now >= expires_at {
+        return Err(ApiError::conflict("QUOTE_EXPIRED", "Quote has expired"));
+    }
+    Ok(())
+}
+
+fn hold_already_consumed() -> ApiError {
+    ApiError::conflict("HOLD_ALREADY_CONSUMED", "The hold already has a booking")
+}
+
+fn reuse_booking(status: &str, matches_quote: bool) -> Result<(), ApiError> {
+    if status != "PENDING" || !matches_quote {
+        return Err(hold_already_consumed());
+    }
+    Ok(())
+}
+
 pub(super) async fn create(
     State(state): State<AppState>,
     actor: Result<CustomerActor, ApiError>,
@@ -364,11 +383,6 @@ pub(super) async fn create(
     }
     let hold = hold::owned(&mut tx, &body.hold_id, actor.user_id, true).await?;
     let now = state.clock.now();
-    if hold.status == "ACTIVE" && now >= hold.expires_at {
-        hold::expire(&mut tx, hold.id, hold.showtime_id, now).await?;
-        tx.commit().await.map_err(database_error)?;
-        return Err(ApiError::conflict("HOLD_EXPIRED", "The hold expired"));
-    }
     let existing: Option<(i64, String, bool)> = sqlx::query_as(
         "SELECT b.id, b.status, q.public_id::text = $2
          FROM bookings b JOIN quotes q ON q.id=b.quote_id WHERE b.hold_id=$1",
@@ -378,13 +392,18 @@ pub(super) async fn create(
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_error)?;
+    if hold.status == "ACTIVE" && now >= hold.expires_at {
+        hold::expire(&mut tx, hold.id, hold.showtime_id, now).await?;
+        tx.commit().await.map_err(database_error)?;
+        return Err(if existing.is_some() {
+            hold_already_consumed()
+        } else {
+            ApiError::conflict("HOLD_EXPIRED", "The hold expired")
+        });
+    }
     let (id, status) = if let Some((id, status, matches)) = existing {
-        if status != "PENDING" || !matches {
-            return Err(ApiError::conflict(
-                "HOLD_ALREADY_CONSUMED",
-                "The hold already has a booking",
-            ));
-        }
+        reuse_booking(&status, matches)?;
+        live(&mut tx, &hold, now).await?;
         (id, StatusCode::OK)
     } else {
         live(&mut tx, &hold, now).await?;
@@ -394,9 +413,7 @@ pub(super) async fn create(
              FROM quotes q WHERE hold_id=$1 AND public_id::text=$2",
         ).bind(hold.id).bind(&body.quote_id).fetch_optional(&mut *tx).await.map_err(database_error)?
             .ok_or_else(stale)?;
-        if now >= stored.expires_at {
-            return Err(ApiError::conflict("QUOTE_EXPIRED", "Quote has expired"));
-        }
+        require_unexpired_quote(stored.expires_at, now)?;
         let current = price(&mut tx, &hold, stored.promotion_code.as_deref(), now)
             .await
             .map_err(|error| {
@@ -415,12 +432,7 @@ pub(super) async fn create(
         }
         let confirmed_at = state.clock.now();
         live(&mut tx, &hold, confirmed_at).await?;
-        if confirmed_at >= stored.expires_at {
-            return Err(ApiError::conflict(
-                "QUOTE_EXPIRED",
-                "Quote expired during confirmation",
-            ));
-        }
+        require_unexpired_quote(stored.expires_at, confirmed_at)?;
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO bookings (user_id, hold_id, quote_id, promotion_id, quote_snapshot, subtotal,
                  discount_amount, total_amount, created_at, expires_at)
@@ -434,7 +446,7 @@ pub(super) async fn create(
              JOIN seats s ON s.id=ss.seat_id
              JOIN LATERAL jsonb_array_elements($2::jsonb) lines(item) ON item->>'seatId'=s.public_id::text
              WHERE sel.hold_id=$3 AND ss.status='HELD' AND ss.held_hold_id=$3",
-        ).bind(id).bind(json!(current.items)).bind(hold.id).execute(&mut *tx).await.map_err(database_error)?;
+        ).bind(id).bind(&stored.snapshot["items"]).bind(hold.id).execute(&mut *tx).await.map_err(database_error)?;
         if inserted.rows_affected() != current.rule_versions.len() as u64 {
             return Err(ApiError::conflict(
                 "HOLD_EXPIRED",
@@ -448,8 +460,13 @@ pub(super) async fn create(
         .fetch_one(&mut *tx)
         .await
         .map_err(database_error)?;
-    let result = Mutation::new(status, view(&mut tx, &public_id, actor.user_id, now).await?);
-    retry.save(&mut tx, now, &result).await?;
+    let completed_at = state.clock.now();
+    let result = Mutation::new(
+        status,
+        view(&mut tx, &public_id, actor.user_id, completed_at).await?,
+    );
+    retry.save(&mut tx, completed_at, &result).await?;
+    // Saving the response in this transaction lets a same-key retry resolve a lost commit reply.
     tx.commit().await.map_err(database_error)?;
     Ok(result)
 }
@@ -485,4 +502,28 @@ pub(super) async fn read(
     Ok(Json(
         view(&mut db, &id, actor.user_id, state.clock.now()).await?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sc_x_quote_expiry_rejects_at_exact_deadline() {
+        let expires_at = DateTime::UNIX_EPOCH + QUOTE_TTL;
+        assert!(require_unexpired_quote(expires_at, expires_at - Duration::seconds(1)).is_ok());
+        let error = require_unexpired_quote(expires_at, expires_at).unwrap_err();
+        assert_eq!(error.status, StatusCode::CONFLICT);
+        assert_eq!(error.code, "QUOTE_EXPIRED");
+    }
+
+    #[test]
+    fn sc_x_key_expiry_domain_reuses_only_the_committed_pending_quote() {
+        assert!(reuse_booking("PENDING", true).is_ok());
+        for (status, matches_quote) in [("PENDING", false), ("EXPIRED", true), ("SUCCESS", true)] {
+            let error = reuse_booking(status, matches_quote).unwrap_err();
+            assert_eq!(error.status, StatusCode::CONFLICT);
+            assert_eq!(error.code, "HOLD_ALREADY_CONSUMED");
+        }
+    }
 }

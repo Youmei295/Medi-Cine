@@ -69,12 +69,26 @@ backend and this app: root `README.md`, "Chạy toàn bộ hệ thống". Copy
 `.env.example` to `.env` first (`VITE_BACKEND_ORIGIN`, `VITE_API_BASE_URL`,
 `VITE_USE_MOCK_AUTH`).
 
-## Mock data
+## Verify booking against the backend
 
-The backend does not exist yet, so pages call `src/mocks/mockApi.ts`, which
-returns objects shaped like the OpenAPI schemas. To switch to the real API
-later, replace the mock functions with `fetch` calls to `/api/v1` that keep
-the same signatures.
+Start PostgreSQL, apply the migrations, and run the Rust backend and Vite
+proxy as described in the root README. Use `VITE_USE_MOCK_AUTH=false` and
+register a customer or sign in with a real development account. Choose an
+upcoming showtime with priced seats from the catalogue, hold a seat, and
+continue to Checkout. Confirm the quote and reload the resulting booking
+URL. The page reads the same booking and price snapshot from PostgreSQL
+through `getBooking`. A booking with no completed payment reads `PENDING`.
+
+Checkout requests a fresh quote and asks for confirmation if the old quote
+expires or changes. After an uncertain booking response it reads the hold
+to recover the booking ID. Retrying the same quote in the open checkout
+uses the same `Idempotency-Key`.
+
+## Historical prototype mock data
+
+The scenarios below describe the original mock prototype and its screenshots.
+The current seat selection, checkout and booking pages use the API, so the
+old mock IDs and query switches do not drive these screens.
 
 Test scenarios in the data:
 
