@@ -979,6 +979,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
+ "dotenvy",
  "email_address",
  "futures-util",
  "getrandom 0.4.3",

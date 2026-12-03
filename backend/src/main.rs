@@ -7,8 +7,18 @@ use medi_cine_backend::http::v1::tickets::PgTicketStore;
 use medi_cine_backend::infrastructure::database;
 use tokio::net::TcpListener;
 
+fn main() -> Result<(), Box<dyn Error>> {
+    // Load environment variables before Tokio starts its worker threads.
+    match dotenvy::dotenv() {
+        Ok(_) => {}
+        Err(error) if error.not_found() => {}
+        Err(_) => return Err("Could not load .env: check file permissions and syntax".into()),
+    }
+    run()
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
+async fn run() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args_os().skip(1);
     if let Some(command) = args.next() {
         return refund_cli::run(command, args).await;
