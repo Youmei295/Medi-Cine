@@ -10,6 +10,8 @@ use sqlx::{FromRow, PgConnection};
 use uuid::Uuid;
 
 use crate::{
+    clock::Clock,
+    domain::promotions::is_valid_promotion_code,
     http::{
         auth::CustomerActor,
         v1_error::{ApiError, ErrorContext},
@@ -82,10 +84,31 @@ struct PricedSeat {
 struct Promotion {
     id: i64,
     version: i32,
+    active: bool,
+    start_at: DateTime<Utc>,
+    end_at: DateTime<Utc>,
     discount_type: String,
     discount_value: i64,
     max_discount: Option<i64>,
-    eligible: bool,
+    min_order: i64,
+}
+
+impl Promotion {
+    fn is_active_at(&self, now: DateTime<Utc>) -> bool {
+        self.active && self.start_at <= now && now < self.end_at
+    }
+
+    fn discount(&self, subtotal: i64) -> i64 {
+        // Basis points: round once at booking level, then apply caps.
+        let discount = if self.discount_type == "PERCENTAGE" {
+            (subtotal * self.discount_value + 5_000) / 10_000
+        } else {
+            self.discount_value
+        };
+        discount
+            .min(self.max_discount.unwrap_or(subtotal))
+            .min(subtotal)
+    }
 }
 
 struct QuotePrice {
@@ -104,9 +127,16 @@ impl QuotePrice {
     fn pricing_version(&self) -> i32 {
         self.rule_versions.iter().copied().max().unwrap_or(1)
     }
+
+    fn promotion_is_active_at(&self, now: DateTime<Utc>) -> bool {
+        self.promotion
+            .as_ref()
+            .is_none_or(|promotion| promotion.is_active_at(now))
+    }
 }
 
 fn split_discount(prices: &[i64], subtotal: i64, discount: i64) -> Vec<i64> {
+    // Input is sorted by seat ID. Stable sorting breaks equal remainders by seat ID.
     let share = |price: i64| i128::from(price) * i128::from(discount);
     let subtotal = i128::from(subtotal);
     let mut apportioned: Vec<i64> = prices
@@ -122,22 +152,98 @@ fn split_discount(prices: &[i64], subtotal: i64, discount: i64) -> Vec<i64> {
     apportioned
 }
 
-async fn live(db: &mut PgConnection, hold: &Hold, now: DateTime<Utc>) -> Result<(), ApiError> {
-    let showtime_active: bool = sqlx::query_scalar(
-        "SELECT status = 'ACTIVE' AND start_time > $2 FROM showtimes WHERE id = $1",
+fn hold_expired() -> ApiError {
+    ApiError::conflict(
+        "HOLD_EXPIRED",
+        "A live hold and active showtime are required",
+    )
+}
+
+async fn live(
+    db: &mut PgConnection,
+    hold: &Hold,
+    now: DateTime<Utc>,
+) -> Result<DateTime<Utc>, ApiError> {
+    if hold.status != "ACTIVE" || now >= hold.expires_at {
+        return Err(hold_expired());
+    }
+    sqlx::query_scalar(
+        "SELECT start_time FROM showtimes WHERE id = $1 AND status = 'ACTIVE' AND start_time > $2",
     )
     .bind(hold.showtime_id)
     .bind(now)
+    .fetch_optional(db)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(hold_expired)
+}
+
+fn promotion_invalid() -> ApiError {
+    ApiError::unprocessable(
+        "PROMOTION_INVALID",
+        "Promotion is invalid or inactive",
+        Vec::new(),
+    )
+}
+
+fn promotion_unavailable(_: sqlx::Error) -> ApiError {
+    ApiError::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "PROMOTION_SERVICE_UNAVAILABLE",
+        "Could not validate the promotion",
+    )
+}
+
+async fn applicable_promotion(
+    db: &mut PgConnection,
+    hold: &Hold,
+    code: &str,
+    subtotal: i64,
+    clock: &dyn Clock,
+) -> Result<Promotion, ApiError> {
+    // UC15 locks the same parent row before replacing its restriction rows.
+    let promotion: Promotion = sqlx::query_as(
+        "SELECT id, version, active, start_at, end_at, discount_type, discount_value,
+                max_discount, min_order
+         FROM promotions WHERE code = $1 FOR SHARE",
+    )
+    .bind(code)
+    .fetch_optional(&mut *db)
+    .await
+    .map_err(promotion_unavailable)?
+    .filter(|promotion: &Promotion| promotion.is_active_at(clock.now()))
+    .ok_or_else(promotion_invalid)?;
+
+    // A separate statement sees the restrictions committed by any writer we waited for.
+    let eligible: bool = sqlx::query_scalar(
+        "SELECT
+             (NOT EXISTS (SELECT FROM promotion_movies WHERE promotion_id = $1)
+                 OR EXISTS (SELECT FROM promotion_movies WHERE promotion_id = $1 AND movie_id = st.movie_id))
+             AND (NOT EXISTS (SELECT FROM promotion_showtimes WHERE promotion_id = $1)
+                 OR EXISTS (SELECT FROM promotion_showtimes WHERE promotion_id = $1 AND showtime_id = st.id))
+             AND (NOT EXISTS (SELECT FROM promotion_seat_types WHERE promotion_id = $1)
+                 OR NOT EXISTS (
+                     SELECT FROM seat_hold_selections selected
+                     JOIN showtime_seats ss ON ss.id = selected.showtime_seat_id
+                     JOIN seats s ON s.id = ss.seat_id
+                     WHERE selected.hold_id = $2 AND NOT EXISTS (
+                         SELECT FROM promotion_seat_types WHERE promotion_id = $1 AND seat_type_id = s.seat_type_id)))
+         FROM showtimes st WHERE st.id = $3",
+    )
+    .bind(promotion.id)
+    .bind(hold.id)
+    .bind(hold.showtime_id)
     .fetch_one(db)
     .await
-    .map_err(database_error)?;
-    if hold.status != "ACTIVE" || now >= hold.expires_at || !showtime_active {
-        return Err(ApiError::conflict(
-            "HOLD_EXPIRED",
-            "A live hold and active showtime are required",
+    .map_err(promotion_unavailable)?;
+    if !eligible || subtotal < promotion.min_order {
+        return Err(ApiError::unprocessable(
+            "PROMOTION_INELIGIBLE",
+            "Promotion does not apply to this selection",
+            Vec::new(),
         ));
     }
-    Ok(())
+    Ok(promotion)
 }
 
 async fn price(
@@ -145,6 +251,7 @@ async fn price(
     hold: &Hold,
     code: Option<&str>,
     now: DateTime<Utc>,
+    clock: &dyn Clock,
 ) -> Result<QuotePrice, ApiError> {
     let seats: Vec<PricedSeat> = sqlx::query_as(
         "SELECT s.public_id::text AS id, s.label, typ.name AS seat_type, pr.price, pr.version AS rule_version
@@ -178,45 +285,12 @@ async fn price(
         ));
     }
 
-    let mut discount = 0;
-    let mut applied = None;
-    if let Some(code) = code {
-        let promotion: Promotion = sqlx::query_as(
-            "SELECT p.id, p.version, p.discount_type, p.discount_value, p.max_discount,
-                 p.min_order <= $3
-                 AND (NOT EXISTS (SELECT FROM promotion_movies WHERE promotion_id=p.id)
-                      OR EXISTS (SELECT FROM promotion_movies WHERE promotion_id=p.id AND movie_id=st.movie_id))
-                 AND (NOT EXISTS (SELECT FROM promotion_showtimes WHERE promotion_id=p.id)
-                      OR EXISTS (SELECT FROM promotion_showtimes WHERE promotion_id=p.id AND showtime_id=st.id))
-                 AND (NOT EXISTS (SELECT FROM promotion_seat_types WHERE promotion_id=p.id)
-                      OR NOT EXISTS (
-                         SELECT FROM seat_hold_selections selected
-                         JOIN showtime_seats ss ON ss.id=selected.showtime_seat_id JOIN seats s ON s.id=ss.seat_id
-                         WHERE selected.hold_id=h.id AND NOT EXISTS (
-                            SELECT FROM promotion_seat_types WHERE promotion_id=p.id AND seat_type_id=s.seat_type_id)))
-                 AS eligible
-             FROM promotions p CROSS JOIN seat_holds h JOIN showtimes st ON st.id=h.showtime_id
-             WHERE p.code=$1 AND p.active AND p.start_at <= $2 AND $2 < p.end_at AND h.id=$4
-             FOR SHARE OF p",
-        ).bind(code).bind(now).bind(subtotal).bind(hold.id).fetch_optional(db).await.map_err(database_error)?
-            .ok_or_else(|| ApiError::unprocessable("PROMOTION_INVALID", "Promotion is invalid or inactive", Vec::new()))?;
-        if !promotion.eligible {
-            return Err(ApiError::unprocessable(
-                "PROMOTION_INELIGIBLE",
-                "Promotion does not apply to this selection",
-                Vec::new(),
-            ));
-        }
-        discount = if promotion.discount_type == "PERCENTAGE" {
-            (subtotal * promotion.discount_value + 5_000) / 10_000
-        } else {
-            promotion.discount_value
-        };
-        discount = discount
-            .min(promotion.max_discount.unwrap_or(subtotal))
-            .min(subtotal);
-        applied = Some(promotion);
-    }
+    let promotion = match code {
+        Some(code) => Some(applicable_promotion(db, hold, code, subtotal, clock).await?),
+        None => None,
+    };
+    let discount = promotion.as_ref().map_or(0, |p| p.discount(subtotal));
+    // Reject before writing a quote. The authoritative seat prices are read-only here.
     check_amount(subtotal - discount)?;
     let shares = split_discount(&prices, subtotal, discount);
     let items = seats
@@ -231,7 +305,7 @@ async fn price(
     Ok(QuotePrice {
         items,
         rule_versions,
-        promotion: applied,
+        promotion,
         subtotal,
         discount,
     })
@@ -246,13 +320,11 @@ pub(super) async fn quote(
 ) -> Result<Mutation, ApiError> {
     let CustomerActor(actor) = super::auth(actor)?;
     let body = input(body)?;
-    if body.promotion_code.as_ref().is_some_and(|code| {
-        code.is_empty()
-            || code.len() > 40
-            || !code
-                .bytes()
-                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'-' || c == b'_')
-    }) {
+    if body
+        .promotion_code
+        .as_deref()
+        .is_some_and(|code| !is_valid_promotion_code(code))
+    {
         return Err(ApiError::validation_error(
             "Invalid promotion code format",
             Vec::new(),
@@ -265,7 +337,7 @@ pub(super) async fn quote(
     }
     let hold = hold::owned(&mut tx, &id, actor.user_id, true).await?;
     let now = state.clock.now();
-    live(&mut tx, &hold, now).await?;
+    let starts = live(&mut tx, &hold, now).await?;
     let booked: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT FROM bookings WHERE hold_id = $1)")
             .bind(hold.id)
@@ -278,19 +350,28 @@ pub(super) async fn quote(
             "The hold already has a booking",
         ));
     }
-    let price = price(&mut tx, &hold, body.promotion_code.as_deref(), now).await?;
-    let (showtime, movie, movie_title, room, room_name, starts): (String, String, String, String, String, DateTime<Utc>) =
+    let (showtime, movie, movie_title, room, room_name): (String, String, String, String, String) =
         sqlx::query_as(
-        "SELECT st.public_id::text, m.public_id::text, m.title, r.public_id::text, r.name, st.start_time
+        "SELECT st.public_id::text, m.public_id::text, m.title, r.public_id::text, r.name
          FROM showtimes st JOIN movies m ON m.id=st.movie_id JOIN rooms r ON r.id=st.room_id WHERE st.id=$1",
         ).bind(hold.showtime_id).fetch_one(&mut *tx).await.map_err(database_error)?;
-    let expires = hold.expires_at.min(now + QUOTE_TTL);
-    if state.clock.now() >= expires {
-        return Err(ApiError::conflict(
-            "HOLD_EXPIRED",
-            "The hold expired during pricing",
-        ));
+    let price = price(
+        &mut tx,
+        &hold,
+        body.promotion_code.as_deref(),
+        now,
+        state.clock.as_ref(),
+    )
+    .await;
+    let priced_at = state.clock.now();
+    if priced_at >= hold.expires_at || priced_at >= starts {
+        return Err(hold_expired());
     }
+    let price = price?;
+    if !price.promotion_is_active_at(priced_at) {
+        return Err(promotion_invalid());
+    }
+    let expires = hold.expires_at.min(starts).min(priced_at + QUOTE_TTL);
     let quote_id = Uuid::new_v4();
     let promotion_version = price.promotion.as_ref().map(|p| p.version);
     let snapshot = json!({"id": quote_id, "holdId": id, "showtimeId": showtime,
@@ -298,8 +379,8 @@ pub(super) async fn quote(
         "startsAt": starts, "items": price.items, "subtotal": price.subtotal,
         "discount": price.discount, "total": price.total(), "currency": "VND",
         "promotionCode": body.promotion_code, "pricingVersion": price.pricing_version(),
-        "promotionVersion": promotion_version, "serverTime": now, "expiresAt": expires,
-        "remainingSeconds": remaining(now, expires)});
+        "promotionVersion": promotion_version, "serverTime": priced_at, "expiresAt": expires,
+        "remainingSeconds": remaining(priced_at, expires)});
     sqlx::query(
         "INSERT INTO quotes (public_id, hold_id, showtime_id, promotion_id, promotion_code,
             pricing_version, promotion_version, subtotal, discount_amount, total_amount, snapshot,
@@ -317,14 +398,14 @@ pub(super) async fn quote(
     .bind(price.discount)
     .bind(price.total())
     .bind(&snapshot)
-    .bind(now)
+    .bind(priced_at)
     .bind(expires)
     .bind(price.rule_versions)
     .execute(&mut *tx)
     .await
     .map_err(database_error)?;
     let result = Mutation::new(StatusCode::CREATED, snapshot);
-    retry.save(&mut tx, now, &result).await?;
+    retry.save(&mut tx, priced_at, &result).await?;
     tx.commit().await.map_err(database_error)?;
     Ok(result)
 }
@@ -343,9 +424,13 @@ struct StoredQuote {
     id: i64,
     expires_at: DateTime<Utc>,
     snapshot: Value,
+    promotion_id: Option<i64>,
     promotion_code: Option<String>,
     promotion_version: Option<i32>,
     seat_price_versions: Option<Vec<i32>>,
+    subtotal: i64,
+    discount_amount: i64,
+    total_amount: i64,
     latest: bool,
 }
 
@@ -406,33 +491,50 @@ pub(super) async fn create(
         live(&mut tx, &hold, now).await?;
         (id, StatusCode::OK)
     } else {
-        live(&mut tx, &hold, now).await?;
+        let starts = live(&mut tx, &hold, now).await?;
         let stored: StoredQuote = sqlx::query_as(
-            "SELECT id, expires_at, snapshot, promotion_code, promotion_version, seat_price_versions,
+            "SELECT id, expires_at, snapshot, promotion_id, promotion_code, promotion_version,
+                    seat_price_versions, subtotal, discount_amount, total_amount,
                NOT EXISTS (SELECT FROM quotes newer WHERE newer.hold_id=q.hold_id AND newer.id>q.id) AS latest
              FROM quotes q WHERE hold_id=$1 AND public_id::text=$2",
         ).bind(hold.id).bind(&body.quote_id).fetch_optional(&mut *tx).await.map_err(database_error)?
             .ok_or_else(stale)?;
         require_unexpired_quote(stored.expires_at, now)?;
-        let current = price(&mut tx, &hold, stored.promotion_code.as_deref(), now)
-            .await
-            .map_err(|error| {
-                if error.status == StatusCode::UNPROCESSABLE_ENTITY {
-                    stale()
-                } else {
-                    error
-                }
-            })?;
-        if !stored.latest
-            || stored.seat_price_versions.as_ref() != Some(&current.rule_versions)
-            || stored.promotion_version != current.promotion.as_ref().map(|p| p.version)
+        if !stored.latest {
+            return Err(stale());
+        }
+        let current = price(
+            &mut tx,
+            &hold,
+            stored.promotion_code.as_deref(),
+            now,
+            state.clock.as_ref(),
+        )
+        .await;
+        let confirmed_at = state.clock.now();
+        if confirmed_at >= hold.expires_at || confirmed_at >= starts {
+            return Err(hold_expired());
+        }
+        require_unexpired_quote(stored.expires_at, confirmed_at)?;
+        let current = current.map_err(|error| match error.status {
+            StatusCode::UNPROCESSABLE_ENTITY => stale(),
+            StatusCode::SERVICE_UNAVAILABLE if error.code == "PROMOTION_SERVICE_UNAVAILABLE" => {
+                ApiError::service_unavailable("Could not revalidate the quote")
+            }
+            _ => error,
+        })?;
+        if stored.seat_price_versions.as_ref() != Some(&current.rule_versions)
+            || stored.promotion_id.zip(stored.promotion_version)
+                != current.promotion.as_ref().map(|p| (p.id, p.version))
+            || (stored.subtotal, stored.discount_amount, stored.total_amount)
+                != (current.subtotal, current.discount, current.total())
             || stored.snapshot.get("items").and_then(Value::as_array) != Some(&current.items)
         {
             return Err(stale());
         }
-        let confirmed_at = state.clock.now();
-        live(&mut tx, &hold, confirmed_at).await?;
-        require_unexpired_quote(stored.expires_at, confirmed_at)?;
+        if !current.promotion_is_active_at(confirmed_at) {
+            return Err(stale());
+        }
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO bookings (user_id, hold_id, quote_id, promotion_id, quote_snapshot, subtotal,
                  discount_amount, total_amount, created_at, expires_at)
@@ -507,6 +609,32 @@ pub(super) async fn read(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sc_x_rounding_rounds_once_then_caps_and_allocates() {
+        let mut promotion = Promotion {
+            id: 1,
+            version: 1,
+            active: true,
+            start_at: DateTime::UNIX_EPOCH,
+            end_at: DateTime::UNIX_EPOCH + Duration::minutes(1),
+            discount_type: "PERCENTAGE".into(),
+            discount_value: 5_000,
+            max_discount: None,
+            min_order: 0,
+        };
+        assert_eq!(promotion.discount(5_001), 2_501);
+        promotion.max_discount = Some(2_500);
+        assert_eq!(promotion.discount(5_001), 2_500);
+        assert_eq!(
+            split_discount(&[10_001, 10_001], 20_002, 10_001),
+            [5_001, 5_000]
+        );
+        assert_eq!(
+            split_discount(&[10_000, 20_000], 30_000, 10_000),
+            [3_333, 6_667]
+        );
+    }
 
     #[test]
     fn sc_x_quote_expiry_rejects_at_exact_deadline() {

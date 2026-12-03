@@ -497,7 +497,7 @@ See [OpenAPI](openapi.yaml) for request fields and examples.
 | --- | --- |
 | 201 | Calculates current prices and discounts on the server without creating a booking or payment. An invalid code leaves the existing quote intact. The client must discard the discounted total and request a quote with promotionCode=null before confirmation. |
 | 409 | HOLD_EXPIRED / HOLD_HAS_BOOKING. The response never reports an unverified success. |
-| 422 | PROMOTION_INVALID / PROMOTION_INELIGIBLE / ZERO_PAYABLE_UNSUPPORTED / LIMIT_EXCEEDED / PAYMENT_BELOW_GATEWAY_MINIMUM |
+| 422 | VALIDATION_ERROR / PROMOTION_INVALID / PROMOTION_INELIGIBLE / ZERO_PAYABLE_UNSUPPORTED / LIMIT_EXCEEDED / PAYMENT_BELOW_GATEWAY_MINIMUM |
 | 503 | PROMOTION_SERVICE_UNAVAILABLE / SERVICE_UNAVAILABLE. The response never reports an unverified success. |
 | 401 | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | ROLE_FORBIDDEN. The response never reports an unverified success. |
@@ -514,7 +514,7 @@ Access: CUSTOMER. Ownership: SELF.
 
 The caller must own the hold, and the quote must belong to that hold and be current and unexpired. A matching PENDING booking for the same hold returns 200 with its original snapshot even under a different key. Use one code per booking. Calculate percentage discounts in integer basis points and round the booking-level discount once to the nearest dong, half up, before applying caps. Reject zero and totals below the gateway minimum. Revalidate before committing the booking and preserve the finalized amount thereafter. Creates a PENDING booking with paymentStatus=null and issuance NOT_REQUESTED. The seats remain HELD and the price becomes fixed at booking commit. Each request requires Idempotency-Key. Reuse it for exact retries.
 
-The current backend uses a five-minute quote lifetime capped by the hold deadline. The booking inherits the hold deadline. Within the 24-hour retry window, a completed request replays its original status and body. Once the key expires, a live PENDING booking with the same quote ID can still be retrieved through a repeated create request, even when the original quote has expired. An already committed booking with a different quote ID, or a terminal booking, returns `409 HOLD_ALREADY_CONSUMED`.
+The current backend gives a new quote up to five minutes from pricing completion, capped by the hold deadline and showtime start. The booking inherits the hold deadline. Within the 24-hour retry window, a completed request replays its original status and body. Once the key expires, a live PENDING booking with the same quote ID can still be retrieved through a repeated create request, even when the original quote has expired. An already committed booking with a different quote ID, or a terminal booking, returns `409 HOLD_ALREADY_CONSUMED`.
 
 After a timeout, connection loss, or uncertain `503`, call `getHold` to recover the booking ID if needed, then call `getBooking` to read the durable status and deadline before initiating payment. If the hold has no booking, retry with the same key and payload. Initiating payment independently checks the persisted booking and hold.
 
