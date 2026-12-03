@@ -220,7 +220,6 @@ async fn discovery_snapshot(pool: &PgPool) -> Value {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
-#[ignore = "BE-04: catalogue/scheduling API not integrated; run explicitly on shared main"]
 async fn be04_discovery_http(pool: PgPool) {
     staff(&pool).await;
     let before = discovery_snapshot(&pool).await;

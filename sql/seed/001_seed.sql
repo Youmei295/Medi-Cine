@@ -87,6 +87,7 @@ JOIN seat_types st ON st.name = CASE
   WHEN s.seat_n <= 4 THEN 'VIP'
   ELSE 'SWEETBOX'
 END
+WHERE r.id IN (1, 2)
 ON CONFLICT (room_id, row_index, col_index) WHERE retired_at IS NULL DO NOTHING;
 
 -- Immutable layout snapshot for layout_version 1
@@ -117,6 +118,7 @@ SELECT
     '[]'::jsonb
   )
 FROM rooms r
+WHERE r.id IN (1, 2)
 ON CONFLICT (room_id, layout_version) DO NOTHING;
 
 -- Price rules: (seat_type, category) -> VND integer

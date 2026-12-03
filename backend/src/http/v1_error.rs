@@ -76,6 +76,44 @@ pub struct ApiError {
     pub retry_after_seconds: Option<u32>,
 }
 
+impl From<sqlx::Error> for ApiError {
+    fn from(error: sqlx::Error) -> Self {
+        if let Some(db) = error.as_database_error() {
+            match db.constraint().unwrap_or_default() {
+                "uq_users_email_normalized" | "uq_users_email_lower" => {
+                    return Self::conflict("ACCOUNT_EXISTS", "Email already registered");
+                }
+                "uq_movies_identity" => {
+                    return Self::conflict("MOVIE_DUPLICATE", "Movie already exists");
+                }
+                "uq_rooms_name" => {
+                    return Self::conflict("ROOM_NAME_DUPLICATE", "Room name already exists");
+                }
+                "ex_showtimes_no_overlap" => {
+                    return Self::conflict("SCHEDULE_OVERLAP", "Room schedule overlaps");
+                }
+                _ => {}
+            }
+        }
+        Self::service_unavailable("Database operation unavailable")
+    }
+}
+
+impl From<crate::http::error::ApiError> for ApiError {
+    fn from(error: crate::http::error::ApiError) -> Self {
+        let result = Self::new(
+            error.0,
+            error.1,
+            error.0.canonical_reason().unwrap_or("Request failed"),
+        );
+        if error.0 == StatusCode::TOO_MANY_REQUESTS {
+            result.with_retry_after(60)
+        } else {
+            result
+        }
+    }
+}
+
 impl ApiError {
     pub fn new(status: StatusCode, code: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
@@ -125,11 +163,11 @@ impl ApiError {
     }
 
     pub fn unauthorized(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::UNAUTHORIZED, "UNAUTHENTICATED", message)
+        Self::new(StatusCode::UNAUTHORIZED, "AUTH_REQUIRED", message)
     }
 
     pub fn forbidden(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::FORBIDDEN, "FORBIDDEN", message)
+        Self::new(StatusCode::FORBIDDEN, "ROLE_FORBIDDEN", message)
     }
 
     /// Used for both missing resources and concealed foreign ownership (API_GUIDE §Auth).
