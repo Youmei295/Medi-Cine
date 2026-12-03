@@ -1,7 +1,7 @@
 // Types mirrored from docs/api/openapi.yaml (status: PROPOSED).
-// Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking)
-// and UC06 (login) are copied here. Keep field names identical to the
-// contract so the mock layer can be swapped for the real API later.
+// Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking),
+// UC06 (login) and UC07 (admin movies) are copied here. Keep field names
+// identical to the contract.
 
 export type Id = string
 /** RFC 3339 date-time, UTC with the Z suffix in responses. */
@@ -58,7 +58,7 @@ export interface CursorPage<T> {
   nextCursor: string | null
 }
 
-// ---- Catalogue (UC01) ----
+// ---- Catalogue (UC01, UC07) ----
 export interface Movie {
   id: Id
   version: number
@@ -73,6 +73,30 @@ export interface Movie {
   /** Vietnamese rating label, e.g. P, K, T13, T16, T18. */
   ageRating: string
   status: MovieStatus
+  titleReviewRequired?: boolean
+}
+
+export interface MovieInput {
+  title: string
+  genres: string[]
+  durationMinutes: number
+  supportedFormats: ScreenFormat[]
+  posterUrl: string | null
+  trailerUrl: string | null
+  ageRating: string
+  status: MovieStatus
+}
+
+export interface MovieUpdate {
+  expectedVersion: number
+  title?: string
+  genres?: string[]
+  durationMinutes?: number
+  supportedFormats?: ScreenFormat[]
+  posterUrl?: string | null
+  trailerUrl?: string | null
+  ageRating?: string
+  status?: MovieStatus
 }
 
 /**
