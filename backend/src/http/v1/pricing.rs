@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
@@ -25,7 +25,7 @@ use crate::{
         auth::{AdminActor, AuthenticatedActor, BoxFuture},
         extract::{StrictJson, ValidatedQuery, extract_idempotency_key},
         pagination::{CursorToken, Page, parse_page_limit},
-        request_id::is_valid_opaque_id,
+        request_id::{current_request_id, is_valid_opaque_id},
         v1_error::ApiError,
     },
     state::AppState,
@@ -78,7 +78,8 @@ pub trait PriceRuleStore: Send + Sync {
     ) -> BoxFuture<'a, Result<WriteOutcome<PriceRuleDto>, ApiError>>;
 }
 
-/// PostgreSQL implementation of UC10 backed by `price_rules`, `seat_types`, and `idempotency_keys`.
+/// PostgreSQL implementation of UC10 backed by `price_rules`, `seat_types`, `audit_logs`,
+/// and `idempotency_keys`.
 #[derive(Clone)]
 pub struct PgPriceRuleStore {
     pool: PgPool,
@@ -222,7 +223,7 @@ impl PriceRuleStore for PgPriceRuleStore {
                 r#"
                 INSERT INTO price_rules (seat_type_id, category, price, public_id, version)
                 VALUES ($1, $2, $3, $4, 1)
-                RETURNING public_id, version, category, price
+                RETURNING id, public_id, version, category, price
                 "#,
             )
             .bind(seat_type_id)
@@ -234,7 +235,10 @@ impl PriceRuleStore for PgPriceRuleStore {
 
             let row = match inserted {
                 Ok(row) => row,
-                Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("23505") => {
+                Err(sqlx::Error::Database(db_err))
+                    if db_err.code().as_deref() == Some("23505")
+                        && db_err.constraint() == Some("uq_price_rules_seat_type_category") =>
+                {
                     return Err(ApiError::conflict(
                         "PRICE_RULE_DUPLICATE",
                         "A price rule already exists for this seatType and category",
@@ -244,6 +248,10 @@ impl PriceRuleStore for PgPriceRuleStore {
                     return Err(ApiError::service_unavailable("Failed to create price rule"));
                 }
             };
+
+            let rule_id: i64 = row
+                .try_get("id")
+                .map_err(|_| ApiError::internal("Failed to read price rule id"))?;
 
             let dto = PriceRuleDto {
                 id: row
@@ -261,6 +269,18 @@ impl PriceRuleStore for PgPriceRuleStore {
                 currency: "VND".to_owned(),
             };
 
+            record_audit_log(
+                &mut tx,
+                actor.user_id,
+                "PRICE_RULE",
+                rule_id,
+                "createPriceRule",
+                None,
+                &dto,
+                now,
+            )
+            .await?;
+
             store_idempotency_record(
                 &mut tx,
                 &scope,
@@ -270,6 +290,7 @@ impl PriceRuleStore for PgPriceRuleStore {
                 201,
                 &dto,
                 "PRICE_RULE",
+                rule_id,
                 now,
             )
             .await?;
@@ -363,9 +384,22 @@ impl PriceRuleStore for PgPriceRuleStore {
             .await
             .map_err(|_| ApiError::service_unavailable("Failed to update price rule"))?;
 
-            let mut dto = map_price_rule_row(&row)?;
+            let old_dto = map_price_rule_row(&row)?;
+            let mut dto = old_dto.clone();
             dto.version = new_version;
             dto.amount = input.amount;
+
+            record_audit_log(
+                &mut tx,
+                actor.user_id,
+                "PRICE_RULE",
+                rule_id,
+                "updatePriceRule",
+                Some(&old_dto),
+                &dto,
+                now,
+            )
+            .await?;
 
             store_idempotency_record(
                 &mut tx,
@@ -376,6 +410,7 @@ impl PriceRuleStore for PgPriceRuleStore {
                 200,
                 &dto,
                 "PRICE_RULE",
+                rule_id,
                 now,
             )
             .await?;
@@ -419,6 +454,58 @@ fn map_price_rule_row(row: &sqlx::postgres::PgRow) -> Result<PriceRuleDto, ApiEr
     })
 }
 
+pub(crate) fn unwrap_strict_json<T>(body: Result<StrictJson<T>, ApiError>) -> Result<T, ApiError> {
+    body.map(|StrictJson(value)| value).map_err(|mut err| {
+        if err.code == "MALFORMED_JSON" {
+            err.code = "MALFORMED_REQUEST".to_owned();
+        }
+        err
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn record_audit_log<T: serde::Serialize>(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor_user_id: i64,
+    entity_type: &str,
+    entity_id: i64,
+    action: &str,
+    old_value: Option<&T>,
+    new_value: &T,
+    now: DateTime<Utc>,
+) -> Result<(), ApiError> {
+    let old_json = old_value
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|_| ApiError::internal("Failed to serialize audit old_value"))?;
+    let new_json = serde_json::json!({
+        "value": serde_json::to_value(new_value)
+            .map_err(|_| ApiError::internal("Failed to serialize audit new_value"))?,
+        "requestId": current_request_id(),
+    });
+
+    sqlx::query(
+        r#"
+        INSERT INTO audit_logs (
+            actor_id, entity_type, entity_id, action, old_value, new_value, created_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "#,
+    )
+    .bind(actor_user_id)
+    .bind(entity_type)
+    .bind(entity_id)
+    .bind(action)
+    .bind(old_json)
+    .bind(new_json)
+    .bind(now)
+    .execute(&mut **tx)
+    .await
+    .map_err(|_| ApiError::service_unavailable("Failed to persist audit log"))?;
+
+    Ok(())
+}
+
 pub(crate) async fn check_idempotency_replay<T: serde::de::DeserializeOwned>(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     scope: &str,
@@ -427,6 +514,43 @@ pub(crate) async fn check_idempotency_replay<T: serde::de::DeserializeOwned>(
     request_hash: &str,
     now: DateTime<Utc>,
 ) -> Result<Option<T>, ApiError> {
+    let lock_key = format!(
+        "{}:{}:{}:{scope}:{operation_id}:{idempotency_key}",
+        scope.len(),
+        operation_id.len(),
+        idempotency_key.len()
+    );
+    let acquired: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(&lock_key)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(|_| ApiError::service_unavailable("Failed to lock idempotency key"))?;
+    if !acquired {
+        return Err(ApiError::conflict(
+            "IDEMPOTENCY_IN_PROGRESS",
+            "A request with this Idempotency-Key is currently in progress",
+        )
+        .with_retry_after(3));
+    }
+
+    sqlx::query(
+        r#"
+        DELETE FROM idempotency_keys
+        WHERE scope = $1
+          AND operation_id = $2
+          AND idempotency_key = $3
+          AND expires_at <= $4
+        "#,
+    )
+    .bind(scope)
+    .bind(operation_id)
+    .bind(idempotency_key)
+    .bind(now)
+    .execute(&mut **tx)
+    .await
+    .map_err(|_| ApiError::service_unavailable("Failed to prune expired idempotency key"))?;
+
     let existing = sqlx::query(
         r#"
         SELECT request_hash, status, response_body
@@ -434,14 +558,12 @@ pub(crate) async fn check_idempotency_replay<T: serde::de::DeserializeOwned>(
         WHERE scope = $1
           AND operation_id = $2
           AND idempotency_key = $3
-          AND expires_at > $4
         FOR UPDATE
         "#,
     )
     .bind(scope)
     .bind(operation_id)
     .bind(idempotency_key)
-    .bind(now)
     .fetch_optional(&mut **tx)
     .await
     .map_err(|_| ApiError::service_unavailable("Failed to check idempotency key"))?;
@@ -471,13 +593,15 @@ pub(crate) async fn check_idempotency_replay<T: serde::de::DeserializeOwned>(
         .with_retry_after(3));
     }
 
-    if let Ok(Some(body)) = row.try_get::<Option<serde_json::Value>, _>("response_body")
-        && let Ok(parsed) = serde_json::from_value::<T>(body)
-    {
-        return Ok(Some(parsed));
-    }
+    let body: serde_json::Value = row
+        .try_get::<Option<serde_json::Value>, _>("response_body")
+        .map_err(|_| ApiError::internal("Failed to read stored idempotency response"))?
+        .ok_or_else(|| ApiError::internal("Completed idempotency record missing response body"))?;
 
-    Ok(None)
+    let parsed = serde_json::from_value::<T>(body)
+        .map_err(|_| ApiError::internal("Failed to deserialize stored idempotency response"))?;
+
+    Ok(Some(parsed))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -490,6 +614,7 @@ pub(crate) async fn store_idempotency_record<T: serde::Serialize>(
     response_status: i32,
     body: &T,
     resource_type: &str,
+    resource_id: i64,
     now: DateTime<Utc>,
 ) -> Result<(), ApiError> {
     let json = serde_json::to_value(body)
@@ -499,10 +624,9 @@ pub(crate) async fn store_idempotency_record<T: serde::Serialize>(
         r#"
         INSERT INTO idempotency_keys (
             scope, operation_id, idempotency_key, request_hash, status,
-            response_status, response_body, resource_type, created_at, expires_at
+            response_status, response_body, resource_type, resource_id, created_at, expires_at
         )
-        VALUES ($1, $2, $3, $4, 'COMPLETED', $5, $6, $7, $8, $8 + interval '24 hours')
-        ON CONFLICT (scope, operation_id, idempotency_key) DO NOTHING
+        VALUES ($1, $2, $3, $4, 'COMPLETED', $5, $6, $7, $8, $9, $9 + interval '24 hours')
         "#,
     )
     .bind(scope)
@@ -512,6 +636,7 @@ pub(crate) async fn store_idempotency_record<T: serde::Serialize>(
     .bind(response_status)
     .bind(json)
     .bind(resource_type)
+    .bind(resource_id)
     .bind(now)
     .execute(&mut **tx)
     .await
@@ -521,11 +646,20 @@ pub(crate) async fn store_idempotency_record<T: serde::Serialize>(
 }
 
 /// In-memory store for deterministic UC10 HTTP tests (`SC-U10-B02`, `SC-U10-A01`, `SC-U10-A02`).
+type InMemoryIdempotencyKey = (String, String, String);
+
+#[derive(Debug, Clone)]
+struct InMemoryIdempotencyEntry<T> {
+    request_hash: String,
+    dto: T,
+    expires_at: DateTime<Utc>,
+}
+
 #[derive(Debug, Default)]
 struct InMemoryPriceRuleState {
     next_id: i64,
     rules: Vec<(i64, PriceRuleDto)>,
-    idempotency: HashMap<(String, String, String), (String, PriceRuleDto)>,
+    idempotency: HashMap<InMemoryIdempotencyKey, InMemoryIdempotencyEntry<PriceRuleDto>>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -613,7 +747,7 @@ impl PriceRuleStore for InMemoryPriceRuleStore {
         idempotency_key: &'a str,
         request_hash: &'a str,
         input: &'a PriceRuleInput,
-        _now: DateTime<Utc>,
+        now: DateTime<Utc>,
     ) -> BoxFuture<'a, Result<WriteOutcome<PriceRuleDto>, ApiError>> {
         Box::pin(async move {
             let mut guard = self
@@ -626,14 +760,16 @@ impl PriceRuleStore for InMemoryPriceRuleStore {
                 "createPriceRule".to_owned(),
                 idempotency_key.to_owned(),
             );
-            if let Some((stored_hash, stored_dto)) = guard.idempotency.get(&key) {
-                if stored_hash != request_hash {
+            if let Some(entry) = guard.idempotency.get(&key)
+                && entry.expires_at > now
+            {
+                if entry.request_hash != request_hash {
                     return Err(ApiError::conflict(
                         "IDEMPOTENCY_KEY_REUSED",
                         "Idempotency-Key was already used with a different request payload",
                     ));
                 }
-                return Ok(WriteOutcome::Replayed(stored_dto.clone()));
+                return Ok(WriteOutcome::Replayed(entry.dto.clone()));
             }
 
             if guard
@@ -658,9 +794,14 @@ impl PriceRuleStore for InMemoryPriceRuleStore {
                 currency: "VND".to_owned(),
             };
             guard.rules.push((id, dto.clone()));
-            guard
-                .idempotency
-                .insert(key, (request_hash.to_owned(), dto.clone()));
+            guard.idempotency.insert(
+                key,
+                InMemoryIdempotencyEntry {
+                    request_hash: request_hash.to_owned(),
+                    dto: dto.clone(),
+                    expires_at: now + Duration::hours(24),
+                },
+            );
 
             Ok(WriteOutcome::Committed(dto))
         })
@@ -673,7 +814,7 @@ impl PriceRuleStore for InMemoryPriceRuleStore {
         idempotency_key: &'a str,
         request_hash: &'a str,
         input: &'a PriceRuleUpdate,
-        _now: DateTime<Utc>,
+        now: DateTime<Utc>,
     ) -> BoxFuture<'a, Result<WriteOutcome<PriceRuleDto>, ApiError>> {
         Box::pin(async move {
             let mut guard = self
@@ -686,14 +827,16 @@ impl PriceRuleStore for InMemoryPriceRuleStore {
                 "updatePriceRule".to_owned(),
                 idempotency_key.to_owned(),
             );
-            if let Some((stored_hash, stored_dto)) = guard.idempotency.get(&key) {
-                if stored_hash != request_hash {
+            if let Some(entry) = guard.idempotency.get(&key)
+                && entry.expires_at > now
+            {
+                if entry.request_hash != request_hash {
                     return Err(ApiError::conflict(
                         "IDEMPOTENCY_KEY_REUSED",
                         "Idempotency-Key was already used with a different request payload",
                     ));
                 }
-                return Ok(WriteOutcome::Replayed(stored_dto.clone()));
+                return Ok(WriteOutcome::Replayed(entry.dto.clone()));
             }
 
             let Some((_, rule)) = guard.rules.iter_mut().find(|(_, r)| r.id == price_rule_id)
@@ -709,9 +852,14 @@ impl PriceRuleStore for InMemoryPriceRuleStore {
             rule.version += 1;
             let updated = rule.clone();
 
-            guard
-                .idempotency
-                .insert(key, (request_hash.to_owned(), updated.clone()));
+            guard.idempotency.insert(
+                key,
+                InMemoryIdempotencyEntry {
+                    request_hash: request_hash.to_owned(),
+                    dto: updated.clone(),
+                    expires_at: now + Duration::hours(24),
+                },
+            );
 
             Ok(WriteOutcome::Committed(updated))
         })
@@ -769,9 +917,10 @@ async fn create_price_rule(
     AdminActor(actor): AdminActor,
     State(state): State<AppState>,
     headers: HeaderMap,
-    StrictJson(input): StrictJson<PriceRuleInput>,
+    body: Result<StrictJson<PriceRuleInput>, ApiError>,
 ) -> Result<Response, ApiError> {
     let idempotency_key = extract_idempotency_key(&headers)?;
+    let input = unwrap_strict_json(body)?;
     validate_price_rule_input(&input)?;
     let hash = compute_create_fingerprint(&input);
     let now = state.clock.now();
@@ -796,9 +945,10 @@ async fn update_price_rule(
     State(state): State<AppState>,
     Path(price_rule_id): Path<String>,
     headers: HeaderMap,
-    StrictJson(input): StrictJson<PriceRuleUpdate>,
+    body: Result<StrictJson<PriceRuleUpdate>, ApiError>,
 ) -> Result<Response, ApiError> {
     let idempotency_key = extract_idempotency_key(&headers)?;
+    let input = unwrap_strict_json(body)?;
     if !is_valid_opaque_id(&price_rule_id) {
         return Err(ApiError::not_found("Price rule not found"));
     }

@@ -88,15 +88,59 @@ pub struct PromotionInput {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct PromotionUpdate {
     pub expected_version: i32,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_some_non_null"
+    )]
     pub code: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_some_non_null"
+    )]
     pub name: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_some_non_null"
+    )]
     pub starts_at: Option<DateTime<Utc>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_some_non_null"
+    )]
     pub ends_at: Option<DateTime<Utc>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_some_non_null"
+    )]
     pub active: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_some_non_null"
+    )]
     pub conditions: Option<PromotionConditions>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_some_non_null"
+    )]
     pub discount_type: Option<DiscountType>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_some_non_null"
+    )]
     pub value: Option<i64>,
-    #[serde(default, deserialize_with = "deserialize_double_option")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_double_option"
+    )]
     pub max_discount: Option<Option<i64>>,
 }
 
@@ -112,6 +156,14 @@ impl PromotionUpdate {
             || self.value.is_some()
             || self.max_discount.is_some()
     }
+}
+
+fn deserialize_some_non_null<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 fn deserialize_double_option<'de, D>(deserializer: D) -> Result<Option<Option<i64>>, D::Error>
@@ -355,5 +407,32 @@ mod tests {
         let mut pct_ok = pct_no_cap;
         pct_ok.max_discount = Some(50_000);
         assert!(validate_promotion_state(&pct_ok).is_ok());
+    }
+
+    #[test]
+    fn promotion_update_distinguishes_omitted_vs_null_max_discount_and_rejects_null_non_nullable() {
+        let omitted: PromotionUpdate =
+            serde_json::from_str(r#"{"expectedVersion":1,"active":true}"#).unwrap();
+        let explicit_null: PromotionUpdate =
+            serde_json::from_str(r#"{"expectedVersion":1,"active":true,"maxDiscount":null}"#)
+                .unwrap();
+
+        assert_eq!(omitted.max_discount, None);
+        assert_eq!(explicit_null.max_discount, Some(None));
+        assert_ne!(
+            serde_json::to_vec(&omitted).unwrap(),
+            serde_json::to_vec(&explicit_null).unwrap()
+        );
+
+        assert!(
+            serde_json::from_str::<PromotionUpdate>(
+                r#"{"expectedVersion":1,"code":null,"active":false}"#
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_str::<PromotionUpdate>(r#"{"expectedVersion":1,"name":null}"#)
+                .is_err()
+        );
     }
 }
