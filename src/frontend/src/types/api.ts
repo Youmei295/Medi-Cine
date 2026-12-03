@@ -1,6 +1,8 @@
 // Types mirrored from docs/api/openapi.yaml (status: PROPOSED).
 // Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking),
-// UC06 (login) and UC09 (admin showtimes & cancellation) are copied here.
+// UC06 (login), UC07 (admin movies), UC08 (admin rooms & seat layout) and
+// UC09 (admin showtimes & cancellation) are copied here. Keep field names
+// identical to the contract.
 
 export type Id = string
 /** RFC 3339 date-time, UTC with the Z suffix in responses. */
@@ -58,7 +60,7 @@ export interface CursorPage<T> {
   nextCursor: string | null
 }
 
-// ---- Catalogue (UC01) ----
+// ---- Catalogue (UC01, UC07) ----
 export interface Movie {
   id: Id
   version: number
@@ -73,6 +75,30 @@ export interface Movie {
   /** Vietnamese rating label, e.g. P, K, T13, T16, T18. */
   ageRating: string
   status: MovieStatus
+  titleReviewRequired?: boolean
+}
+
+export interface MovieInput {
+  title: string
+  genres: string[]
+  durationMinutes: number
+  supportedFormats: ScreenFormat[]
+  posterUrl: string | null
+  trailerUrl: string | null
+  ageRating: string
+  status: MovieStatus
+}
+
+export interface MovieUpdate {
+  expectedVersion: number
+  title?: string
+  genres?: string[]
+  durationMinutes?: number
+  supportedFormats?: ScreenFormat[]
+  posterUrl?: string | null
+  trailerUrl?: string | null
+  ageRating?: string
+  status?: MovieStatus
 }
 
 /**
@@ -145,6 +171,50 @@ export interface Room {
   rows: number
   columns: number
   operationalStatus?: RoomOperationalStatus
+}
+
+// ---- Admin Rooms & Layout (UC08) ----
+export interface SeatConfig {
+  id: Id
+  /** 1-based; row 1 is nearest the screen. */
+  row: number
+  /** 1-based column coordinate, left to right facing the screen. */
+  number: number
+  label: string
+  type: SeatType
+  operationalStatus: SeatOperationalStatus
+}
+
+export interface AdminRoom {
+  id: Id
+  version: number
+  name: string
+  format: ScreenFormat
+  rows: number
+  columns: number
+  operationalStatus: RoomOperationalStatus
+  seats: SeatConfig[]
+}
+
+export interface RoomInput {
+  name: string
+  format: ScreenFormat
+  rows: number
+  columns: number
+}
+
+export interface RoomUpdate {
+  expectedVersion: number
+  name?: string
+  format?: ScreenFormat
+  operationalStatus?: RoomOperationalStatus
+}
+
+export interface LayoutInput {
+  expectedVersion: number
+  rows: number
+  columns: number
+  seats: SeatConfig[]
 }
 
 // ---- Seat map and hold (UC02) ----
