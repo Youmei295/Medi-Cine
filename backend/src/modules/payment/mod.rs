@@ -39,8 +39,16 @@ pub async fn apply_verified_success(pool: &PgPool, public: Uuid, now: DateTime<U
     } else {
         "PAYMENT_EXPIRED"
     };
+    let changed: Vec<i64> = sqlx::query_scalar(
+        "UPDATE showtime_seats SET status=$3,held_hold_id=NULL,held_until=NULL
+         WHERE showtime_id=$1 AND held_hold_id=$2 AND status='HELD' RETURNING id",
+    )
+    .bind(sh)
+    .bind(hold)
+    .bind(if success { "SOLD" } else { "AVAILABLE" })
+    .fetch_all(&mut *tx)
+    .await?;
     if success {
-        sqlx::query("UPDATE showtime_seats SET status='SOLD',held_hold_id=NULL,held_until=NULL WHERE showtime_id=$1 AND held_hold_id=$2 AND status='HELD'").bind(sh).bind(hold).execute(&mut *tx).await?;
         sqlx::query("UPDATE seat_holds SET status='CONSUMED' WHERE id=$1")
             .bind(hold)
             .execute(&mut *tx)
@@ -54,7 +62,6 @@ pub async fn apply_verified_success(pool: &PgPool, public: Uuid, now: DateTime<U
         sqlx::query("UPDATE payments SET status='SUCCESS',provider_outcome='SUCCESS',verification_status='VERIFIED',paid_at=$1 WHERE id=$2").bind(now).bind(pid).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,available_at,created_at) VALUES('BOOKING',$1,'ISSUE_TICKETS',$2,$2)").bind(booking).bind(now).execute(&mut *tx).await?;
     } else {
-        sqlx::query("UPDATE showtime_seats SET status='AVAILABLE',held_hold_id=NULL,held_until=NULL WHERE showtime_id=$1 AND status='HELD' AND held_hold_id=$2").bind(sh).bind(hold).execute(&mut *tx).await?;
         sqlx::query("UPDATE seat_holds SET status='EXPIRED' WHERE id=$1 AND status='ACTIVE'")
             .bind(hold)
             .execute(&mut *tx)
@@ -64,10 +71,7 @@ pub async fn apply_verified_success(pool: &PgPool, public: Uuid, now: DateTime<U
         sqlx::query("UPDATE payments SET status=CASE WHEN status='PENDING' THEN 'EXPIRED' ELSE status END,provider_outcome='SUCCESS',verification_status='VERIFIED',paid_at=$1,reconciliation_status='REQUIRED',resolution_reason=$2 WHERE id=$3").bind(now).bind(reason).bind(pid).execute(&mut *tx).await?;
         queue_refund(&mut tx, pid, show.get("cancelled_by"), reason).await?;
     }
-    sqlx::query("UPDATE showtimes SET inventory_version=inventory_version+1 WHERE id=$1")
-        .bind(sh)
-        .execute(&mut *tx)
-        .await?;
+    crate::realtime::inventory::append_changes(&mut tx, sh, now, &changed).await?;
     let bpublic: Uuid = sqlx::query_scalar("SELECT public_id FROM bookings WHERE id=$1")
         .bind(booking)
         .fetch_one(&mut *tx)

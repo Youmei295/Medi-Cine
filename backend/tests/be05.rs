@@ -296,6 +296,17 @@ async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPoo
         ),
         ("SUCCESS", "SUCCESS", "CONSUMED", 2)
     );
+    let sale: Value = sqlx::query_scalar(
+        "SELECT payload FROM outbox_events WHERE event_type = 'EVT-SEAT'
+         ORDER BY (payload->>'version')::bigint DESC LIMIT 1",
+    )
+    .fetch_one(&mut observer)
+    .await
+    .unwrap();
+    assert_eq!(sale["version"], 44);
+    let changes = sale["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2);
+    assert!(changes.iter().all(|change| change["state"] == "SOLD"));
     let consumed = fixture
         .request(
             Method::GET,
