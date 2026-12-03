@@ -80,6 +80,14 @@ pub struct PgTicketStore {
 }
 
 impl PgTicketStore {
+    pub fn from_env(pool: PgPool) -> Self {
+        let public_base_url = std::env::var("PUBLIC_BASE_URL")
+            .ok()
+            .filter(|value| value.starts_with("https://"))
+            .unwrap_or_else(|| "https://medi-cine.local".to_owned());
+        Self::new(pool, public_base_url)
+    }
+
     pub fn new(pool: PgPool, public_base_url: String) -> Self {
         Self {
             pool,
@@ -120,17 +128,27 @@ impl PgTicketStore {
 
             match self.issue_tickets_for_booking(booking_id).await {
                 Ok(report) if report.ready => {
-                    let _ = sqlx::query(
+                    let result = sqlx::query(
                         r#"
                         UPDATE outbox_events
                         SET status = 'DONE', processed_at = now(), last_error = NULL
-                        WHERE id = $1
+                        WHERE id = $1 AND status = 'PENDING'
                         "#,
                     )
                     .bind(event_id)
                     .execute(&self.pool)
-                    .await;
-                    processed += 1;
+                    .await?;
+                    processed += result.rows_affected() as usize;
+                }
+                Err(error) if error.code == "SHOWTIME_CANCELLED" => {
+                    let result = sqlx::query(
+                        "UPDATE outbox_events SET status='DONE', processed_at=now(), last_error=NULL
+                         WHERE id=$1 AND status='PENDING'",
+                    )
+                    .bind(event_id)
+                    .execute(&self.pool)
+                    .await?;
+                    processed += result.rows_affected() as usize;
                 }
                 Ok(_) => {
                     let _ = sqlx::query(
@@ -139,7 +157,7 @@ impl PgTicketStore {
                         SET attempts = attempts + 1,
                             available_at = now() + interval '5 seconds',
                             last_error = 'Partial issuance pending retry'
-                        WHERE id = $1
+                        WHERE id = $1 AND status = 'PENDING'
                         "#,
                     )
                     .bind(event_id)
@@ -164,7 +182,7 @@ impl PgTicketStore {
                         SET attempts = attempts + 1,
                             available_at = now() + interval '5 seconds',
                             last_error = $2
-                        WHERE id = $1
+                        WHERE id = $1 AND status = 'PENDING'
                         "#,
                     )
                     .bind(event_id)
@@ -416,7 +434,7 @@ impl TicketStore for PgTicketStore {
             }
             let booking = sqlx::query(
                 r#"
-                SELECT b.id, b.status,
+                SELECT b.id, b.status, b.ticket_issuance_status,
                        COALESCE(p.status, 'PENDING') AS payment_status,
                        COALESCE(p.verification_status, 'UNVERIFIED') AS verification_status
                 FROM bookings b
@@ -504,7 +522,8 @@ impl TicketStore for PgTicketStore {
             .map_err(|_| ApiError::service_unavailable("Failed to count issued tickets"))?;
 
             let ready = expected_seats > 0 && issued_count as usize == expected_seats;
-            if ready {
+            let issuance_status: String = booking.try_get("ticket_issuance_status")?;
+            if ready && issuance_status != "READY" {
                 sqlx::query(
                     r#"
                     UPDATE bookings

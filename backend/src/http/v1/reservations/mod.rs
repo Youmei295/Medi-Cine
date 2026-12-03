@@ -1,6 +1,6 @@
 mod booking;
 pub(crate) mod hold;
-mod payment;
+pub(crate) mod payment;
 
 use axum::{
     Json, Router,
@@ -25,6 +25,7 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/seat-holds/{id}", get(hold::read).delete(hold::release))
         .route("/seat-holds/{id}/quotes", post(booking::quote))
         .route("/bookings", post(booking::create))
+        .route("/me/bookings", get(booking::list))
         .route("/bookings/{id}", get(booking::read))
         .route("/bookings/{id}/payments", post(payment::initiate))
         .route("/payments/{id}", get(payment::read))

@@ -1,12 +1,13 @@
 use axum::{
     Json,
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{AssertSqlSafe, FromRow, PgConnection};
 use uuid::Uuid;
 
 use crate::{
@@ -14,6 +15,9 @@ use crate::{
     domain::promotions::is_valid_promotion_code,
     http::{
         auth::CustomerActor,
+        extract::ValidatedQuery,
+        pagination::{KeysetCursor, Page, parse_page_limit},
+        request_id::is_valid_opaque_id,
         v1_error::{ApiError, ErrorContext},
     },
     state::AppState,
@@ -573,37 +577,137 @@ pub(super) async fn create(
     Ok(result)
 }
 
+const BOOKING_JSON: &str =
+    "jsonb_build_object('id', b.public_id, 'holdId', h.public_id, 'status', b.status,
+            'paymentStatus', p.status, 'paymentId', p.public_id,
+            'paymentProviderOutcome', p.provider_outcome, 'quoteSnapshot', b.quote_snapshot,
+            'createdAt', to_char(b.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), 'serverTime', to_char($3::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), 'expiresAt', to_char(b.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
+            'remainingSeconds', CASE WHEN b.status='PENDING' THEN
+                LEAST(3600, GREATEST(0, floor(extract(epoch FROM b.expires_at - $3)))) ELSE 0 END,
+            'failureReason', COALESCE(b.failure_reason, CASE b.status
+                WHEN 'EXPIRED' THEN 'BOOKING_EXPIRED' WHEN 'FAILED' THEN 'BOOKING_FAILED' END),
+            'ticketIssuanceStatus', b.ticket_issuance_status,
+            'resolutionStatus', b.resolution_status, 'showtimeStatus', st.status)";
+const BOOKING_FROM: &str =
+    "FROM bookings b JOIN seat_holds h ON h.id=b.hold_id JOIN showtimes st ON st.id=h.showtime_id
+     LEFT JOIN payments p ON p.booking_id=b.id";
+
 async fn view(
     db: &mut PgConnection,
     id: &str,
     owner: i64,
     now: DateTime<Utc>,
 ) -> Result<Value, ApiError> {
-    sqlx::query_scalar(
-        "SELECT jsonb_build_object('id', b.public_id, 'holdId', h.public_id, 'status', b.status,
-            'paymentStatus', p.status, 'paymentId', p.public_id, 'quoteSnapshot', b.quote_snapshot,
-            'createdAt', to_char(b.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), 'serverTime', to_char($3::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), 'expiresAt', to_char(b.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),
-            'remainingSeconds', CASE WHEN b.status='PENDING' THEN
-                LEAST(3600, GREATEST(0, floor(extract(epoch FROM b.expires_at - $3)))) ELSE 0 END,
-            'failureReason', b.failure_reason, 'ticketIssuanceStatus', b.ticket_issuance_status,
-            'resolutionStatus', b.resolution_status, 'showtimeStatus', st.status)
-         FROM bookings b JOIN seat_holds h ON h.id=b.hold_id JOIN showtimes st ON st.id=h.showtime_id
-         LEFT JOIN payments p ON p.booking_id=b.id WHERE b.public_id::text=$1 AND b.user_id=$2",
-    ).bind(id).bind(owner).bind(now).fetch_optional(db).await.map_err(database_error)?
+    let sql =
+        format!("SELECT {BOOKING_JSON} {BOOKING_FROM} WHERE b.public_id::text=$1 AND b.user_id=$2");
+    sqlx::query_scalar(AssertSqlSafe(sql))
+        .bind(id)
+        .bind(owner)
+        .bind(now)
+        .fetch_optional(db)
+        .await
+        .map_err(database_error)?
         .ok_or_else(|| ApiError::not_found("Booking not found"))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct HistoryQuery {
+    limit: Option<i64>,
+    cursor: Option<String>,
+    status: Option<String>,
+}
+
+type HistoryCursor = KeysetCursor<String>;
+
+impl HistoryQuery {
+    fn scope<'a>(&'a self, owner: &'a str) -> Result<[&'a str; 4], ApiError> {
+        match self.status.as_deref() {
+            None | Some("PENDING" | "SUCCESS" | "FAILED" | "EXPIRED") => Ok([
+                "listBookings",
+                owner,
+                "createdAt:desc,id:desc",
+                self.status.as_deref().unwrap_or(""),
+            ]),
+            Some(_) => Err(ApiError::invalid_query(
+                "status must be PENDING, SUCCESS, FAILED, or EXPIRED",
+            )),
+        }
+    }
+
+    fn cursor(&self, scope: &[&str]) -> Result<Option<HistoryCursor>, ApiError> {
+        self.cursor
+            .as_deref()
+            .map(|raw| {
+                let cursor = HistoryCursor::decode_for_scope(raw, scope)?;
+                if !is_valid_opaque_id(&cursor.id) {
+                    return Err(ApiError::invalid_cursor("Malformed pagination cursor"));
+                }
+                Ok(cursor)
+            })
+            .transpose()
+    }
+}
+
+pub(super) async fn list(
+    State(state): State<AppState>,
+    actor: Result<CustomerActor, ApiError>,
+    query: Result<ValidatedQuery<HistoryQuery>, ApiError>,
+) -> Result<Response, ApiError> {
+    let CustomerActor(actor) = super::auth(actor)?;
+    let ValidatedQuery(query) = query?;
+    let owner = actor.public_id.to_string();
+    let scope = query.scope(&owner)?;
+    let limit = parse_page_limit(query.limit)? as usize;
+    let cursor = query.cursor(&scope)?;
+
+    // Use the public ID for ties so the continuation token contains no database sequence.
+    let sql = format!(
+        "SELECT b.created_at, b.public_id::text, {BOOKING_JSON} {BOOKING_FROM}
+         WHERE b.user_id=$1 AND ($2::text IS NULL OR b.status=$2)
+           AND ($4::timestamptz IS NULL OR (b.created_at, b.public_id::text) < ($4, $5::text))
+         ORDER BY b.created_at DESC, b.public_id::text DESC LIMIT $6"
+    );
+    let mut rows: Vec<(DateTime<Utc>, String, Value)> = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(actor.user_id)
+        .bind(query.status.as_deref())
+        .bind(state.clock.now())
+        .bind(cursor.as_ref().map(|cursor| cursor.ts))
+        .bind(cursor.as_ref().map(|cursor| cursor.id.as_str()))
+        .bind((limit + 1) as i64)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(database_error)?;
+    let next = if rows.len() > limit {
+        rows.truncate(limit);
+        let (created_at, id, _) = &rows[limit - 1];
+        Some(HistoryCursor::new(&scope, *created_at, id.clone()).encode()?)
+    } else {
+        None
+    };
+    let items = rows.into_iter().map(|(_, _, booking)| booking).collect();
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(Page::new(items, next)),
+    )
+        .into_response())
 }
 
 pub(super) async fn read(
     State(state): State<AppState>,
     actor: Result<CustomerActor, ApiError>,
     Path(id): Path<String>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<Response, ApiError> {
     let CustomerActor(actor) = super::auth(actor)?;
-    resource_id(&id)?;
+    if !is_valid_opaque_id(&id) {
+        return Err(ApiError::not_found("Booking not found"));
+    }
     let mut db = state.pool.acquire().await.map_err(database_error)?;
-    Ok(Json(
-        view(&mut db, &id, actor.user_id, state.clock.now()).await?,
-    ))
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(view(&mut db, &id, actor.user_id, state.clock.now()).await?),
+    )
+        .into_response())
 }
 
 #[cfg(test)]
@@ -633,6 +737,72 @@ mod tests {
         assert_eq!(
             split_discount(&[10_000, 20_000], 30_000, 10_000),
             [3_333, 6_667]
+        );
+    }
+
+    #[test]
+    fn history_accepts_only_contract_statuses() {
+        for status in ["PENDING", "SUCCESS", "FAILED", "EXPIRED"] {
+            let query = HistoryQuery {
+                limit: None,
+                cursor: None,
+                status: Some(status.into()),
+            };
+            assert!(query.scope("owner").is_ok());
+        }
+        for status in ["", "CONFIRMED", "success", "PENDING,EXPIRED"] {
+            let query = HistoryQuery {
+                limit: None,
+                cursor: None,
+                status: Some(status.into()),
+            };
+            assert_eq!(query.scope("owner").unwrap_err().code, "INVALID_QUERY");
+        }
+    }
+
+    #[test]
+    fn history_cursor_contains_public_id_and_binds_owner_and_filter() {
+        let mut query = HistoryQuery {
+            limit: Some(1),
+            cursor: None,
+            status: None,
+        };
+        let id = Uuid::new_v4().to_string();
+        let token = HistoryCursor::new(
+            &query.scope("owner").unwrap(),
+            DateTime::UNIX_EPOCH,
+            id.clone(),
+        );
+        query.cursor = Some(token.encode().unwrap());
+        query.limit = Some(2);
+        let cursor = query
+            .cursor(&query.scope("owner").unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(cursor.id, id);
+        assert_eq!(cursor.ts, DateTime::UNIX_EPOCH);
+        assert_eq!(
+            query
+                .cursor(&query.scope("other").unwrap())
+                .unwrap_err()
+                .code,
+            "INVALID_CURSOR"
+        );
+        query.status = Some("PENDING".into());
+        assert_eq!(
+            query
+                .cursor(&query.scope("owner").unwrap())
+                .unwrap_err()
+                .code,
+            "INVALID_CURSOR"
+        );
+        query.cursor = Some("!".into());
+        assert_eq!(
+            query
+                .cursor(&query.scope("owner").unwrap())
+                .unwrap_err()
+                .code,
+            "INVALID_CURSOR"
         );
     }
 

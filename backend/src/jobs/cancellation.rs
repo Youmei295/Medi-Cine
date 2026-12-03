@@ -60,6 +60,6 @@ pub(crate) async fn queue_refund(
     reason: &str,
 ) -> Result<()> {
     sqlx::query("INSERT INTO refunds(payment_id,amount,reason,status,requested_by) SELECT id,amount-refunded_amount,$3,'AWAITING_APPROVAL',$2 FROM payments WHERE id=$1 AND amount>refunded_amount AND NOT EXISTS(SELECT 1 FROM refunds WHERE payment_id=$1 AND status IN ('AWAITING_APPROVAL','PENDING')) ON CONFLICT DO NOTHING").bind(payment).bind(actor).bind(reason).execute(&mut *db).await?;
-    sqlx::query("UPDATE payments SET refund_status=CASE WHEN refunded_amount=amount THEN 'REFUNDED' ELSE 'AWAITING_APPROVAL' END,reconciliation_status='REQUIRED',resolution_reason=$2 WHERE id=$1").bind(payment).bind(reason).execute(db).await?;
+    sqlx::query("UPDATE payments SET refund_status=CASE WHEN refunded_amount=amount THEN 'REFUNDED' WHEN EXISTS (SELECT FROM refunds WHERE payment_id=$1 AND status='PENDING') THEN 'PENDING' ELSE 'AWAITING_APPROVAL' END WHERE id=$1").bind(payment).execute(db).await?;
     Ok(())
 }
