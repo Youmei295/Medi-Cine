@@ -1608,6 +1608,8 @@ Access: ADMIN. Ownership: NONE.
 
 Supporting SAD §4.8 PDF p29 queryStatus; read persisted reconciliation status, no financial mutation. Read reconciliation and refund progress. Refund approval is a separate audited internal action requiring REFUND_APPROVE. This operation cannot authorize a refund.
 
+Operators can use the [internal refund approval command](../test/UC04-handoff.md#phê-duyệt-hoàn-tiền-bằng-lệnh-nội-bộ) with an active Admin session.
+
 See [OpenAPI](openapi.yaml) for request fields and examples.
 
 | Status | Result |
