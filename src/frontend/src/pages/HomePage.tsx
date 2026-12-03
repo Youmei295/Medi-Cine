@@ -233,6 +233,32 @@ function TodayHero({ data, enter }: { data: HomeData; enter: boolean }) {
   )
 }
 
+/** Compact poster thumbnail with safe fallback when posterUrl is missing or fails to load. */
+function PosterThumb({ title, src }: { title: string; src: string | null | undefined }) {
+  const [failed, setFailed] = useState(false)
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt=""
+        width={40}
+        height={60}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="h-15 w-10 rounded-poster bg-wall object-cover"
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-15 w-10 items-center justify-center rounded-poster border border-aisle bg-wall text-caption font-bold text-dust"
+    >
+      {title.trim().slice(0, 1).toUpperCase() || 'M'}
+    </span>
+  )
+}
+
 /** The list of today's movies; picking one swaps the hero. A column on desktop, a swipe row on phones. */
 function TodayPicker({
   showing,
@@ -273,14 +299,7 @@ function TodayPicker({
                 {/* Selected is shown by the box and a tick badge on the poster corner, not colour
                     alone. The badge takes no row width, so long titles keep one line. */}
                 <span className="relative shrink-0">
-                  <img
-                    src={movie.posterUrl ?? undefined}
-                    alt=""
-                    width={40}
-                    height={60}
-                    loading="lazy"
-                    className="h-15 w-10 rounded-poster bg-wall object-cover"
-                  />
+                  <PosterThumb title={movie.title} src={movie.posterUrl} />
                   {selected && (
                     <span
                       aria-hidden="true"
