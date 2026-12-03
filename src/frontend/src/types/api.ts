@@ -73,6 +73,7 @@ export interface Movie {
   /** Vietnamese rating label, e.g. P, K, T13, T16, T18. */
   ageRating: string
   status: MovieStatus
+  titleReviewRequired?: boolean
 }
 
 /**

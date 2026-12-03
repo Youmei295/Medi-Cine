@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { MovieDetails, ScreenFormat } from '../types/api'
-import { mockNow } from '../mocks/mockApi'
 import { dateKey, formatDuration, formatReleaseDate, formatTime, formatWeekdayDay } from '../lib/format'
 import { ageRatingMeaning, isKnownRating } from '../lib/ageRating'
 import AgeBadge from '../components/movie/AgeBadge'
@@ -41,11 +40,11 @@ export default function MovieDetailPage() {
   if (state.status === 'loading') return <DetailSkeleton />
   if (state.status === 'error') return <LoadError notFound={state.notFound} onRetry={retry} />
 
-  const { movie, showtimes } = state
+  const { movie, showtimes, today } = state
   return (
     <div className="relative isolate">
       <MovieHeader movie={movie} />
-      <Showtimes movie={movie} options={showtimes} />
+      <Showtimes movie={movie} options={showtimes} today={today} />
     </div>
   )
 }
@@ -110,7 +109,7 @@ function MovieHeader({ movie }: { movie: MovieDetails }) {
   )
 }
 
-function Showtimes({ movie, options }: { movie: MovieDetails; options: ShowtimeOption[] }) {
+function Showtimes({ movie, options, today }: { movie: MovieDetails; options: ShowtimeOption[]; today: string }) {
   const [params, setParams] = useSearchParams()
 
   // Days that still have showtimes, in order (listShowtimes is sorted by start time).
@@ -123,7 +122,6 @@ function Showtimes({ movie, options }: { movie: MovieDetails; options: ShowtimeO
     return [...map.entries()].map(([key, list]) => ({ key, list }))
   }, [options])
 
-  const today = dateKey(mockNow())
   const current = days.find((d) => d.key === params.get('date')) ?? days[0]
 
   return (
@@ -213,7 +211,7 @@ function DayShowtimes({ list, dayLabel }: { list: ShowtimeOption[]; dayLabel: st
 }
 
 function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: string }) {
-  const { showtime, roomName, soldOut } = option
+  const { showtime, availableSeats, soldOut } = option
   const time = formatTime(showtime.startsAt)
 
   // Sold out: not a link, and says so in words (not colour alone, brief §4 screen 2).
@@ -221,20 +219,18 @@ function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: stri
     return (
       <p className="flex min-w-32 flex-col rounded-control border border-dashed border-seat-line px-5 py-3 text-dust">
         <span className="tabular text-step-2 font-bold leading-tight line-through decoration-1">{time}</span>
-        <span className="text-caption">
-          {roomName}, <span className="font-semibold text-screen">Hết vé</span>
-        </span>
+        <span className="text-caption font-semibold text-screen">Hết vé</span>
       </p>
     )
 
   return (
     <Link
       to={`/showtimes/${showtime.id}/seats`}
-      aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}, ${roomName}`}
+      aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}, còn ${availableSeats} ghế trống`}
       className="flex min-w-32 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"
     >
       <span className="tabular text-step-2 font-bold leading-tight">{time}</span>
-      <span className="text-caption text-dust">{roomName}</span>
+      <span className="tabular text-caption text-dust">Còn {availableSeats} ghế</span>
     </Link>
   )
 }
