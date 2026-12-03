@@ -1,5 +1,5 @@
 import jsQR from 'jsqr'
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'react'
 import { Button, Notice } from '../ui'
 
 interface BarcodeDetectorHit {
@@ -15,15 +15,21 @@ interface BarcodeDetectorConstructor {
   getSupportedFormats?: () => Promise<string[]>
 }
 
-type CameraStatus = 'idle' | 'starting' | 'active' | 'error'
+export type CameraStatus = 'idle' | 'starting' | 'active' | 'error'
 
 export interface QrScannerViewProps {
   /** Called with decoded QR string only; raw camera frames never leave the browser. */
   onDetected: (decodedText: string) => void
-  /** Pauses continuous scanning while a ticket preview or submission is active. */
+  /** Pauses continuous scanning while a ticket preview, modal, or submission is active. */
   paused?: boolean
   /** Disables scanning triggers when no showtime is selected. */
   disabled?: boolean
+  /** Reports camera status updates to the parent panel header. */
+  onStatusChange?: (status: CameraStatus) => void
+  /** Reports local QR image decoding progress to the parent trigger button. */
+  onDecodingFileChange?: (decoding: boolean) => void
+  /** Ref populated with a callback that opens the local QR image picker. */
+  fileTriggerRef?: RefObject<(() => void) | null>
 }
 
 const SCAN_INTERVAL_MS = 180
@@ -86,7 +92,14 @@ function loadImageFile(file: File): Promise<HTMLImageElement> {
   })
 }
 
-export function QrScannerView({ onDetected, paused = false, disabled = false }: QrScannerViewProps) {
+export function QrScannerView({
+  onDetected,
+  paused = false,
+  disabled = false,
+  onStatusChange,
+  onDecodingFileChange,
+  fileTriggerRef,
+}: QrScannerViewProps) {
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
@@ -113,7 +126,23 @@ export function QrScannerView({ onDetected, paused = false, disabled = false }: 
     disabledRef.current = disabled
   }, [onDetected, paused, disabled])
 
-  const statusHeadingId = useId()
+  useEffect(() => {
+    onStatusChange?.(cameraStatus)
+  }, [cameraStatus, onStatusChange])
+
+  useEffect(() => {
+    onDecodingFileChange?.(decodingFile)
+  }, [decodingFile, onDecodingFileChange])
+
+  useEffect(() => {
+    if (!fileTriggerRef) return
+    fileTriggerRef.current = () => {
+      fileInputRef.current?.click()
+    }
+    return () => {
+      fileTriggerRef.current = null
+    }
+  }, [fileTriggerRef])
 
   const stopCamera = useCallback(() => {
     startSessionRef.current += 1
@@ -326,50 +355,25 @@ export function QrScannerView({ onDetected, paused = false, disabled = false }: 
   }
 
   return (
-    <section aria-labelledby={statusHeadingId} className="grid min-w-0 gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id={statusHeadingId} className="display-wide text-step-1 font-bold text-screen">
-            Quét mã QR tại cổng soát vé
-          </h2>
-          <p className="mt-0.5 text-caption text-dust">
-            Mã QR được giải mã trực tiếp trên trình duyệt, không gửi hình ảnh camera lên máy chủ.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {cameraStatus === 'active' || cameraStatus === 'starting' ? (
-            <Button variant="secondary" size="sm" onClick={stopCamera}>
-              Tắt camera
-            </Button>
-          ) : (
-            <Button variant="primary" size="sm" disabled={disabled} onClick={() => void startCamera()}>
-              Bật camera quét mã
-            </Button>
-          )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            tabIndex={-1}
-            aria-label="Chọn ảnh mã QR từ thiết bị"
-            className="sr-only"
-            onChange={(e) => void handleFileChange(e)}
-          />
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={disabled}
-            busy={decodingFile}
-            busyLabel="Đang đọc ảnh…"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Chọn ảnh mã QR
-          </Button>
-        </div>
-      </div>
+    <div className="grid min-w-0 gap-3">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        tabIndex={-1}
+        aria-label="Chọn ảnh mã QR từ thiết bị"
+        className="sr-only"
+        onChange={(e) => void handleFileChange(e)}
+      />
 
-      <div className="relative overflow-hidden rounded-control border border-seat-line bg-house">
-        <div className={cameraStatus === 'active' ? 'relative' : 'hidden'}>
+      <div
+        className={
+          cameraStatus === 'active'
+            ? 'relative overflow-hidden rounded-control border border-seat-line bg-house'
+            : 'flex min-h-56 flex-col items-center justify-center gap-2.5 rounded-control border border-dashed border-seat-line bg-house px-5 py-6 text-center'
+        }
+      >
+        <div className={cameraStatus === 'active' ? 'relative w-full' : 'hidden'}>
           <video
             ref={videoRef}
             playsInline
@@ -391,21 +395,39 @@ export function QrScannerView({ onDetected, paused = false, disabled = false }: 
         </div>
 
         {cameraStatus !== 'active' && (
-          <div className="flex min-h-44 flex-col items-center justify-center gap-2 px-4 py-7 text-center">
-            <ScannerIcon active={false} />
-            <p className="font-semibold text-screen">
+          <>
+            <span
+              aria-hidden="true"
+              className="flex size-11 items-center justify-center rounded-control border-2 border-lamp text-lamp"
+            >
+              <ScannerIcon active={cameraStatus !== 'error'} />
+            </span>
+            <p className="text-step-0 font-bold text-screen">
               {cameraStatus === 'starting'
                 ? 'Đang khởi động camera…'
-                : disabled
-                  ? 'Hãy chọn một suất chiếu trước khi quét vé'
-                  : 'Camera đang tắt'}
+                : cameraStatus === 'error'
+                  ? 'Không sử dụng được camera'
+                  : disabled
+                    ? 'Hãy chọn suất chiếu trước'
+                    : 'Sẵn sàng để quét'}
             </p>
-            <p className="max-w-md text-caption text-dust">
+            <p className="max-w-xs text-caption text-dust">
               {cameraStatus === 'starting'
                 ? 'Nếu trình duyệt hỏi quyền truy cập camera, vui lòng chọn Cho phép.'
-                : 'Nhấn "Bật camera quét mã", chọn ảnh mã QR từ máy tính hoặc nhập mã ở ô bên dưới.'}
+                : 'Bật camera để bắt đầu. Bạn cũng có thể chọn ảnh mã QR hoặc nhập mã bên dưới.'}
             </p>
-          </div>
+            <div className="mt-1">
+              {cameraStatus === 'starting' ? (
+                <Button variant="secondary" size="sm" onClick={stopCamera}>
+                  Tắt camera
+                </Button>
+              ) : (
+                <Button variant="primary" size="sm" disabled={disabled} onClick={() => void startCamera()}>
+                  Bật camera quét mã
+                </Button>
+              )}
+            </div>
+          </>
         )}
 
         {cameraStatus === 'active' && (
@@ -414,13 +436,15 @@ export function QrScannerView({ onDetected, paused = false, disabled = false }: 
               <ScannerIcon active={!paused && !disabled} />
               <span>
                 {paused
-                  ? 'Đang tạm dừng quét để xử lý kết quả hiện tại'
+                  ? 'Đang tạm dừng quét'
                   : disabled
                     ? 'Đang chờ chọn suất chiếu'
                     : 'Đang quét mã QR liên tục…'}
               </span>
             </span>
-            <span className="text-dust">{paused ? 'Nhấn "Quét vé tiếp theo" để quét tiếp' : 'Đưa mã QR vào khung ngắm'}</span>
+            <Button variant="secondary" size="sm" onClick={stopCamera}>
+              Tắt camera
+            </Button>
           </div>
         )}
       </div>
@@ -436,7 +460,7 @@ export function QrScannerView({ onDetected, paused = false, disabled = false }: 
           {fileError}
         </Notice>
       )}
-    </section>
+    </div>
   )
 }
 
