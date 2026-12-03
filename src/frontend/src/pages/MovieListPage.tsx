@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { MovieDetails } from '../types/api'
-import { listMovies } from '../mocks/mockApi'
-import { byNewestRelease, bySoonestRelease } from '../lib/movieOrder'
+import { listAllMoviesApi, listMoviesApi } from '../api/discovery'
 import PosterTile from '../components/movie/PosterTile'
+import { CursorPagination, Notice } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 
 /*
@@ -18,6 +18,18 @@ const TABS: { id: Tab; label: string; status: 'NOW_SHOWING' | 'COMING_SOON' }[] 
   { id: 'coming-soon', label: 'Sắp chiếu', status: 'COMING_SOON' },
 ]
 const SEARCH_DELAY_MS = 250
+/** Multiple of the 2 / 3 / 4 / 6 responsive poster grid columns. */
+const PAGE_SIZE = 24
+
+interface ListResult {
+  key: string
+  tab: Tab
+  attempt: number
+  status: 'ready' | 'error'
+  items: MovieDetails[]
+  nextCursor: string | null
+  loadMoreError: boolean
+}
 
 export default function MovieListPage() {
   const [params, setParams] = useSearchParams()
@@ -56,45 +68,141 @@ export default function MovieListPage() {
   // "Thử lại" after a failed load starts a new attempt of both requests below.
   const [attempt, setAttempt] = useState(0)
 
-  // Every movie of the tab: genre options and the tab count.
+  // Every movie of the tab: genre options across cursor pages.
   const [tabResult, setTabResult] = useState<{ status: string; list: MovieDetails[] } | null>(null)
   useEffect(() => {
     let alive = true
-    listMovies({ status: tab.status })
+    const controller = new AbortController()
+    listAllMoviesApi({ status: tab.status }, controller.signal)
       .then((list) => {
         if (alive) setTabResult({ status: tab.status, list: list as MovieDetails[] })
       })
       .catch(() => undefined) // the list request below reports the failure
     return () => {
       alive = false
+      controller.abort()
     }
   }, [tab.status, attempt])
   const tabMovies = tabResult?.status === tab.status ? tabResult.list : null
 
-  // The list itself, filtered by the API (listMovies: status, search, genre).
+  const requestKey = `${tab.id}|${query}|${genre}|${attempt}`
+  const loadMoreControllerRef = useRef<AbortController | null>(null)
+
+  // The list itself, filtered and cursor-paginated by the API (listMovies: status, search, genre, limit, cursor).
   // While a new search loads, the previous result of the same tab stays on screen.
-  const [result, setResult] = useState<{ tab: Tab; attempt: number; list: MovieDetails[] | 'error' } | null>(null)
+  const [result, setResult] = useState<ListResult | null>(null)
+  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null)
+
   useEffect(() => {
     let alive = true
-    listMovies({ status: tab.status, search: query, genre: genre || undefined })
-      .then((list) => {
+    const controller = new AbortController()
+    loadMoreControllerRef.current?.abort()
+    loadMoreControllerRef.current = null
+
+    listMoviesApi(
+      {
+        status: tab.status,
+        search: query || undefined,
+        genre: genre || undefined,
+        limit: PAGE_SIZE,
+      },
+      controller.signal,
+    )
+      .then((page) => {
         if (!alive) return
-        const order = tab.id === 'coming-soon' ? bySoonestRelease : byNewestRelease
-        setResult({ tab: tab.id, attempt, list: (list as MovieDetails[]).slice().sort(order) })
+        setResult({
+          key: requestKey,
+          tab: tab.id,
+          attempt,
+          status: 'ready',
+          items: page.items as MovieDetails[],
+          nextCursor: page.nextCursor,
+          loadMoreError: false,
+        })
       })
-      .catch(() => alive && setResult({ tab: tab.id, attempt, list: 'error' }))
+      .catch(() => {
+        if (!alive) return
+        setResult({
+          key: requestKey,
+          tab: tab.id,
+          attempt,
+          status: 'error',
+          items: [],
+          nextCursor: null,
+          loadMoreError: false,
+        })
+      })
+
     return () => {
       alive = false
+      controller.abort()
+      loadMoreControllerRef.current?.abort()
     }
-  }, [tab.status, tab.id, query, genre, attempt])
-  const shown = result?.tab === tab.id && result.attempt === attempt ? result.list : null
-  const failed = shown === 'error'
-  const movies = failed ? null : shown
+  }, [tab.status, tab.id, query, genre, attempt, requestKey])
 
-  const genres = useMemo(
-    () => [...new Set((tabMovies ?? []).flatMap((m) => m.genres))].sort((a, b) => a.localeCompare(b, 'vi')),
-    [tabMovies],
-  )
+  const shown = result?.tab === tab.id && result.attempt === attempt ? result : null
+  const isCurrentKey = shown?.key === requestKey
+  const failed = shown?.status === 'error'
+  const movies = shown && shown.status === 'ready' ? shown.items : null
+  const nextCursor = isCurrentKey && shown.status === 'ready' ? shown.nextCursor : null
+  const loadMoreError = isCurrentKey && shown.status === 'ready' && shown.loadMoreError
+  const loadingMore = loadingMoreKey === requestKey
+
+  const handleLoadMore = useCallback(() => {
+    if (!nextCursor || loadingMoreKey === requestKey) return
+    loadMoreControllerRef.current?.abort()
+    const controller = new AbortController()
+    loadMoreControllerRef.current = controller
+    const activeKey = requestKey
+    setLoadingMoreKey(activeKey)
+
+    listMoviesApi(
+      {
+        status: tab.status,
+        search: query || undefined,
+        genre: genre || undefined,
+        limit: PAGE_SIZE,
+        cursor: nextCursor,
+      },
+      controller.signal,
+    )
+      .then((page) => {
+        if (controller.signal.aborted) return
+        setResult((prev) => {
+          if (!prev || prev.key !== activeKey || prev.status !== 'ready') return prev
+          const seen = new Set(prev.items.map((m) => m.id))
+          const appended = (page.items as MovieDetails[]).filter((m) => !seen.has(m.id))
+          return {
+            ...prev,
+            items: [...prev.items, ...appended],
+            nextCursor: page.nextCursor,
+            loadMoreError: false,
+          }
+        })
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setResult((prev) =>
+          prev && prev.key === activeKey && prev.status === 'ready' ? { ...prev, loadMoreError: true } : prev,
+        )
+      })
+      .finally(() => {
+        setLoadingMoreKey((prev) => (prev === activeKey ? null : prev))
+      })
+  }, [nextCursor, loadingMoreKey, requestKey, tab.status, query, genre])
+
+  const genres = useMemo(() => {
+    const set = new Set<string>()
+    for (const m of tabMovies ?? []) {
+      for (const g of m.genres) set.add(g)
+    }
+    for (const m of movies ?? []) {
+      for (const g of m.genres) set.add(g)
+    }
+    if (genre) set.add(genre)
+    return [...set].sort((a, b) => a.localeCompare(b, 'vi'))
+  }, [tabMovies, movies, genre])
+
   const filtered = query !== '' || genre !== ''
   const searchId = useId()
   const genreId = useId()
@@ -170,10 +278,14 @@ export default function MovieListPage() {
           {failed
             ? 'Không tải được danh sách phim'
             : movies === null
-            ? 'Đang tải danh sách phim…'
-            : filtered
-              ? `${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc`
-              : `${movies.length} phim ${tab.label.toLowerCase()}`}
+              ? 'Đang tải danh sách phim…'
+              : nextCursor !== null
+                ? filtered
+                  ? `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc (còn thêm)`
+                  : `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} (còn thêm)`
+                : filtered
+                  ? `${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc`
+                  : `${movies.length} phim ${tab.label.toLowerCase()}`}
         </h2>
 
         {failed ? (
@@ -191,13 +303,23 @@ export default function MovieListPage() {
             }}
           />
         ) : (
-          <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {movies.map((movie) => (
-              <li key={movie.id}>
-                <PosterTile movie={movie} comingSoon={tab.id === 'coming-soon'} />
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+              {movies.map((movie) => (
+                <li key={movie.id}>
+                  <PosterTile movie={movie} comingSoon={tab.id === 'coming-soon'} />
+                </li>
+              ))}
+            </ul>
+            {loadMoreError && (
+              <div className="mt-6 max-w-prose">
+                <Notice tone="error" title="Không tải thêm được phim">
+                  Máy chủ chưa phản hồi cho trang tiếp theo. Bạn có thể bấm Tải thêm để thử lại.
+                </Notice>
+              </div>
+            )}
+            <CursorPagination hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
+          </>
         )}
       </section>
     </div>

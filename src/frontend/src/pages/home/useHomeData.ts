@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { MovieDetails, Showtime } from '../../types/api'
-import { listMovies, listShowtimes, mockNow } from '../../mocks/mockApi'
+import { listAllMoviesApi, listAllShowtimesApi } from '../../api/discovery'
 import { dateKey } from '../../lib/format'
 import { byNewestRelease, bySoonestRelease } from '../../lib/movieOrder'
 
@@ -25,12 +25,14 @@ export interface HomeData {
 
 /** Movies on the first day that still has showtimes; newest release first, then earliest showtime. */
 function moviesOfDay(nowShowing: MovieDetails[], upcoming: Showtime[]): { day: string | null; showing: MovieOfDay[] } {
-  if (upcoming.length === 0) return { day: null, showing: [] }
-  const day = dateKey(upcoming[0].startsAt) // upcoming is sorted by start time
+  const nowIds = new Set(nowShowing.map((m) => m.id))
+  const eligible = upcoming.filter((s) => nowIds.has(s.movieId))
+  if (eligible.length === 0) return { day: null, showing: [] }
+  const day = dateKey(eligible[0].startsAt) // listShowtimes is sorted ascending by startsAt
   const showing = nowShowing
     .map((movie) => ({
       movie,
-      showtimes: upcoming.filter((s) => s.movieId === movie.id && dateKey(s.startsAt) === day),
+      showtimes: eligible.filter((s) => s.movieId === movie.id && dateKey(s.startsAt) === day),
     }))
     .filter((m) => m.showtimes.length > 0)
     .sort(
@@ -53,18 +55,24 @@ export function useHomeData(): [HomeState, () => void] {
 
   useEffect(() => {
     let alive = true
-    Promise.all([listMovies({ status: 'NOW_SHOWING' }), listMovies({ status: 'COMING_SOON' }), listShowtimes()])
+    const controller = new AbortController()
+    Promise.all([
+      listAllMoviesApi({ status: 'NOW_SHOWING' }, controller.signal),
+      listAllMoviesApi({ status: 'COMING_SOON' }, controller.signal),
+      listAllShowtimesApi({}, controller.signal),
+    ])
       .then(([now, soon, upcoming]) => {
         if (!alive) return
         const nowShowing = (now as MovieDetails[]).slice().sort(byNewestRelease)
         const comingSoon = (soon as MovieDetails[]).slice().sort(bySoonestRelease)
         const { day, showing } = moviesOfDay(nowShowing, upcoming)
-        const data = { showing, day, isToday: day === dateKey(mockNow()), nowShowing, comingSoon }
+        const data = { showing, day, isToday: day === dateKey(new Date().toISOString()), nowShowing, comingSoon }
         setResult({ attempt, state: { status: 'ready', data } })
       })
       .catch(() => alive && setResult({ attempt, state: { status: 'error' } }))
     return () => {
       alive = false
+      controller.abort()
     }
   }, [attempt])
 
