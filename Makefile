@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: up down psql migrate seed reseed test test-upgrade reset
+.PHONY: up down psql migrate seed seed-dev-auth reseed test test-upgrade reset
 
 up:
 	docker compose up -d
@@ -18,6 +18,10 @@ migrate:
 
 seed:
 	bash scripts/seed.sh
+
+# Dev-only: real password hashes for the seeded accounts (see sql/dev/001_dev_accounts.sql).
+seed-dev-auth:
+	bash scripts/dev_accounts.sh
 
 reseed:
 	bash scripts/seed.sh --reset

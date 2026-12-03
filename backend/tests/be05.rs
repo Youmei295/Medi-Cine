@@ -1,0 +1,629 @@
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Method, Request, StatusCode},
+};
+use chrono::{DateTime, TimeDelta, Utc};
+use hmac::{Hmac, KeyInit, Mac};
+use http_body_util::BodyExt;
+use medi_cine_backend::{
+    clock::FixedClock,
+    http::{router, v1::tickets::PgTicketStore},
+    infrastructure::payment::PaymentProvider,
+    state::AppState,
+};
+use serde_json::{Value, json};
+use sha2::Sha512;
+use sqlx::{Connection, PgConnection, PgPool};
+use tower::ServiceExt;
+
+const OWNER: &str = "usr_demo_01";
+const OTHER: &str = "usr_demo_02";
+// TEST / DEMO SIMULATION. This merchant and key are synthetic and never read by the server.
+const MERCHANT: &str = "SIMULATED";
+const SECRET: &str = "medicine-be05-fixture-hmac";
+
+struct Fixture {
+    app: Router,
+    clock: FixedClock,
+    initial: DateTime<Utc>,
+    showtime: String,
+    seats: [String; 2],
+}
+
+impl Fixture {
+    async fn new(pool: &PgPool) -> Self {
+        let initial = "2026-11-20T10:00:00Z".parse().unwrap();
+        let clock = FixedClock::new(initial);
+        let app = router(
+            AppState::new(pool.clone())
+                .with_clock(Arc::new(clock.clone()))
+                .with_payment_provider(PaymentProvider::simulation(MERCHANT, SECRET)),
+        );
+        let (showtime, first, second) = sqlx::query_as(
+            "SELECT be02_demo.id('shw_demo_01')::text, be02_demo.id('seat_a01')::text,
+                    be02_demo.id('seat_a02')::text",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        Self {
+            app,
+            clock,
+            initial,
+            showtime,
+            seats: [first, second],
+        }
+    }
+
+    async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        actor: Option<&str>,
+        key: Option<&str>,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(format!("/api/v1{path}"));
+        if let Some(actor) = actor {
+            request = request.header("authorization", format!("Bearer be02-test-session:{actor}"));
+        }
+        if let Some(key) = key {
+            request = request.header("idempotency-key", key);
+        }
+        let body = if body.is_null() {
+            Body::empty()
+        } else {
+            request = request.header("content-type", "application/json");
+            Body::from(body.to_string())
+        };
+        let result = self
+            .app
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = result.status();
+        let bytes = result.into_body().collect().await.unwrap().to_bytes();
+        let response = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, response)
+    }
+
+    async fn hold(&self, actor: &str, key: &str, seats: &[String]) -> (StatusCode, Value) {
+        self.request(
+            Method::POST,
+            "/seat-holds",
+            Some(actor),
+            Some(key),
+            json!({"showtimeId": self.showtime, "seatIds": seats}),
+        )
+        .await
+    }
+
+    async fn quote(&self, hold: &str, code: Option<&str>, key: &str) -> (StatusCode, Value) {
+        self.request(
+            Method::POST,
+            &format!("/seat-holds/{hold}/quotes"),
+            Some(OWNER),
+            Some(key),
+            json!({"promotionCode": code}),
+        )
+        .await
+    }
+
+    async fn booking(&self, hold: &str, quote: &str, key: &str) -> (StatusCode, Value) {
+        self.request(
+            Method::POST,
+            "/bookings",
+            Some(OWNER),
+            Some(key),
+            json!({"holdId": hold, "quoteId": quote}),
+        )
+        .await
+    }
+
+    async fn payment(&self, booking: &str, key: &str) -> (StatusCode, Value) {
+        self.request(
+            Method::POST,
+            &format!("/bookings/{booking}/payments"),
+            Some(OWNER),
+            Some(key),
+            json!({}),
+        )
+        .await
+    }
+
+    async fn callback(&self, query: &str) -> Value {
+        let (status, body) = self
+            .request(
+                Method::GET,
+                &format!("/integrations/payments/vnpay/ipn?{query}"),
+                None,
+                None,
+                Value::Null,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    async fn pending(&self) -> (Value, Value, Value) {
+        let (status, hold) = self.hold(OWNER, "pending_seats_0001", &self.seats).await;
+        assert_eq!(status, StatusCode::CREATED, "{hold}");
+        let (status, quote) = self
+            .quote(id(&hold), Some("DEMO10"), "pending_quote_0001")
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{quote}");
+        assert_eq!(quote["total"], 190_000);
+        let (status, booking) = self
+            .booking(id(&hold), id(&quote), "pending_booking_0001")
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{booking}");
+        assert_eq!(booking["status"], "PENDING");
+        assert_eq!(booking["paymentStatus"], Value::Null);
+        let (status, payment) = self.payment(id(&booking), "pending_payment_0001").await;
+        assert_eq!(status, StatusCode::CREATED, "{payment}");
+        assert_eq!(payment["status"], "PENDING");
+        assert_eq!(payment["sessionStatus"], "READY");
+        assert!(
+            payment["checkoutUrl"]
+                .as_str()
+                .unwrap()
+                .contains(".invalid/SIMULATION/")
+        );
+        (hold, booking, payment)
+    }
+}
+
+fn id(response: &Value) -> &str {
+    response["id"].as_str().unwrap()
+}
+
+async fn reference(pool: &PgPool, payment: &Value) -> String {
+    sqlx::query_scalar(
+        "SELECT transaction_ref FROM payments WHERE public_id::text=$1 AND gateway='SIMULATION'",
+    )
+    .bind(id(payment))
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn signed_callback(
+    merchant: &str,
+    reference: &str,
+    amount: i64,
+    response: &str,
+    status: &str,
+) -> String {
+    let content = format!(
+        "vnp_Amount={amount}&vnp_ResponseCode={response}&vnp_TmnCode={merchant}&vnp_TransactionNo=42&vnp_TransactionStatus={status}&vnp_TxnRef={reference}"
+    );
+    let mut mac = Hmac::<Sha512>::new_from_slice(SECRET.as_bytes()).unwrap();
+    mac.update(content.as_bytes());
+    let signature = hex::encode(mac.finalize().into_bytes());
+    format!("{content}&vnp_SecureHash={signature}")
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (status, map) = fixture
+        .request(
+            Method::GET,
+            &format!("/showtimes/{}/seats", fixture.showtime),
+            None,
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{map}");
+    assert_eq!(map["seats"][0]["state"], "AVAILABLE");
+    assert!(map["seats"][0].get("holdId").is_none());
+    let (hold, booking, payment) = fixture.pending().await;
+    let same_payment = fixture.payment(id(&booking), "another_payment_0001").await;
+    assert_eq!(same_payment.0, StatusCode::OK, "{}", same_payment.1);
+    assert_eq!(id(&same_payment.1), id(&payment));
+    let reference = reference(&pool, &payment).await;
+    let amount = 19_000_000;
+    let signed = signed_callback(MERCHANT, &reference, amount, "00", "00");
+    assert_eq!(
+        fixture
+            .callback(&signed_callback("WRONG", &reference, amount, "00", "00"))
+            .await["RspCode"],
+        "97"
+    );
+    assert_eq!(
+        fixture
+            .callback(&signed_callback(
+                MERCHANT,
+                &reference,
+                amount + 1,
+                "00",
+                "00"
+            ))
+            .await["RspCode"],
+        "04"
+    );
+    assert_eq!(
+        fixture
+            .callback(&signed_callback(MERCHANT, "unknown", amount, "00", "00"))
+            .await["RspCode"],
+        "01"
+    );
+    assert_eq!(
+        fixture.callback(&format!("{signed}0")).await["RspCode"],
+        "97"
+    );
+    assert_eq!(fixture.callback(&signed).await["RspCode"], "00");
+
+    // This is a new physical connection, opened after the endpoint sends its ACK.
+    let mut observer = PgConnection::connect_with(&pool.connect_options())
+        .await
+        .unwrap();
+    let (event_id, version, schema, payload, occurred, correlation): (uuid::Uuid, i32, i32, Value, DateTime<Utc>, String) =
+        sqlx::query_as("SELECT event_id, aggregate_version, schema_version, payload, occurred_at, correlation_id
+              FROM payment_domain_events WHERE aggregate_id::text=$1 AND event_type='EVT-PAYMENT-CONFIRMED'")
+            .bind(id(&payment)).fetch_one(&mut observer).await.unwrap();
+    assert!(!event_id.is_nil());
+    assert_eq!((version, schema, occurred), (1, 1, fixture.initial));
+    assert!(!correlation.is_empty());
+    assert_eq!(
+        payload,
+        json!({"bookingId": id(&booking), "paymentId": id(&payment)})
+    );
+    let (booking_status, payment_status, hold_status, sold): (String, String, String, i64) = sqlx::query_as(
+        "SELECT b.status,p.status,h.status,
+           (SELECT count(*) FROM booking_items bi JOIN showtime_seats ss ON ss.id=bi.showtime_seat_id
+            WHERE bi.booking_id=b.id AND ss.status='SOLD')
+         FROM payments p JOIN bookings b ON b.id=p.booking_id JOIN seat_holds h ON h.id=b.hold_id
+         WHERE p.public_id::text=$1",
+    ).bind(id(&payment)).fetch_one(&mut observer).await.unwrap();
+    assert_eq!(
+        (
+            booking_status.as_str(),
+            payment_status.as_str(),
+            hold_status.as_str(),
+            sold
+        ),
+        ("SUCCESS", "SUCCESS", "CONSUMED", 2)
+    );
+    let consumed = fixture
+        .request(
+            Method::GET,
+            &format!("/seat-holds/{}", id(&hold)),
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(consumed.1["status"], "CONSUMED");
+    assert_eq!(consumed.1["seatIds"].as_array().unwrap().len(), 2);
+    let queued: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox_events WHERE event_type='EVT-PAYMENT-CONFIRMED' AND payload->>'eventId'=$1",
+    ).bind(event_id.to_string()).fetch_one(&mut observer).await.unwrap();
+    assert_eq!(queued, 1);
+    let booking_status = fixture
+        .request(
+            Method::GET,
+            &format!("/bookings/{}", id(&booking)),
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(booking_status.0, StatusCode::OK);
+    assert_eq!(booking_status.1["status"], "SUCCESS");
+    assert_eq!(booking_status.1["paymentId"], id(&payment));
+    let admin_payment_path = format!("/admin/payments/{}", id(&payment));
+    let denied = fixture
+        .request(
+            Method::GET,
+            &admin_payment_path,
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(denied.0, StatusCode::FORBIDDEN);
+    assert_eq!(denied.1["code"], "ROLE_FORBIDDEN");
+    let allowed = fixture
+        .request(
+            Method::GET,
+            &admin_payment_path,
+            Some("adm_user_01"),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(allowed.0, StatusCode::OK);
+    assert_eq!(allowed.1["id"], id(&payment));
+
+    let ticket_store = PgTicketStore::new(pool.clone(), "https://medi-cine.example.invalid".into());
+    assert_eq!(
+        ticket_store
+            .process_payment_confirmed_outbox(10)
+            .await
+            .unwrap(),
+        1
+    );
+    let issued: i64 = sqlx::query_scalar("SELECT count(*) FROM tickets")
+        .fetch_one(&mut observer)
+        .await
+        .unwrap();
+    assert_eq!(issued, 2);
+
+    let conflicting = signed_callback(MERCHANT, &reference, amount, "24", "02");
+    assert_eq!(fixture.callback(&conflicting).await["RspCode"], "00");
+    assert_eq!(fixture.callback(&signed).await["RspCode"], "02");
+    assert_eq!(fixture.callback(&conflicting).await["RspCode"], "02");
+    let checked = fixture
+        .request(
+            Method::GET,
+            &format!("/payments/{}", id(&payment)),
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(checked.1["status"], "SUCCESS");
+    assert_eq!(checked.1["verificationStatus"], "CONFLICT");
+    assert_eq!(checked.1["reconciliationStatus"], "REQUIRED");
+    let counts: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM payment_events), (SELECT count(*) FROM payment_domain_events),
+                (SELECT count(*) FROM outbox_events WHERE event_type='JOB-PAYMENT-RECONCILE')",
+    ).fetch_one(&mut observer).await.unwrap();
+    assert_eq!(counts, (2, 1, 1));
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn concurrent_and_partial_holds_and_ownership(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let unauthenticated = fixture
+        .request(
+            Method::POST,
+            "/seat-holds",
+            None,
+            Some("unauthorized_hold_01"),
+            json!({"showtimeId": fixture.showtime, "seatIds": fixture.seats}),
+        )
+        .await;
+    assert_eq!(unauthenticated.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(unauthenticated.1["code"], "AUTH_REQUIRED");
+    let a = fixture.hold(OWNER, "concurrent_hold_a01", &fixture.seats[..1]);
+    let b = fixture.hold(OTHER, "concurrent_hold_b01", &fixture.seats[..1]);
+    let (a, b) = tokio::join!(a, b);
+    let (winner, loser, winner_hold) = if a.0 == StatusCode::CREATED {
+        (OWNER, OTHER, a.1)
+    } else {
+        (OTHER, OWNER, b.1)
+    };
+    let partial = fixture
+        .hold(loser, "partial_selection_01", &fixture.seats)
+        .await;
+    assert_eq!(partial.0, StatusCode::CONFLICT, "{}", partial.1);
+    assert_eq!(partial.1["code"], "SEAT_CONFLICT");
+    assert_eq!(
+        partial.1["context"]["conflictingSeatIds"],
+        json!([fixture.seats[0]])
+    );
+    let statuses: Vec<String> =
+        sqlx::query_scalar("SELECT status FROM showtime_seats ORDER BY status")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(statuses, ["AVAILABLE", "HELD"]);
+    let path = format!("/seat-holds/{}", id(&winner_hold));
+    let foreign = fixture
+        .request(Method::GET, &path, Some(loser), None, Value::Null)
+        .await;
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    let foreign = fixture
+        .request(
+            Method::DELETE,
+            &path,
+            Some(loser),
+            Some("foreign_release_001"),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    let released = fixture
+        .request(
+            Method::DELETE,
+            &path,
+            Some(winner),
+            Some("allowed_release_001"),
+            Value::Null,
+        )
+        .await;
+    assert_eq!(released.0, StatusCode::NO_CONTENT);
+    let released = fixture
+        .request(Method::GET, &path, Some(winner), None, Value::Null)
+        .await;
+    assert_eq!(released.1["status"], "RELEASED");
+    assert_eq!(released.1["seatIds"], json!([fixture.seats[0]]));
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn prices_expire_and_booking_retries_preserve_snapshot(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (status, hold) = fixture
+        .hold(OWNER, "quote_setup_hold_001", &fixture.seats[..1])
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{hold}");
+    let (status, quote) = fixture.quote(id(&hold), None, "quote_expiry_key_01").await;
+    assert_eq!(status, StatusCode::CREATED, "{quote}");
+    fixture.clock.set(fixture.initial + TimeDelta::minutes(5));
+    let expired = fixture
+        .booking(id(&hold), id(&quote), "stale_quote_key_01")
+        .await;
+    assert_eq!(expired.1["code"], "QUOTE_EXPIRED");
+
+    sqlx::query("UPDATE price_rules SET price=100005, version=version+1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, rounded) = fixture
+        .quote(id(&hold), Some("DEMO_PERCENT"), "rounding_quote_0001")
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{rounded}");
+    assert_eq!(rounded["discount"], 10001);
+    for (discount, code) in [
+        (100005, "ZERO_PAYABLE_UNSUPPORTED"),
+        (95006, "PAYMENT_BELOW_GATEWAY_MINIMUM"),
+    ] {
+        sqlx::query("UPDATE promotions SET discount_value=$1 WHERE code='DEMO_BELOW_MINIMUM'")
+            .bind(discount)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let too_low = fixture
+            .quote(id(&hold), Some("DEMO_BELOW_MINIMUM"), "minimum_quote_0001")
+            .await;
+        assert_eq!(too_low.1["code"], code, "{}", too_low.1);
+    }
+    sqlx::query("UPDATE price_rules SET version=version+1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let stale = fixture
+        .booking(id(&hold), id(&rounded), "stale_price_key_001")
+        .await;
+    assert_eq!(stale.1["code"], "QUOTE_STALE");
+    let (status, current) = fixture.quote(id(&hold), None, "current_quote_0001").await;
+    assert_eq!(status, StatusCode::CREATED, "{current}");
+
+    let first = fixture
+        .booking(id(&hold), id(&current), "booking_retry_key_1")
+        .await;
+    assert_eq!(first.0, StatusCode::CREATED, "{}", first.1);
+    let replay = fixture
+        .booking(id(&hold), id(&current), "booking_retry_key_1")
+        .await;
+    assert_eq!(first, replay);
+    let changed = fixture
+        .booking(id(&hold), id(&quote), "booking_retry_key_1")
+        .await;
+    assert_eq!(changed.1["code"], "IDEMPOTENCY_KEY_REUSED");
+    sqlx::query("UPDATE idempotency_keys SET expires_at=created_at+interval '1 second' WHERE operation_id='createBooking'")
+        .execute(&pool).await.unwrap();
+    fixture.clock.set(fixture.initial + TimeDelta::seconds(302));
+    let replay = fixture
+        .booking(id(&hold), id(&current), "booking_retry_key_1")
+        .await;
+    assert_eq!(replay.0, StatusCode::OK, "{}", replay.1);
+    assert_eq!(id(&replay.1), id(&first.1));
+    assert_eq!(replay.1["quoteSnapshot"], first.1["quoteSnapshot"]);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn late_success_cannot_resell_or_issue_tickets(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (_, _, payment) = fixture.pending().await;
+    let reference = reference(&pool, &payment).await;
+    fixture.clock.set(fixture.initial + TimeDelta::minutes(10));
+    let callback = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
+    let competing_hold = fixture.hold(OTHER, "next_hold_after_expiry", &fixture.seats);
+    let callback = fixture.callback(&callback);
+    let (result, callback) = tokio::join!(competing_hold, callback);
+    assert_eq!(result.0, StatusCode::CREATED, "{}", result.1);
+    assert_eq!(callback["RspCode"], "00");
+    let (payment_status, provider, reconciliation, events): (String, String, String, Vec<String>) =
+        sqlx::query_as(
+            "SELECT p.status,p.provider_outcome,p.reconciliation_status,
+            ARRAY(SELECT event_type FROM payment_domain_events WHERE aggregate_id=p.public_id)
+         FROM payments p WHERE p.public_id::text=$1",
+        )
+        .bind(id(&payment))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            payment_status.as_str(),
+            provider.as_str(),
+            reconciliation.as_str()
+        ),
+        ("EXPIRED", "SUCCESS", "REQUIRED")
+    );
+    assert_eq!(events, ["EVT-PAYMENT-FAILED"]);
+    let owned_by_next: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM showtime_seats ss JOIN seat_holds h ON h.id=ss.held_hold_id
+         WHERE ss.status='HELD' AND h.public_id::text=$1",
+    )
+    .bind(id(&result.1))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(owned_by_next, 2);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn callback_retries_after_transaction_rollback(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (_, _, payment) = fixture.pending().await;
+    let reference = reference(&pool, &payment).await;
+    let signed = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
+    sqlx::raw_sql(
+        "CREATE FUNCTION test_reject_event() RETURNS trigger LANGUAGE plpgsql AS
+            $$ BEGIN RAISE EXCEPTION 'test event sink failed'; END; $$;
+         CREATE TRIGGER test_reject_event BEFORE INSERT ON payment_domain_events
+            FOR EACH ROW EXECUTE FUNCTION test_reject_event();",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(fixture.callback(&signed).await["RspCode"], "99");
+    let state: (String, i64, i64) = sqlx::query_as(
+        "SELECT status,(SELECT count(*) FROM payment_events),
+            (SELECT count(*) FROM showtime_seats WHERE status='SOLD') FROM payments",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((state.0.as_str(), state.1, state.2), ("PENDING", 0, 0));
+    sqlx::query("DROP TRIGGER test_reject_event ON payment_domain_events")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(fixture.callback(&signed).await["RspCode"], "00");
+    assert_eq!(fixture.callback(&signed).await["RspCode"], "02");
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn verified_decline_releases_seats_and_records_the_failure(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (hold, booking, payment) = fixture.pending().await;
+    let reference = reference(&pool, &payment).await;
+    let signed = signed_callback(MERCHANT, &reference, 19_000_000, "24", "02");
+    assert_eq!(fixture.callback(&signed).await["RspCode"], "00");
+    let (booking_state, payment_state, hold_state, event, reason, seats): (String, String, String, String, String, i64) =
+        sqlx::query_as(
+            "SELECT b.status, p.status, h.status, e.event_type, e.payload->>'reason',
+               (SELECT count(*) FROM showtime_seats WHERE status='AVAILABLE')
+             FROM bookings b JOIN payments p ON p.booking_id=b.id JOIN seat_holds h ON h.id=b.hold_id
+             JOIN payment_domain_events e ON e.aggregate_id=p.public_id
+             WHERE b.public_id::text=$1 AND h.public_id::text=$2",
+        ).bind(id(&booking)).bind(id(&hold)).fetch_one(&pool).await.unwrap();
+    assert_eq!(
+        (
+            booking_state.as_str(),
+            payment_state.as_str(),
+            hold_state.as_str()
+        ),
+        ("FAILED", "FAILED", "RELEASED")
+    );
+    assert_eq!(
+        (event.as_str(), reason.as_str(), seats),
+        ("EVT-PAYMENT-FAILED", "PROVIDER_PAYMENT_FAILED", 2)
+    );
+}

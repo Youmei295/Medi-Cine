@@ -1,20 +1,16 @@
-import {
-  cloneElement,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type InputHTMLAttributes,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { ApiRequestError, getShowtime, login, registerCustomer, type ShowtimeContext } from '../mocks/mockApi'
+import { loginApi } from '../api/auth'
+import { ApiHttpError } from '../api/client'
+import { Button, Field, Input } from '../components/ui'
+import { ApiRequestError, getShowtime, login as mockLogin, registerCustomer, type ShowtimeContext } from '../mocks/mockApi'
+import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { formatTime, formatWeekdayDay } from '../lib/format'
 import usersData from '../mocks/data/users.json'
 import { usePageTitle } from '../lib/pageTitle'
+
+const USE_MOCK_AUTH = import.meta.env.VITE_USE_MOCK_AUTH === 'true'
 
 /*
  * Screen 3 — Login / register (UC06; shown by UC02 alt 2.2.2.1 when a guest
@@ -37,7 +33,9 @@ const MIN_PASSWORD = 12
 
 export default function LoginPage() {
   const [params, setParams] = useSearchParams()
-  const redirect = safeRedirect(params.get('redirect'))
+  const rawRedirect = params.get('redirect')
+  const redirect = safeRedirect(rawRedirect)
+  const hasExplicitRedirect = Boolean(rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//'))
   const mode: Mode = params.get('mode') === 'register' ? 'register' : 'login'
   const { session } = useSession()
   const booking = useBookingContext(redirect)
@@ -108,7 +106,15 @@ export default function LoginPage() {
                 ))}
               </div>
               {/* key: switching mode starts a clean form */}
-              <AuthForm key={mode} mode={mode} redirect={redirect} initialEmail={carryEmail} onEmailChange={setCarryEmail} onSwitch={switchMode} />
+              <AuthForm
+                key={mode}
+                mode={mode}
+                redirect={redirect}
+                hasExplicitRedirect={hasExplicitRedirect}
+                initialEmail={carryEmail}
+                onEmailChange={setCarryEmail}
+                onSwitch={switchMode}
+              />
             </>
           )}
         </div>
@@ -122,12 +128,14 @@ export default function LoginPage() {
 function AuthForm({
   mode,
   redirect,
+  hasExplicitRedirect,
   initialEmail,
   onEmailChange,
   onSwitch,
 }: {
   mode: Mode
   redirect: string
+  hasExplicitRedirect: boolean
   initialEmail: string
   onEmailChange: (email: string) => void
   onSwitch: (m: Mode) => void
@@ -164,12 +172,22 @@ function AuthForm({
     }
     setBusy(true)
     try {
-      if (register)
+      let nextSession
+      if (register) {
+        // BE POST /auth/registrations is pending (UC06); uses mock until BE merges.
         await registerCustomer({ displayName: values.displayName, email: values.email, password: values.password })
-      signIn(await login(values.email, values.password))
-      navigate(redirect, { replace: true })
+        nextSession = await mockLogin(values.email, values.password)
+      } else {
+        nextSession = USE_MOCK_AUTH
+          ? await mockLogin(values.email, values.password)
+          : await loginApi(values.email, values.password)
+      }
+      signIn(nextSession)
+      const destination = hasExplicitRedirect ? redirect : defaultRouteForRole(nextSession.user.role)
+      navigate(destination, { replace: true })
     } catch (e) {
-      const code = e instanceof ApiRequestError ? e.body.code : null
+      const code =
+        e instanceof ApiHttpError || e instanceof ApiRequestError ? e.body.code : null
       if (code === 'ACCOUNT_EXISTS') {
         setErrors({ email: 'Email này đã có tài khoản.' })
         setFormError(
@@ -181,7 +199,9 @@ function AuthForm({
           </>,
         )
       } else if (code === 'INVALID_CREDENTIALS') {
-        setFormError('Email hoặc mật khẩu không đúng. Kiểm tra lại rồi đăng nhập lần nữa.')
+        setFormError('Email hoặc mật khẩu không đúng hoặc tài khoản đã bị khoá. Kiểm tra lại rồi thử lần nữa.')
+      } else if (code === 'RATE_LIMITED') {
+        setFormError('Bạn thử đăng nhập quá nhiều lần. Vui lòng đợi một phút rồi thử lại.')
       } else {
         setFormError(`Không ${register ? 'tạo được tài khoản' : 'đăng nhập được'}. Kiểm tra kết nối rồi thử lại.`)
       }
@@ -223,11 +243,11 @@ function AuthForm({
       <div className="grid gap-5">
         {register && (
           <Field id={ids.displayName} label="Họ tên" error={errors.displayName}>
-            <input type="text" autoComplete="name" maxLength={100} value={values.displayName} onChange={(e) => set('displayName')(e.target.value)} />
+            <Input type="text" autoComplete="name" maxLength={100} value={values.displayName} onChange={(e) => set('displayName')(e.target.value)} />
           </Field>
         )}
         <Field id={ids.email} label="Email" error={errors.email}>
-          <input type="email" autoComplete="email" inputMode="email" maxLength={254} value={values.email} onChange={(e) => set('email')(e.target.value)} />
+          <Input type="email" autoComplete="email" inputMode="email" maxLength={254} value={values.email} onChange={(e) => set('email')(e.target.value)} />
         </Field>
         <Field
           id={ids.password}
@@ -235,7 +255,7 @@ function AuthForm({
           hint={register ? `Ít nhất ${MIN_PASSWORD} ký tự.` : undefined}
           error={errors.password}
         >
-          <input
+          <Input
             type="password"
             autoComplete={register ? 'new-password' : 'current-password'}
             maxLength={128}
@@ -245,58 +265,15 @@ function AuthForm({
         </Field>
       </div>
 
-      <button
+      <Button
         type="submit"
-        disabled={busy}
-        aria-busy={busy || undefined}
-        className="mt-7 w-full rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] disabled:cursor-wait disabled:opacity-80"
+        busy={busy}
+        busyLabel={register ? 'Đang tạo tài khoản…' : 'Đang đăng nhập…'}
+        className="mt-7 w-full"
       >
-        {busy ? (register ? 'Đang tạo tài khoản…' : 'Đang đăng nhập…') : register ? 'Tạo tài khoản' : 'Đăng nhập'}
-      </button>
+        {register ? 'Tạo tài khoản' : 'Đăng nhập'}
+      </Button>
     </form>
-  )
-}
-
-/** Label above, hint and error under the input, wired with aria-describedby (DESIGN.md Inputs). */
-function Field({
-  id,
-  label,
-  hint,
-  error,
-  children,
-}: {
-  id: string
-  label: string
-  hint?: string
-  error?: string
-  children: ReactElement<InputHTMLAttributes<HTMLInputElement>>
-}) {
-  const hintId = `${id}-hint`
-  const errorId = `${id}-error`
-  const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(' ') || undefined
-  const input = cloneElement(children, {
-    id,
-    'aria-invalid': error ? true : undefined,
-    'aria-describedby': describedBy,
-    className: `mt-1.5 h-12 w-full rounded-control border bg-house px-4 text-screen ${error ? 'border-velvet' : 'border-seat-line'}`,
-  })
-  return (
-    <div>
-      <label htmlFor={id} className="block font-semibold">
-        {label}
-      </label>
-      {input}
-      {hint && (
-        <p id={hintId} className="mt-1.5 text-caption text-dust">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={errorId} className="mt-1.5 text-caption text-velvet">
-          {error}
-        </p>
-      )}
-    </div>
   )
 }
 
