@@ -3,7 +3,8 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import type { Hold, Id, SeatMap as SeatMapData, SeatType, SeatView } from '../types/api'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
-import { createHold, getShowtimeContext, releaseHold, type ShowtimeContext } from '../api/reservations'
+import { createHold, getHold, getShowtimeContext, releaseHold, type ShowtimeContext } from '../api/reservations'
+import { useCapabilities } from '../lib/capabilities'
 import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
@@ -13,15 +14,17 @@ import SeatLegend from '../components/seat-map/SeatLegend'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { usePageTitle } from '../lib/pageTitle'
 
-const MAX_SEATS = 20 // HoldInput.seatIds maxItems (openapi)
 const pendingKey = (showtimeId: Id) => `medicine.pendingSeats.${showtimeId}`
 
 type Notice = { tone: 'error' | 'info'; text: string } | null
 
-// Screen 4 — Seat selection (UC02).
+// Screen 4: Seat selection (UC02).
 export default function SeatSelectionPage() {
   const { showtimeId = '' } = useParams()
-  const { session } = useSession()
+  const { session, verifySession } = useSession()
+  const capabilities = useCapabilities()
+  const maxSeats = Math.max(1, Math.min(20, capabilities.maxSeatsPerHold || 20))
+  const holdMinutes = Math.max(1, Math.round((capabilities.holdTtlSeconds || 600) / 60))
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -42,11 +45,21 @@ export default function SeatSelectionPage() {
   const [selected, setSelected] = useState<Set<Id>>(() => restorePending(showtimeId))
   const [hold, setHold] = useState<Hold | null>(null)
   const [busy, setBusy] = useState(false)
+  const selectedRef = useRef(selected)
+  const holdRef = useRef(hold)
   const holdRetry = useRef<{ selection: string; key: string } | null>(null)
   const releaseRetry = useRef<{ holdId: Id; key: string } | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
   // Seats lost to another customer in the last hold attempt (2.2.2.2): SeatMap pulses them once.
   const [taken, setTaken] = useState<{ ids: ReadonlySet<Id>; key: number } | null>(null)
+
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
+
+  useEffect(() => {
+    holdRef.current = hold
+  }, [hold])
 
   const refreshMap = useCallback(() => getSeatMapApi(showtimeId).then(setSeatMap), [showtimeId])
 
@@ -56,18 +69,39 @@ export default function SeatSelectionPage() {
   useEffect(() => clearPending(showtimeId), [showtimeId])
 
   useEffect(() => {
-    let alive = true
-    Promise.all([getShowtimeContext(showtimeId), getSeatMapApi(showtimeId)])
+    const controller = new AbortController()
+    Promise.all([getShowtimeContext(showtimeId, controller.signal), getSeatMapApi(showtimeId, controller.signal)])
       .then(([ctx, map]) => {
-        if (!alive) return
+        if (controller.signal.aborted) return
         setContext(ctx)
         setSeatMap(map)
+        if (!holdRef.current && selectedRef.current.size > 0) {
+          const mapById = new Map(map.seats.map((s) => [s.seatId, s]))
+          const nextSelected = new Set<Id>()
+          const prunedLabels: string[] = []
+          for (const id of selectedRef.current) {
+            const seat = mapById.get(id)
+            if (seat && seat.state === 'AVAILABLE') {
+              nextSelected.add(id)
+            } else {
+              prunedLabels.push(seat?.label ?? id)
+            }
+          }
+          if (prunedLabels.length > 0) {
+            setSelected(nextSelected)
+            setNotice({
+              tone: 'info',
+              text: `Ghế ${prunedLabels.join(', ')} không còn trống và đã được bỏ chọn.`,
+            })
+          }
+        }
       })
       .catch((error: unknown) => {
-        if (alive) setLoadError(error instanceof ApiHttpError && error.status === 404 ? 'notFound' : 'failed')
+        if (controller.signal.aborted) return
+        setLoadError(error instanceof ApiHttpError && error.status === 404 ? 'notFound' : 'failed')
       })
     return () => {
-      alive = false
+      controller.abort()
     }
   }, [showtimeId, attempt])
 
@@ -104,8 +138,8 @@ export default function SeatSelectionPage() {
     setSelected((prev) => {
       const next = new Set(prev)
       if (next.has(seat.seatId)) next.delete(seat.seatId)
-      else if (next.size < MAX_SEATS) next.add(seat.seatId)
-      else setNotice({ tone: 'info', text: `Bạn chỉ chọn được tối đa ${MAX_SEATS} ghế cho một lần đặt.` })
+      else if (next.size < maxSeats) next.add(seat.seatId)
+      else setNotice({ tone: 'info', text: `Bạn chỉ chọn được tối đa ${maxSeats} ghế cho một lần đặt.` })
       return next
     })
   }
@@ -132,25 +166,69 @@ export default function SeatSelectionPage() {
       clearPending(showtimeId)
       await refreshMap().catch(() => undefined)
     } catch (error) {
-      // UC02 alt 2.2.2.2: whole selection rejected, map refreshed, taken seats named.
-      if (error instanceof ApiHttpError && error.body.code === 'SEAT_CONFLICT') {
-        const conflicting = error.body.context?.conflictingSeatIds ?? []
-        const labels = conflicting.map((id) => seatById.get(id)?.label ?? id)
-        // Refresh first, then change selection, notice and pulse in one render:
-        // the taken seats turn HELD exactly when they pulse, the notice follows.
-        const refreshed = await refreshMap().then(() => true, () => false)
-        setSelected(new Set())
-        setTaken({ ids: new Set(conflicting), key: Date.now() })
-        setNotice({
-          tone: 'error',
-          text: `${labels.length ? `Ghế ${labels.join(', ')} vừa có người đặt trước.` : 'Có ghế không còn trống.'} ${refreshed ? 'Sơ đồ đã cập nhật, mời chọn lại.' : 'Hãy tải lại sơ đồ rồi chọn ghế.'}`,
-        })
-      } else if (error instanceof ApiHttpError && error.body.code === 'SHOWTIME_CLOSED') {
-        // The page was opened before the start time, or through an old link.
-        setNotice({ tone: 'error', text: 'Suất chiếu này đã bắt đầu nên không còn nhận đặt vé. Mời bạn chọn suất khác ("Đổi suất").' })
-      } else {
-        setNotice({ tone: 'error', text: 'Không giữ được ghế. Kiểm tra kết nối rồi bấm "Giữ ghế" lần nữa.' })
+      if (error instanceof ApiHttpError) {
+        const { status, body } = error
+        if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+          holdRetry.current = null
+        }
+        if (status === 401 || body.code === 'UNAUTHENTICATED' || body.code === 'AUTH_REQUIRED') {
+          void verifySession(true)
+          savePending(showtimeId, selected)
+          navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
+          return
+        }
+        if (status === 403 || body.code === 'FORBIDDEN') {
+          setNotice({ tone: 'error', text: 'Chỉ tài khoản khách hàng mới có thể giữ ghế và đặt vé.' })
+          return
+        }
+        if (body.code === 'SEAT_CONFLICT') {
+          const conflicting = body.context?.conflictingSeatIds ?? []
+          const labels = conflicting.map((id) => seatById.get(id)?.label ?? id)
+          // Refresh first, then change selection, notice and pulse in one render:
+          // the taken seats turn HELD exactly when they pulse, the notice follows.
+          const refreshed = await refreshMap().then(() => true, () => false)
+          setSelected(new Set())
+          setTaken({ ids: new Set(conflicting), key: Date.now() })
+          setNotice({
+            tone: 'error',
+            text: `${labels.length ? `Ghế ${labels.join(', ')} vừa có người đặt trước.` : 'Có ghế không còn trống.'} ${refreshed ? 'Sơ đồ đã cập nhật, mời chọn lại.' : 'Hãy tải lại sơ đồ rồi chọn ghế.'}`,
+          })
+          return
+        }
+        if (body.code === 'SHOWTIME_CLOSED') {
+          await refreshMap().catch(() => undefined)
+          setSelected(new Set())
+          setNotice({
+            tone: 'error',
+            text: 'Suất chiếu này đã bắt đầu hoặc đã đóng nên không còn nhận đặt vé. Mời bạn chọn suất khác ("Đổi suất").',
+          })
+          return
+        }
+        if (body.code === 'PRICING_UNAVAILABLE') {
+          setNotice({
+            tone: 'error',
+            text: 'Chưa có bảng giá cho suất chiếu này. Vui lòng thử lại sau hoặc chọn suất khác.',
+          })
+          return
+        }
+        if (body.code === 'LIMIT_EXCEEDED') {
+          setNotice({
+            tone: 'error',
+            text: `Bạn chỉ được giữ tối đa ${maxSeats} ghế cho mỗi lần đặt.`,
+          })
+          return
+        }
+        if (body.code === 'VALIDATION_ERROR' || status === 422) {
+          await refreshMap().catch(() => undefined)
+          setSelected(new Set())
+          setNotice({
+            tone: 'error',
+            text: 'Danh sách ghế đã chọn không còn hợp lệ. Sơ đồ đã được cập nhật, mời bạn chọn lại.',
+          })
+          return
+        }
       }
+      setNotice({ tone: 'error', text: 'Không giữ được ghế. Kiểm tra kết nối rồi bấm "Giữ ghế" lần nữa.' })
     } finally {
       setBusy(false)
     }
@@ -164,13 +242,40 @@ export default function SeatSelectionPage() {
     }
     try {
       await releaseHold(hold.id, releaseRetry.current.key)
+      releaseRetry.current = null
       setHold(null)
       setSelected(new Set())
       setNotice({ tone: 'info', text: 'Đã bỏ giữ ghế. Bạn có thể chọn lại.' })
       await refreshMap().catch(() => setLoadError('failed'))
     } catch (error) {
-      if (error instanceof ApiHttpError && error.body.code === 'HOLD_EXPIRED') onHoldExpired()
-      else setNotice({ tone: 'error', text: 'Chưa bỏ giữ được ghế. Vui lòng thử lại.' })
+      if (error instanceof ApiHttpError) {
+        const { status, body } = error
+        if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+          releaseRetry.current = null
+        }
+        if (status === 401 || body.code === 'UNAUTHENTICATED' || body.code === 'AUTH_REQUIRED') {
+          void verifySession(true)
+          navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
+          return
+        }
+        if (body.code === 'HOLD_EXPIRED') {
+          onHoldExpired()
+          return
+        }
+        if (body.code === 'HOLD_HAS_BOOKING' || body.code === 'HOLD_CONSUMED') {
+          const current = await getHold(hold.id).catch(() => null)
+          if (current?.bookingId) {
+            navigate(`/bookings/${current.bookingId}`, { replace: true })
+            return
+          }
+          setHold(null)
+          setSelected(new Set())
+          await refreshMap().catch(() => undefined)
+          setNotice({ tone: 'info', text: 'Lượt giữ ghế này đã được xử lý. Sơ đồ đã được cập nhật.' })
+          return
+        }
+      }
+      setNotice({ tone: 'error', text: 'Chưa bỏ giữ được ghế. Vui lòng thử lại.' })
     } finally {
       setBusy(false)
     }
@@ -273,7 +378,7 @@ export default function SeatSelectionPage() {
                       <button type="button" onClick={onRelease} disabled={busy} aria-label="Bỏ giữ ghế" className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control border border-seat-line px-3 py-3 text-screen disabled:opacity-60">
                         Bỏ giữ
                       </button>
-                      <button type="button" onClick={() => navigate(`/checkout?holdId=${hold.id}&showtimeId=${showtimeId}`)} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control bg-lamp px-4 py-3 font-semibold text-house">
+                      <button type="button" onClick={() => navigate(`/checkout?holdId=${encodeURIComponent(hold.id)}&showtimeId=${encodeURIComponent(showtimeId)}`)} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control bg-lamp px-4 py-3 font-semibold text-house">
                         Tiếp tục
                       </button>
                     </div>
@@ -307,7 +412,7 @@ export default function SeatSelectionPage() {
                 <>
                   <h2 className="text-step-1 font-semibold">Ghế đã chọn</h2>
                   {chosen.length === 0 ? (
-                    <p className="mt-2 text-pretty text-dust">Chọn ghế trên sơ đồ. Mỗi lần đặt tối đa {MAX_SEATS} ghế.</p>
+                    <p className="mt-2 text-pretty text-dust">Chọn ghế trên sơ đồ. Mỗi lần đặt tối đa {maxSeats} ghế.</p>
                   ) : (
                     <ul className="mt-3 divide-y divide-aisle">
                       {chosen.map((seat) => (
@@ -345,7 +450,7 @@ export default function SeatSelectionPage() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => navigate(`/checkout?holdId=${hold.id}&showtimeId=${showtimeId}`)}
+                        onClick={() => navigate(`/checkout?holdId=${encodeURIComponent(hold.id)}&showtimeId=${encodeURIComponent(showtimeId)}`)}
                         className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-4 w-full rounded-control bg-lamp px-5 py-3 font-semibold text-house"
                       >
                         Tiếp tục
@@ -370,7 +475,7 @@ export default function SeatSelectionPage() {
                       {busy ? 'Đang giữ ghế…' : session ? 'Giữ ghế' : 'Đăng nhập để giữ ghế'}
                     </button>
                   )}
-                  <p className="mt-3 text-pretty text-caption text-dust">Ghế được giữ 10 phút. Giá cuối cùng được xác nhận ở bước sau.</p>
+                  <p className="mt-3 text-pretty text-caption text-dust">Ghế được giữ {holdMinutes} phút. Giá cuối cùng được xác nhận ở bước sau.</p>
                 </>
               )}
 
