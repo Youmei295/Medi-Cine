@@ -730,6 +730,543 @@ impl PgFixture {
     }
 }
 
+async fn uc18_hold(fx: &PgFixture, seats: &[String]) -> String {
+    let (status, _, hold) = fx
+        .request(
+            Method::POST,
+            "/seat-holds",
+            Some(OWNER_A),
+            Some("uc18_create_hold_01"),
+            json!({"showtimeId": fx.showtime_id, "seatIds": seats}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{hold}");
+    hold["id"].as_str().unwrap().to_owned()
+}
+
+async fn uc18_quote(
+    fx: &PgFixture,
+    hold: &str,
+    key: &str,
+    code: Option<&str>,
+) -> (StatusCode, Value) {
+    let (status, _, body) = fx
+        .request(
+            Method::POST,
+            &format!("/seat-holds/{hold}/quotes"),
+            Some(OWNER_A),
+            Some(key),
+            json!({"promotionCode": code}),
+        )
+        .await;
+    (status, body)
+}
+
+async fn uc18_book(fx: &PgFixture, hold: &str, key: &str, quote: &Value) -> (StatusCode, Value) {
+    let (status, _, body) = fx
+        .request(
+            Method::POST,
+            "/bookings",
+            Some(OWNER_A),
+            Some(key),
+            json!({"holdId": hold, "quoteId": quote["id"]}),
+        )
+        .await;
+    (status, body)
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+async fn sc_u18_b01_b02_b03_and_a03_fixed_discount_and_snapshot(pool: PgPool) {
+    let fx = PgFixture::new(&pool).await;
+    let hold = uc18_hold(&fx, &fx.seats).await;
+    let fixture_hold: String = sqlx::query_scalar("SELECT be02_demo.id('hld_demo_01')::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(hold, fixture_hold);
+    let hold_path = format!("/seat-holds/{hold}");
+    let (status, _, original_hold) = fx
+        .request(Method::GET, &hold_path, Some(OWNER_A), None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(original_hold["status"], "ACTIVE");
+    let (status, _, _) = fx
+        .request(Method::GET, &hold_path, Some(OWNER_B), None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, fixed) = uc18_quote(&fx, &hold, "uc18_fixed_quote_01", Some("DEMO10")).await;
+    assert_eq!(status, StatusCode::CREATED, "{fixed}");
+    assert_eq!(fixed["subtotal"], 200_000);
+    assert_eq!(fixed["discount"], 10_000);
+    assert_eq!(fixed["total"], 190_000);
+    assert_eq!(fixed["pricingVersion"], 1);
+    assert_eq!(fixed["promotionVersion"], 1);
+    assert_eq!(fixed["promotionCode"], "DEMO10");
+    for item in fixed["items"].as_array().unwrap() {
+        assert_eq!(item["unitPrice"], 100_000);
+        assert_eq!(item["discount"], 5_000);
+        assert_eq!(item["payable"], 95_000);
+    }
+    let (_, _, after_quote) = fx
+        .request(Method::GET, &hold_path, Some(OWNER_A), None, Value::Null)
+        .await;
+    assert_eq!(after_quote, original_hold);
+    assert_eq!(uc18_write_counts(&pool).await, (1, 0, 0));
+
+    let quote_path = format!("/seat-holds/{hold}/quotes");
+    let (status, _, error) = fx
+        .request(
+            Method::POST,
+            &quote_path,
+            Some(OWNER_A),
+            Some("uc18_multiple_codes"),
+            json!({"promotionCode": ["DEMO10", "DEMO_PERCENT"]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+    assert_eq!(error["code"], "VALIDATION_ERROR");
+    assert_eq!(uc18_write_counts(&pool).await, (1, 0, 0));
+
+    let (status, base) = uc18_quote(&fx, &hold, "uc18_remove_code_01", None).await;
+    assert_eq!(status, StatusCode::CREATED, "{base}");
+    assert_eq!(base["promotionCode"], Value::Null);
+    assert_eq!(base["discount"], 0);
+    assert_eq!(base["total"], 200_000);
+    let (status, stale) = uc18_book(&fx, &hold, "uc18_old_quote_0001", &fixed).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(stale["code"], "QUOTE_STALE");
+
+    let (status, replacement) =
+        uc18_quote(&fx, &hold, "uc18_new_fixed_q_01", Some("DEMO_PERCENT")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(replacement["promotionCode"], "DEMO_PERCENT");
+    assert_eq!(replacement["discount"], 20_000);
+    assert_eq!(replacement["total"], 180_000);
+    let (status, accepted) = uc18_quote(&fx, &hold, "uc18_fixed_reapply1", Some("DEMO10")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, booking) = uc18_book(&fx, &hold, "uc18_confirm_book01", &accepted).await;
+    assert_eq!(status, StatusCode::CREATED, "{booking}");
+    let fixture_booking: String = sqlx::query_scalar("SELECT be02_demo.id('bkg_demo_01')::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(booking["id"], fixture_booking);
+    assert_eq!(booking["status"], "PENDING");
+    assert_eq!(booking["quoteSnapshot"], accepted);
+    let lines: (i64, i64, i64) = sqlx::query_as(
+        "SELECT sum(unit_price)::bigint, sum(discount_amount)::bigint, sum(price)::bigint
+         FROM booking_items",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(lines, (200_000, 10_000, 190_000));
+    assert_eq!(uc18_write_counts(&pool).await, (4, 1, 0));
+    assert!(
+        sqlx::query("UPDATE bookings SET quote_snapshot = '{}'::jsonb")
+            .execute(&pool)
+            .await
+            .is_err()
+    );
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+async fn sc_u18_a02_applies_movie_showtime_and_all_seat_conditions(pool: PgPool) {
+    let fx = PgFixture::new(&pool).await;
+    let different_movie: String = sqlx::query_scalar(
+        "INSERT INTO movies (title, duration_min, age_rating, status, supported_formats)
+         VALUES ('Another UC18 movie', 120, 'T13', 'NOW_SHOWING', ARRAY['2D'])
+         RETURNING public_id::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let different_showtime: String = sqlx::query_scalar(
+        "INSERT INTO showtimes (movie_id, room_id, start_time, end_time, occupied_until,
+                                pricing_category, layout_version, capacity_snapshot)
+         SELECT movie_id, room_id, start_time + interval '2 days', end_time + interval '2 days',
+                occupied_until + interval '2 days', pricing_category, layout_version, capacity_snapshot
+         FROM showtimes
+         RETURNING public_id::text",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, _, price) = fx
+        .request(
+            Method::POST,
+            "/admin/price-rules",
+            Some(ADMIN),
+            Some("uc18_vip_weekend_01"),
+            json!({"seatType": "VIP", "category": "WEEKEND", "amount": 120000, "currency": "VND"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{price}");
+    sqlx::query("UPDATE seats SET seat_type_id = (SELECT id FROM seat_types WHERE name = 'VIP') WHERE public_id::text = $1")
+        .bind(&fx.seats[1]).execute(&pool).await.unwrap();
+    let hold = uc18_hold(&fx, &fx.seats).await;
+    for (code, movie, showtime, seat_types, eligible) in [
+        (
+            "WRONGMOVIE",
+            different_movie.as_str(),
+            fx.showtime_id.as_str(),
+            &["REGULAR", "VIP"][..],
+            false,
+        ),
+        (
+            "WRONGSHOW",
+            fx.movie_id.as_str(),
+            different_showtime.as_str(),
+            &["REGULAR", "VIP"][..],
+            false,
+        ),
+        (
+            "ONESEATONLY",
+            fx.movie_id.as_str(),
+            fx.showtime_id.as_str(),
+            &["REGULAR"][..],
+            false,
+        ),
+        (
+            "ALLMATCH",
+            fx.movie_id.as_str(),
+            fx.showtime_id.as_str(),
+            &["REGULAR", "VIP"][..],
+            true,
+        ),
+    ] {
+        let (status, _, promotion) = fx.request(
+            Method::POST, "/admin/promotions", Some(ADMIN), Some(&format!("uc18_admin_{code}")),
+            json!({
+                "code": code, "name": code, "active": true,
+                "startsAt": "2026-11-01T00:00:00Z", "endsAt": "2026-12-01T00:00:00Z",
+                "discountType": "FIXED_AMOUNT", "value": 11000,
+                "conditions": {"minimumSubtotal": 220000, "movieIds": [movie], "showtimeIds": [showtime], "seatTypes": seat_types}
+            }),
+        ).await;
+        assert_eq!(status, StatusCode::CREATED, "{promotion}");
+        let (status, result) =
+            uc18_quote(&fx, &hold, &format!("uc18_client_{code}"), Some(code)).await;
+        if eligible {
+            assert_eq!(status, StatusCode::CREATED, "{result}");
+            assert_eq!(result["subtotal"], 220_000);
+            assert_eq!(result["discount"], 11_000);
+            for item in result["items"].as_array().unwrap() {
+                assert_eq!(item["discount"], item["unitPrice"].as_i64().unwrap() / 20);
+            }
+        } else {
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{result}");
+            assert_eq!(result["code"], "PROMOTION_INELIGIBLE");
+        }
+    }
+    assert_eq!(uc18_write_counts(&pool).await, (1, 0, 0));
+}
+
+async fn uc18_write_counts(pool: &PgPool) -> (i64, i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM quotes), (SELECT count(*) FROM bookings),
+                (SELECT count(*) FROM payments)",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+async fn sc_u18_a01_a02_a05_reject_without_changing_base_prices(pool: PgPool) {
+    let fx = PgFixture::new(&pool).await;
+    let hold = uc18_hold(&fx, &fx.seats).await;
+    let (status, base) = uc18_quote(&fx, &hold, "uc18_base_quote_001", None).await;
+    assert_eq!(status, StatusCode::CREATED);
+    sqlx::query(
+        "INSERT INTO promotion_seat_types (promotion_id, seat_type_id)
+         SELECT p.id, st.id FROM promotions p CROSS JOIN seat_types st
+         WHERE p.code = 'DEMO10' AND st.name = 'VIP'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (index, (code, expected)) in [
+        ("DEMO_UNKNOWN", "PROMOTION_INVALID"),
+        ("DEMO_INACTIVE", "PROMOTION_INVALID"),
+        ("DEMO_FUTURE", "PROMOTION_INVALID"),
+        ("DEMO_EXPIRED", "PROMOTION_INVALID"),
+        ("DEMO_INELIGIBLE", "PROMOTION_INELIGIBLE"),
+        ("DEMO10", "PROMOTION_INELIGIBLE"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (status, error) = uc18_quote(
+            &fx,
+            &hold,
+            &format!("uc18_reject_code_{index:02}"),
+            Some(code),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+        assert_eq!(error["code"], expected);
+        assert_eq!(error["details"], json!([]));
+    }
+
+    let (status, discounted) =
+        uc18_quote(&fx, &hold, "uc18_before_outage1", Some("DEMO_PERCENT")).await;
+    assert_eq!(status, StatusCode::CREATED, "{discounted}");
+    // Simulate an unavailable restriction store in this disposable database.
+    sqlx::query("ALTER TABLE promotion_movies RENAME TO uc18_unavailable_movies")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, error) = uc18_quote(&fx, &hold, "uc18_service_down_1", Some("DEMO10")).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(error["code"], "PROMOTION_SERVICE_UNAVAILABLE");
+    let (status, error) = uc18_book(&fx, &hold, "uc18_outage_book001", &discounted).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(error["code"], "SERVICE_UNAVAILABLE");
+    assert_eq!(uc18_write_counts(&pool).await, (2, 0, 0));
+    let saved: Value = sqlx::query_scalar("SELECT snapshot FROM quotes ORDER BY id LIMIT 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(saved, base);
+    let (status, restored) = uc18_quote(&fx, &hold, "uc18_base_restored1", None).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(restored["items"], base["items"]);
+    assert_eq!(restored["total"], 200_000);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+async fn sc_x_rounding_and_zero_amount_enforce_payable_boundary(pool: PgPool) {
+    let fx = PgFixture::new(&pool).await;
+    let hold = uc18_hold(&fx, &fx.seats[..1]).await;
+    let (status, error) = uc18_quote(
+        &fx,
+        &hold,
+        "uc18_free_quote_001",
+        Some("DEMO_BELOW_MINIMUM"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error["code"], "ZERO_PAYABLE_UNSUPPORTED");
+
+    for (amount, code, key) in [
+        (5_001_i64, "DEMO_HALF", "uc18_round_min_0001"),
+        (14_999, "DEMO10", "uc18_below_min_0001"),
+        (10_001, "DEMO_HALF", "uc18_exact_min_0001"),
+    ] {
+        sqlx::query("UPDATE price_rules SET price = $1, version = version + 1")
+            .bind(amount)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (status, quote) = uc18_quote(&fx, &hold, key, Some(code)).await;
+        if amount == 10_001 {
+            assert_eq!(status, StatusCode::CREATED, "{quote}");
+            assert_eq!(quote["subtotal"], 10_001);
+            assert_eq!(quote["discount"], 5_001);
+            assert_eq!(quote["total"], 5_000);
+            assert_eq!(quote["items"][0]["payable"], 5_000);
+            let (status, booking) = uc18_book(&fx, &hold, "uc18_min_booking_01", &quote).await;
+            assert_eq!(status, StatusCode::CREATED, "{booking}");
+            assert_eq!(booking["quoteSnapshot"]["total"], 5_000);
+        } else {
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{quote}");
+            assert_eq!(quote["code"], "PAYMENT_BELOW_GATEWAY_MINIMUM");
+            assert_eq!(uc18_write_counts(&pool).await, (0, 0, 0));
+        }
+    }
+    assert_eq!(uc18_write_counts(&pool).await, (1, 1, 0));
+    let base_price: i64 = sqlx::query_scalar("SELECT price FROM price_rules")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(base_price, 10_001);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+async fn sc_u18_expiry_and_changed_version_require_new_quote(pool: PgPool) {
+    let fx = PgFixture::new(&pool).await;
+    let hold = uc18_hold(&fx, &fx.seats).await;
+    let (status, expiring) =
+        uc18_quote(&fx, &hold, "uc18_exp_quote_0001", Some("DEMO_ENDS_SOON")).await;
+    assert_eq!(status, StatusCode::CREATED, "{expiring}");
+    fx.clock.set(fx.clock.now() + TimeDelta::minutes(1));
+    let (status, error) = uc18_book(&fx, &hold, "uc18_exp_book_00001", &expiring).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "QUOTE_STALE");
+    assert_eq!(uc18_write_counts(&pool).await, (1, 0, 0));
+
+    let (status, fixed) = uc18_quote(&fx, &hold, "uc18_version_q_0001", Some("DEMO10")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    // Simulate a new UC15 version whose effective discount remains the same.
+    sqlx::query("UPDATE promotions SET version = version + 1 WHERE code = 'DEMO10'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, error) = uc18_book(&fx, &hold, "uc18_version_b_0001", &fixed).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["code"], "QUOTE_STALE");
+    assert_eq!(uc18_write_counts(&pool).await, (2, 0, 0));
+}
+
+async fn wait_for_uc18_promotion_lock(pool: &PgPool, writer: i32) {
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT FROM pg_stat_activity
+                 WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))
+                   AND query LIKE '%FROM promotions WHERE code = % FOR SHARE%')",
+            )
+            .bind(writer)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the request should be waiting on the promotion writer");
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+async fn sc_u18_a02_concurrent_restriction_edit_uses_committed_version(pool: PgPool) {
+    let fx = PgFixture::new(&pool).await;
+    let hold = uc18_hold(&fx, &fx.seats).await;
+    let mut tx = pool.begin().await.unwrap();
+    let writer: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let promotion: i64 = sqlx::query_scalar(
+        "UPDATE promotions SET version = version + 1 WHERE code = 'DEMO10' RETURNING id",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let (quoted, ()) = tokio::join!(
+        uc18_quote(&fx, &hold, "uc18_promo_race_q01", Some("DEMO10")),
+        async {
+            wait_for_uc18_promotion_lock(&pool, writer).await;
+            sqlx::query(
+                "INSERT INTO promotion_showtimes (promotion_id, showtime_id)
+                 SELECT $1, id FROM showtimes",
+            )
+            .bind(promotion)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO promotion_seat_types (promotion_id, seat_type_id)
+                 SELECT $1, id FROM seat_types WHERE name = 'VIP'",
+            )
+            .bind(promotion)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+        }
+    );
+    let (status, error) = quoted;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+    assert_eq!(error["code"], "PROMOTION_INELIGIBLE");
+    assert_eq!(uc18_write_counts(&pool).await, (0, 0, 0));
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+async fn sc_u18_a04_hold_expiry_and_promotion_expiry_while_waiting(pool: PgPool) {
+    let fx = PgFixture::new(&pool).await;
+    let hold = uc18_hold(&fx, &fx.seats).await;
+    let initial = fx.clock.now();
+    let (status, quote) =
+        uc18_quote(&fx, &hold, "uc18_clock_wait_q01", Some("DEMO_ENDS_SOON")).await;
+    assert_eq!(status, StatusCode::CREATED, "{quote}");
+    for (code, elapsed) in [("DEMO_ENDS_SOON", 60), ("DEMO_INELIGIBLE", 600)] {
+        let mut tx = pool.begin().await.unwrap();
+        let writer: i32 = sqlx::query_scalar(
+            "SELECT pg_backend_pid() FROM promotions WHERE code = $1 FOR UPDATE",
+        )
+        .bind(code)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let (response, ()) = tokio::join!(
+            async {
+                if code == "DEMO_ENDS_SOON" {
+                    uc18_book(&fx, &hold, "uc18_clock_wait_b01", &quote).await
+                } else {
+                    uc18_quote(&fx, &hold, "uc18_hold_expiry_q1", Some(code)).await
+                }
+            },
+            async {
+                wait_for_uc18_promotion_lock(&pool, writer).await;
+                fx.clock.set(initial + TimeDelta::seconds(elapsed));
+                tx.commit().await.unwrap();
+            },
+        );
+        let (status, error) = response;
+        assert_eq!(status, StatusCode::CONFLICT, "{error}");
+        let expected = if elapsed == 60 {
+            "QUOTE_STALE"
+        } else {
+            "HOLD_EXPIRED"
+        };
+        assert_eq!(error["code"], expected);
+    }
+    assert!(
+        medi_cine_backend::jobs::hold_expiry::run_once(&pool, fx.clock.now())
+            .await
+            .unwrap()
+    );
+    let available: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM showtime_seats WHERE status = 'AVAILABLE'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(available, 2);
+    let events: Vec<Value> = sqlx::query_scalar(
+        "SELECT payload FROM outbox_events WHERE event_type = 'EVT-SEAT' ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[1]["changes"][0]["state"], "AVAILABLE");
+    assert_eq!(events[1]["changes"][1]["state"], "AVAILABLE");
+    assert_eq!(uc18_write_counts(&pool).await, (1, 0, 0));
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+async fn sc_u18_quote_uses_current_time_after_waiting(pool: PgPool) {
+    let fx = PgFixture::new(&pool).await;
+    let hold = uc18_hold(&fx, &fx.seats).await;
+    let starts = fx.clock.now() + TimeDelta::seconds(301);
+    let mut tx = pool.begin().await.unwrap();
+    let writer: i32 = sqlx::query_scalar(
+        "UPDATE promotions SET start_at = $1, version = version + 1 WHERE code = 'DEMO10'
+         RETURNING pg_backend_pid()",
+    )
+    .bind(starts)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let ((status, quote), ()) = tokio::join!(
+        uc18_quote(&fx, &hold, "uc18_current_time_1", Some("DEMO10")),
+        async {
+            wait_for_uc18_promotion_lock(&pool, writer).await;
+            fx.clock.set(starts);
+            tx.commit().await.unwrap();
+        }
+    );
+    assert_eq!(status, StatusCode::CREATED, "{quote}");
+    assert_eq!(quote["promotionVersion"], 2);
+    assert_eq!(quote["serverTime"], json!(starts));
+    assert_eq!(quote["remainingSeconds"], 299);
+}
+
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_uc10_price_rules_crud_pagination_idempotency_audit_and_production_router(pool: PgPool) {
     // SC-U10-B01, SC-U10-B02, SC-U10-B03, SC-U10-A01, SC-U10-A02, SC-U10-A04
