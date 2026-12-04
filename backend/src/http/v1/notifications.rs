@@ -584,12 +584,13 @@ impl NotificationStore for PgNotificationStore {
 
                 let _ = sqlx::query(
                     r#"
-                    INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload)
-                    VALUES ('NOTIFICATION', $1, 'EVT-NOTIFICATION-CREATED', jsonb_build_object('notificationId', $2))
+                    INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload, available_at, created_at)
+                    VALUES ('NOTIFICATION', $1, 'EVT-NOTIFICATION-CREATED', jsonb_build_object('notificationId', $2), $3, $3)
                     "#,
                 )
                 .bind(notif_id)
                 .bind(public_id.to_string())
+                .bind(now)
                 .execute(&self.pool)
                 .await;
 

@@ -55,7 +55,8 @@ pub(super) async fn owned(
 }
 
 pub(super) async fn lock_showtime(db: &mut PgConnection, id: i64) -> Result<String, ApiError> {
-    sqlx::query_scalar("SELECT status FROM showtimes WHERE id = $1 FOR UPDATE")
+    // Serialize showtime writers while allowing UC15 to add promotion foreign keys.
+    sqlx::query_scalar("SELECT status FROM showtimes WHERE id = $1 FOR NO KEY UPDATE")
         .bind(id)
         .fetch_one(db)
         .await

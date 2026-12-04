@@ -9,6 +9,7 @@ import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
+import { LinkButton } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 
 /*
@@ -363,6 +364,19 @@ function PendingBooking() {
               Thanh toán qua VNPAY chưa mở trong bản thử nghiệm này. Đơn đang chờ thanh toán: chưa có vé, ghế vẫn được giữ
               cho bạn đến hết thời hạn ở trên.
             </p>
+          </div>
+        )}
+
+        {b.status === 'SUCCESS' && (
+          <div className="mt-8 flex flex-col items-start gap-3">
+            <LinkButton to={`/bookings/${encodeURIComponent(b.id)}/tickets`}>
+              Xem vé điện tử
+            </LinkButton>
+            {(b.ticketIssuanceStatus === 'PENDING' || b.ticketIssuanceStatus === 'RETRYING') && (
+              <p className="max-w-prose text-pretty text-caption text-dust">
+                Vé đang được hệ thống phát hành. Bạn có thể theo dõi tiến trình và nhận mã QR tại màn hình vé điện tử.
+              </p>
+            )}
           </div>
         )}
       </div>

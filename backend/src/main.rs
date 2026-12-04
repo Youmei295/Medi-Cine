@@ -100,6 +100,29 @@ async fn run() -> Result<(), Box<dyn Error>> {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     });
+    let push_pool = pool.clone();
+    let push_config = medi_cine_backend::domain::push::PushConfig::from_env();
+    let push_provider =
+        medi_cine_backend::infrastructure::messaging::push::HttpPushProvider::from_env();
+    let push_job = tokio::spawn(async move {
+        loop {
+            match medi_cine_backend::jobs::push_dispatch::run_once(
+                &push_pool,
+                push_provider.as_ref().map(|provider| {
+                    provider as &dyn medi_cine_backend::infrastructure::messaging::push::PushTransport
+                }),
+                &push_config.allowed_hosts,
+                chrono::Utc::now(),
+            )
+            .await
+            {
+                Ok(true) => continue,
+                Err(_) => eprintln!("Push dispatch worker will retry after an error"),
+                Ok(false) => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    });
     let listener = TcpListener::bind(config.bind_addr).await?;
 
     println!("Listening on {}", listener.local_addr()?);
@@ -114,6 +137,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     expiry_job.abort();
     reconcile_job.abort();
     refund_job.abort();
+    push_job.abort();
 
     Ok(())
 }
