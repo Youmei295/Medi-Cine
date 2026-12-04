@@ -1,7 +1,8 @@
 // Types mirrored from docs/api/openapi.yaml (status: PROPOSED).
 // Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking),
-// UC06 (login), UC07 (admin movies), UC08 (admin rooms & seat layout),
-// UC09 (admin showtimes & cancellation), UC12 (staff admission) and UC19
+// UC05 (e-ticket), UC06 (login), UC07 (admin movies), UC08 (admin rooms &
+// seat layout), UC09 (admin showtimes & cancellation), UC12 (staff
+// admission) and UC19
 // (manual ticket lookup) are copied here. Keep field names identical to the
 // contract.
 
@@ -355,6 +356,36 @@ export interface Booking {
   ticketIssuanceStatus: 'NOT_REQUESTED' | 'PENDING' | 'READY' | 'RETRYING'
   resolutionStatus: 'NONE' | 'REQUIRED' | 'IN_PROGRESS' | 'RESOLVED'
   showtimeStatus: ShowtimeStatus
+}
+
+// ---- E-Tickets (UC05) ----
+export interface Ticket {
+  id: Id
+  bookingId: Id
+  movieId: Id
+  movieTitle: string
+  roomId: Id
+  roomName: string
+  showtimeId: Id
+  startsAt: Timestamp
+  seatId: Id
+  seatLabel: string
+  status: TicketStatus
+  qrText: string
+  qrImageUrl: string
+  usedAt: Timestamp | null
+}
+
+export interface TicketPending {
+  bookingId: Id
+  bookingStatus: 'SUCCESS'
+  ticketIssuanceStatus: 'PENDING' | 'RETRYING'
+  retryAfterSeconds: number
+}
+
+export interface TicketPage {
+  items: Ticket[]
+  nextCursor: string | null
 }
 
 // ---- Staff Admission & Ticket Lookup (UC12, UC19) ----
