@@ -1,4 +1,16 @@
-SHELL := /bin/bash
+ifeq ($(OS),Windows_NT)
+  ifneq ($(wildcard /bin/bash),)
+    SHELL := /bin/bash
+  else ifneq ($(wildcard C:/PROGRA~1/Git/bin/bash.exe),)
+    SHELL := C:/PROGRA~1/Git/bin/bash.exe
+  else ifneq ($(wildcard C:/msys64/usr/bin/bash.exe),)
+    SHELL := C:/msys64/usr/bin/bash.exe
+  else
+    SHELL := bash
+  endif
+else
+  SHELL := /bin/bash
+endif
 .PHONY: up down psql migrate seed seed-dev-auth reseed test test-upgrade reset
 
 up:
@@ -14,23 +26,23 @@ psql:
 	docker compose exec postgres psql -U "$${POSTGRES_USER:-medi_cine}" -d "$${POSTGRES_DB:-medi_cine}"
 
 migrate:
-	bash scripts/migrate.sh
+	$(SHELL) scripts/migrate.sh
 
 seed:
-	bash scripts/seed.sh
+	$(SHELL) scripts/seed.sh
 
 # Dev-only: real password hashes for the seeded accounts (see sql/dev/001_dev_accounts.sql).
 seed-dev-auth:
-	bash scripts/dev_accounts.sh
+	$(SHELL) scripts/dev_accounts.sh
 
 reseed:
-	bash scripts/seed.sh --reset
+	$(SHELL) scripts/seed.sh --reset
 
 test:
-	bash scripts/test_db.sh
+	$(SHELL) scripts/test_db.sh
 
 test-upgrade:
-	bash scripts/test_upgrade_v6.sh
+	$(SHELL) scripts/test_upgrade_v6.sh
 
 # Dev-only: destroys the named volume. Requires CONFIRM=yes
 reset:
