@@ -12,6 +12,7 @@ use crate::{
             notifications::{NotificationStore, PgNotificationStore},
             pricing::{PgPriceRuleStore, PriceRuleStore},
             promotions::{PgPromotionStore, PromotionStore},
+            push::{PgPushSubscriptionStore, PushSubscriptionStore},
             reports::{PgReportStore, ReportStore},
             tickets::{PgTicketStore, TicketStore},
         },
@@ -28,6 +29,7 @@ pub struct AppState {
     pub admission: Arc<dyn AdmissionStore>,
     pub pricing: Arc<dyn PriceRuleStore>,
     pub promotions: Arc<dyn PromotionStore>,
+    pub push: Arc<dyn PushSubscriptionStore>,
     pub reports: Arc<dyn ReportStore>,
     pub notifications: Arc<dyn NotificationStore>,
     pub(crate) payment_provider: Option<Arc<PaymentProvider>>,
@@ -41,6 +43,7 @@ impl AppState {
         let admission = Arc::new(PgAdmissionStore::new(pool.clone()));
         let pricing = Arc::new(PgPriceRuleStore::new(pool.clone()));
         let promotions = Arc::new(PgPromotionStore::new(pool.clone()));
+        let push = Arc::new(PgPushSubscriptionStore::from_env(pool.clone()));
         let reports = Arc::new(PgReportStore::new(pool.clone()));
         let notifications = Arc::new(PgNotificationStore::new(pool.clone()));
 
@@ -52,6 +55,7 @@ impl AppState {
             admission,
             pricing,
             promotions,
+            push,
             reports,
             notifications,
             payment_provider: PaymentProvider::from_env().map(Arc::new),
@@ -86,6 +90,11 @@ impl AppState {
 
     pub fn with_promotions(mut self, promotions: Arc<dyn PromotionStore>) -> Self {
         self.promotions = promotions;
+        self
+    }
+
+    pub fn with_push(mut self, push: Arc<dyn PushSubscriptionStore>) -> Self {
+        self.push = push;
         self
     }
 
