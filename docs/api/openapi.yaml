@@ -2319,7 +2319,7 @@ paths:
                 retrying a business-rule rejection.
               example: 3
         '422':
-          description: PROMOTION_INVALID / PROMOTION_INELIGIBLE / ZERO_PAYABLE_UNSUPPORTED / LIMIT_EXCEEDED / PAYMENT_BELOW_GATEWAY_MINIMUM
+          description: VALIDATION_ERROR / PROMOTION_INVALID / PROMOTION_INELIGIBLE / ZERO_PAYABLE_UNSUPPORTED / LIMIT_EXCEEDED / PAYMENT_BELOW_GATEWAY_MINIMUM
           content:
             application/json:
               schema:
@@ -2330,6 +2330,7 @@ paths:
                 details: []
                 requestId: req_demo_01
           x-error-codes:
+          - VALIDATION_ERROR
           - PROMOTION_INVALID
           - PROMOTION_INELIGIBLE
           - ZERO_PAYABLE_UNSUPPORTED

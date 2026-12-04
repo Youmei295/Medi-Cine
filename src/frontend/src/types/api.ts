@@ -333,13 +333,20 @@ export interface Quote {
   remainingSeconds: number
 }
 
+export interface BookingQuoteSnapshot extends Partial<Quote> {
+  subtotal: Money
+  discount: Money
+  total: Money
+  seatLabel?: string
+}
+
 export interface Booking {
   id: Id
   holdId: Id
   status: BookingStatus
   paymentStatus: PaymentStatus | null
   paymentId: Id | null
-  quoteSnapshot: Quote
+  quoteSnapshot: BookingQuoteSnapshot
   createdAt: Timestamp
   serverTime: Timestamp
   expiresAt: Timestamp

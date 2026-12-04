@@ -538,6 +538,9 @@ async fn uc11_production_router_reads_history_and_reports_database_outage(pool: 
     recovered_pool.close().await;
 }
 
+const IPN_SHOWTIME_LOCK_QUERY: &str =
+    "SELECT status FROM showtimes WHERE id = $1 FOR NO KEY UPDATE";
+
 async fn wait_for_blocked_query(pool: &PgPool, query_pattern: &str) {
     use std::time::Duration;
 
@@ -612,11 +615,7 @@ async fn expiry_worker_and_ipn_compete_at_the_deadline(pool: PgPool) {
     let worker = tokio::spawn(async move { hold_expiry::run_once(&expiry_pool, deadline).await });
     wait_for_blocked_query(&pool, "UPDATE bookings SET status = 'EXPIRED'%").await;
     let (reply, ()) = tokio::join!(fixture.callback(&callback), async {
-        wait_for_blocked_query(
-            &pool,
-            "SELECT status FROM showtimes WHERE id = % FOR UPDATE",
-        )
-        .await;
+        wait_for_blocked_query(&pool, IPN_SHOWTIME_LOCK_QUERY).await;
         gate.commit().await.unwrap();
     });
     assert!(worker.await.unwrap().unwrap());
@@ -714,11 +713,7 @@ async fn cancellation_http_fences_concurrent_signed_ipn(pool: PgPool) {
         )
         .await;
         tokio::join!(fixture.callback(&callback), async {
-            wait_for_blocked_query(
-                &pool,
-                "SELECT status FROM showtimes WHERE id = % FOR UPDATE",
-            )
-            .await;
+            wait_for_blocked_query(&pool, IPN_SHOWTIME_LOCK_QUERY).await;
             gate.commit().await.unwrap();
         })
     });

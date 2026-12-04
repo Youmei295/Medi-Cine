@@ -38,6 +38,6 @@ export function createBooking(holdId: Id, quoteId: Id, idempotencyKey: string): 
   return apiRequest('/bookings', { method: 'POST', body: { holdId, quoteId }, idempotencyKey })
 }
 
-export function getBooking(id: Id): Promise<Booking> {
-  return apiRequest(`/bookings/${encodeURIComponent(id)}`)
+export function getBooking(id: Id, signal?: AbortSignal): Promise<Booking> {
+  return apiRequest(`/bookings/${encodeURIComponent(id)}`, { signal })
 }
