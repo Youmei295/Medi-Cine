@@ -321,13 +321,20 @@ export interface Quote {
   remainingSeconds: number
 }
 
+export interface BookingQuoteSnapshot extends Partial<Quote> {
+  subtotal: Money
+  discount: Money
+  total: Money
+  seatLabel?: string
+}
+
 export interface Booking {
   id: Id
   holdId: Id
   status: BookingStatus
   paymentStatus: PaymentStatus | null
   paymentId: Id | null
-  quoteSnapshot: Quote
+  quoteSnapshot: BookingQuoteSnapshot
   createdAt: Timestamp
   serverTime: Timestamp
   expiresAt: Timestamp
@@ -336,6 +343,38 @@ export interface Booking {
   ticketIssuanceStatus: 'NOT_REQUESTED' | 'PENDING' | 'READY' | 'RETRYING'
   resolutionStatus: 'NONE' | 'REQUIRED' | 'IN_PROGRESS' | 'RESOLVED'
   showtimeStatus: ShowtimeStatus
+}
+
+// ---- E-Tickets (UC05) ----
+export type TicketStatus = 'UNUSED' | 'USED' | 'CANCELLED'
+
+export interface Ticket {
+  id: Id
+  bookingId: Id
+  movieId: Id
+  movieTitle: string
+  roomId: Id
+  roomName: string
+  showtimeId: Id
+  startsAt: Timestamp
+  seatId: Id
+  seatLabel: string
+  status: TicketStatus
+  qrText: string
+  qrImageUrl: string
+  usedAt: Timestamp | null
+}
+
+export interface TicketPending {
+  bookingId: Id
+  bookingStatus: 'SUCCESS'
+  ticketIssuanceStatus: 'PENDING' | 'RETRYING'
+  retryAfterSeconds: number
+}
+
+export interface TicketPage {
+  items: Ticket[]
+  nextCursor: string | null
 }
 
 // ---- Errors ----
