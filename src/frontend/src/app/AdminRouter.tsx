@@ -4,6 +4,7 @@ import {
   AdminLayout,
   AdminNotFoundPage,
   AdminWorkspacePlaceholder,
+  CheckInPage,
   MovieManagementPage,
   RoomLayoutEditor,
   ShowtimeSchedulerPage,
@@ -36,12 +37,7 @@ export const adminRoutes: RouteObject[] = [
         children: [
           {
             path: 'check-in',
-            element: screen(
-              'Soát vé tại rạp',
-              'UC12 và UC19',
-              'Huỳnh Vĩnh An (FS)',
-              'Quét mã QR, tra cứu thủ công mã vé và xác nhận vào rạp.',
-            ),
+            element: <CheckInPage />,
           },
           { path: '*', element: <AdminNotFoundPage /> },
         ],

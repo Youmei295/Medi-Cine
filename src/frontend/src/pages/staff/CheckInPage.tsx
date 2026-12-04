@@ -1,0 +1,1143 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { listAdminRoomsApi } from '../../api/adminRooms'
+import {
+  confirmAdmissionApi,
+  generateAdmissionAttemptId,
+  isValidOpaqueId,
+  listAdmissionShowtimesApi,
+  lookupTicketApi,
+  previewAdmissionApi,
+} from '../../api/admission'
+import { ApiHttpError, generateIdempotencyKey } from '../../api/client'
+import { listAllMoviesApi } from '../../api/discovery'
+import {
+  AdmissionAlertModal,
+  type AdmissionAlertScenario,
+} from '../../components/staff/AdmissionAlertModal'
+import { QrScannerView, type CameraStatus } from '../../components/staff/QrScannerView'
+import {
+  ShowtimePickerModal,
+  WindowHintBadge,
+} from '../../components/staff/ShowtimePickerModal'
+import {
+  ValidationResultPanel,
+  type ConfirmAdmissionState,
+  type ValidationPanelData,
+} from '../../components/staff/ValidationResultPanel'
+import {
+  Button,
+  DataTable,
+  ErrorState,
+  LoadingSkeleton,
+  Notice,
+  Panel,
+  StatusBadge,
+  type Column,
+} from '../../components/ui'
+import { formatTime, formatWeekdayDay } from '../../lib/format'
+import { usePageTitle } from '../../lib/pageTitle'
+import { useSession } from '../../lib/session'
+import type {
+  AdmissionPreview,
+  Movie,
+  ScreenFormat,
+  Showtime,
+  TicketLookup,
+} from '../../types/api'
+
+type ManualMode = 'admission' | 'lookup'
+
+interface SessionAdmissionRecord {
+  admissionId: string
+  attemptId: string
+  ticketId: string
+  movieTitle: string
+  seatLabel: string
+  recordedAt: string
+  replayed: boolean
+}
+
+const SHOWTIME_PAGE_SIZE = 18
+const WINDOW_BEFORE_MS = 30 * 60_000
+const WINDOW_AFTER_MS = 15 * 60_000
+
+const NON_RETRYABLE_ALERT_CODES = new Set([
+  'TICKET_ALREADY_USED',
+  'SHOWTIME_CANCELLED',
+  'OUTSIDE_ADMISSION_WINDOW',
+  'WRONG_SHOWTIME',
+  'TICKET_CANCELLED',
+  'UNPAID_TICKET',
+  'TICKET_NOT_FOUND',
+])
+
+function isNonRetryableAlertError(err: ApiHttpError): boolean {
+  return (err.status === 409 || err.status === 404) && NON_RETRYABLE_ALERT_CODES.has(err.body.code)
+}
+
+function isShowtimeInOpenWindow(showtime: Showtime, nowMs: number): boolean {
+  if (showtime.status !== 'ACTIVE' || showtime.cancellationStatus !== 'NONE') return false
+  const diffMs = nowMs - new Date(showtime.startsAt).getTime()
+  return diffMs >= -WINDOW_BEFORE_MS && diffMs < WINDOW_AFTER_MS
+}
+
+function pickInitialShowtime(items: Showtime[], nowMs: number): Showtime | null {
+  if (items.length === 0) return null
+  const inWindow = items.find((s) => isShowtimeInOpenWindow(s, nowMs))
+  if (inWindow) return inWindow
+  const firstActive = items.find((s) => s.status === 'ACTIVE' && s.cancellationStatus === 'NONE')
+  if (firstActive) return firstActive
+  return items[0]
+}
+
+function formatRecordedTime(iso: string): string {
+  return new Intl.DateTimeFormat('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).format(new Date(iso))
+}
+
+function describeShowtimesError(err: unknown): string {
+  if (err instanceof ApiHttpError) {
+    if (err.status === 401 || err.status === 403) {
+      return 'Phiên đăng nhập không có quyền nhân viên soát vé hoặc đã hết hạn.'
+    }
+    if (err.status === 400) {
+      return 'Tham số lọc ngày hoặc định dạng chiếu không hợp lệ.'
+    }
+    return err.body.message || 'Không thể tải danh sách suất chiếu.'
+  }
+  return 'Không thể kết nối tới máy chủ để tải danh sách suất chiếu.'
+}
+
+function describePreviewRequestError(err: unknown): string {
+  if (err instanceof ApiHttpError) {
+    if (err.status === 422) {
+      return err.body.message || 'Mã vé hoặc suất chiếu không đúng định dạng yêu cầu (từ 3 đến 2048 ký tự).'
+    }
+    if (err.status === 401 || err.status === 403) {
+      return 'Phiên làm việc đã hết hạn hoặc không có quyền soát vé.'
+    }
+    return `${err.status} ${err.body.code}: ${err.body.message}`
+  }
+  return 'Không kết nối được tới máy chủ khi kiểm tra vé. Vui lòng thử lại.'
+}
+
+function describeLookupError(err: unknown): { title: string; message: string } {
+  if (err instanceof ApiHttpError) {
+    if (err.status === 404 && err.body.code === 'TICKET_NOT_FOUND') {
+      return {
+        title: 'Không tìm thấy vé (404 TICKET_NOT_FOUND)',
+        message: 'Không có vé nào khớp với mã định danh bạn vừa nhập. Hãy kiểm tra lại từng ký tự.',
+      }
+    }
+    if (err.status === 422) {
+      return {
+        title: 'Mã vé không hợp lệ (422 VALIDATION_ERROR)',
+        message: 'Mã vé phải gồm 3 đến 64 ký tự chữ cái, số, dấu gạch dưới hoặc gạch ngang và bắt đầu bằng chữ cái hoặc số.',
+      }
+    }
+    if (err.status === 401 || err.status === 403) {
+      return {
+        title: `Không có quyền tra cứu (${err.status} ${err.body.code})`,
+        message: 'Vui lòng đăng nhập lại bằng tài khoản nhân viên hoặc quản trị viên.',
+      }
+    }
+    return {
+      title: `Tra cứu thất bại (${err.status} ${err.body.code})`,
+      message: err.body.message || 'Máy chủ không thể xử lý yêu cầu tra cứu.',
+    }
+  }
+  return {
+    title: 'Lỗi kết nối máy chủ',
+    message: 'Không thể kết nối tới máy chủ để tra cứu vé.',
+  }
+}
+
+export default function CheckInPage() {
+  usePageTitle('Soát vé vào rạp')
+  const { session } = useSession()
+  const isAdmin = session?.user.role === 'ADMIN'
+
+  const [dateFilter, setDateFilter] = useState('')
+  const [formatFilter, setFormatFilter] = useState<ScreenFormat | ''>('')
+  const [showtimesAttempt, setShowtimesAttempt] = useState(0)
+
+  const [showtimes, setShowtimes] = useState<Showtime[]>([])
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadedQueryKey, setLoadedQueryKey] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [showtimesError, setShowtimesError] = useState<string | null>(null)
+  const [moviesById, setMoviesById] = useState<Map<string, Movie>>(() => new Map())
+  const [roomsById, setRoomsById] = useState<Map<string, string>>(() => new Map())
+  const [roomNamesByShowtimeId, setRoomNamesByShowtimeId] = useState<Map<string, string>>(() => new Map())
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null)
+  const hasUserSelectedShowtimeRef = useRef(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+
+  const [manualMode, setManualMode] = useState<ManualMode>('admission')
+  const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
+  const [decodingFile, setDecodingFile] = useState(false)
+
+  // UC12 preview & confirm state
+  const [admissionInput, setAdmissionInput] = useState('')
+  const [previewFieldError, setPreviewFieldError] = useState<string | undefined>(undefined)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewData, setPreviewData] = useState<AdmissionPreview | null>(null)
+  const [boundTarget, setBoundTarget] = useState<{ showtimeId: string; ticketIdentifier: string } | null>(null)
+  const [confirmState, setConfirmState] = useState<ConfirmAdmissionState | null>(null)
+
+  // Alert guidance dialog state
+  const [alertOpen, setAlertOpen] = useState(false)
+  const [alertScenario, setAlertScenario] = useState<AdmissionAlertScenario | null>(null)
+
+  // UC19 read-only manual lookup state
+  const [lookupInput, setLookupInput] = useState('')
+  const [lookupFieldError, setLookupFieldError] = useState<string | undefined>(undefined)
+  const [lookupLoading, setLookupLoading] = useState(false)
+  const [lookupError, setLookupError] = useState<{ title: string; message: string } | null>(null)
+  const [lookupData, setLookupData] = useState<TicketLookup | null>(null)
+
+  // In-memory session check-in history (no QR secrets stored)
+  const [sessionHistory, setSessionHistory] = useState<SessionAdmissionRecord[]>([])
+  const [historyExpanded, setHistoryExpanded] = useState(false)
+
+  const loadMoreControllerRef = useRef<AbortController | null>(null)
+  const previewControllerRef = useRef<AbortController | null>(null)
+  const lookupControllerRef = useRef<AbortController | null>(null)
+  const activeAttemptIdRef = useRef<string | null>(null)
+  const manualInputRef = useRef<HTMLInputElement | null>(null)
+  const qrFileTriggerRef = useRef<(() => void) | null>(null)
+
+  const showtimesRef = useRef<Showtime[]>(showtimes)
+  const moviesByIdRef = useRef<Map<string, Movie>>(moviesById)
+  const roomsByIdRef = useRef<Map<string, string>>(roomsById)
+  const roomNamesByShowtimeIdRef = useRef<Map<string, string>>(roomNamesByShowtimeId)
+
+  useEffect(() => {
+    showtimesRef.current = showtimes
+    moviesByIdRef.current = moviesById
+    roomsByIdRef.current = roomsById
+    roomNamesByShowtimeIdRef.current = roomNamesByShowtimeId
+  }, [showtimes, moviesById, roomsById, roomNamesByShowtimeId])
+
+  const manualInputId = useId()
+  const historyRegionId = useId()
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 30_000)
+    return () => {
+      window.clearInterval(timer)
+      activeAttemptIdRef.current = null
+      loadMoreControllerRef.current?.abort()
+      previewControllerRef.current?.abort()
+      lookupControllerRef.current?.abort()
+    }
+  }, [])
+
+  // Load room names if user has ADMIN role (staff lacks /admin/rooms permission and learns rooms from ticket results)
+  useEffect(() => {
+    if (!isAdmin) return
+    const controller = new AbortController()
+    listAdminRoomsApi({ limit: 100 }, controller.signal)
+      .then((page) => {
+        if (controller.signal.aborted) return
+        setRoomsById((prev) => {
+          const next = new Map(prev)
+          for (const room of page.items) {
+            next.set(room.id, room.name)
+          }
+          return next
+        })
+      })
+      .catch(() => {
+        /* Fallback cleanly to start time + format badge when room listing is unavailable. */
+      })
+    return () => controller.abort()
+  }, [isAdmin])
+
+  const queryKey = `${dateFilter}|${formatFilter}|${showtimesAttempt}`
+  const showtimesLoading = loadedQueryKey !== queryKey
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadMoreControllerRef.current?.abort()
+
+    const loadShowtimes = listAdmissionShowtimesApi(
+      {
+        limit: SHOWTIME_PAGE_SIZE,
+        date: dateFilter || undefined,
+        format: formatFilter || undefined,
+      },
+      controller.signal,
+    )
+
+    const loadMovies = listAllMoviesApi({}, controller.signal).catch(() => [] as Movie[])
+
+    Promise.all([loadShowtimes, loadMovies])
+      .then(([page, movies]) => {
+        if (controller.signal.aborted) return
+        const fetchedAt = Date.now()
+        setNowMs(fetchedAt)
+        setShowtimesError(null)
+        setShowtimes(page.items)
+        setNextCursor(page.nextCursor)
+        setMoviesById((prev) => {
+          if (movies.length === 0 && prev.size > 0) return prev
+          const map = new Map<string, Movie>()
+          for (const m of movies) map.set(m.id, m)
+          return map
+        })
+
+        setSelectedShowtime((prev) => {
+          if (prev) {
+            const refreshed = page.items.find((s) => s.id === prev.id)
+            if (refreshed) return refreshed
+            if (hasUserSelectedShowtimeRef.current) return prev
+          }
+          return pickInitialShowtime(page.items, fetchedAt)
+        })
+        setLoadedQueryKey(queryKey)
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return
+        setShowtimesError(describeShowtimesError(err))
+        setLoadedQueryKey(queryKey)
+      })
+
+    return () => controller.abort()
+  }, [dateFilter, formatFilter, showtimesAttempt, queryKey])
+
+  const learnRoomFromTicket = useCallback((ticket: TicketLookup | null) => {
+    if (!ticket || !ticket.roomName) return
+    setRoomNamesByShowtimeId((prev) => {
+      if (prev.get(ticket.showtimeId) === ticket.roomName) return prev
+      const next = new Map(prev)
+      next.set(ticket.showtimeId, ticket.roomName)
+      return next
+    })
+    const matchedShowtime = showtimesRef.current.find((s) => s.id === ticket.showtimeId)
+    if (matchedShowtime) {
+      setRoomsById((prev) => {
+        if (prev.get(matchedShowtime.roomId) === ticket.roomName) return prev
+        const next = new Map(prev)
+        next.set(matchedShowtime.roomId, ticket.roomName)
+        return next
+      })
+    }
+  }, [])
+
+  const getShowtimeSummary = useCallback((showtimeId: string): string => {
+    const found = showtimesRef.current.find((s) => s.id === showtimeId)
+    if (!found) return `Suất ${showtimeId.slice(0, 8)}`
+    const title = moviesByIdRef.current.get(found.movieId)?.title ?? `Phim (${found.movieId.slice(0, 8)})`
+    const room = roomsByIdRef.current.get(found.roomId) ?? roomNamesByShowtimeIdRef.current.get(found.id)
+    return room
+      ? `${title}, ${formatTime(found.startsAt)}, ${room}`
+      : `${title}, ${formatTime(found.startsAt)}, ${found.format}`
+  }, [])
+
+  const getMovieLabel = useCallback((showtimeId: string): string => {
+    const found = showtimesRef.current.find((s) => s.id === showtimeId)
+    if (!found) return `Suất ${showtimeId.slice(0, 8)}`
+    return moviesByIdRef.current.get(found.movieId)?.title ?? `Phim ${found.movieId.slice(0, 8)}`
+  }, [])
+
+  const focusManualInput = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      manualInputRef.current?.focus()
+    })
+  }, [])
+
+  async function handleLoadMore() {
+    if (!nextCursor || loadingMore) return
+    loadMoreControllerRef.current?.abort()
+    const controller = new AbortController()
+    loadMoreControllerRef.current = controller
+    setLoadingMore(true)
+    setShowtimesError(null)
+    try {
+      const page = await listAdmissionShowtimesApi(
+        {
+          limit: SHOWTIME_PAGE_SIZE,
+          cursor: nextCursor,
+          date: dateFilter || undefined,
+          format: formatFilter || undefined,
+        },
+        controller.signal,
+      )
+      if (controller.signal.aborted) return
+      setShowtimes((prev) => {
+        const seen = new Set(prev.map((s) => s.id))
+        const next = [...prev]
+        for (const item of page.items) {
+          if (!seen.has(item.id)) next.push(item)
+        }
+        return next
+      })
+      setNextCursor(page.nextCursor)
+    } catch (err) {
+      if (controller.signal.aborted) return
+      setShowtimesError(describeShowtimesError(err))
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoadingMore(false)
+      }
+    }
+  }
+
+  const runPreview = useCallback(
+    async (showtimeId: string, rawIdentifier: string) => {
+      const trimmed = rawIdentifier.trim()
+      if (trimmed.length < 3 || trimmed.length > 2048) {
+        setPreviewFieldError('Mã vé hoặc chuỗi QR phải dài từ 3 đến 2048 ký tự.')
+        return
+      }
+
+      previewControllerRef.current?.abort()
+      const controller = new AbortController()
+      previewControllerRef.current = controller
+      activeAttemptIdRef.current = null
+
+      setPreviewFieldError(undefined)
+      setPreviewError(null)
+      setPreviewData(null)
+      setConfirmState(null)
+      setAlertOpen(false)
+      setAlertScenario(null)
+      setBoundTarget({ showtimeId, ticketIdentifier: trimmed })
+      setPreviewLoading(true)
+
+      try {
+        const preview = await previewAdmissionApi(
+          { showtimeId, ticketIdentifier: trimmed },
+          controller.signal,
+        )
+        if (controller.signal.aborted) return
+        learnRoomFromTicket(preview.ticket)
+        setPreviewData(preview)
+        if (preview.result === 'VALID') {
+          const nextAttemptId = generateAdmissionAttemptId()
+          activeAttemptIdRef.current = nextAttemptId
+          setConfirmState({
+            attemptId: nextAttemptId,
+            idempotencyKey: generateIdempotencyKey('admission'),
+            busy: false,
+            error: null,
+            result: null,
+          })
+        } else {
+          activeAttemptIdRef.current = null
+          setConfirmState(null)
+          setAlertScenario({
+            kind: 'preview',
+            preview,
+            ticketIdentifier: trimmed,
+            selectedShowtimeSummary: getShowtimeSummary(showtimeId),
+          })
+          setAlertOpen(true)
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setPreviewError(describePreviewRequestError(err))
+      } finally {
+        if (!controller.signal.aborted) {
+          setPreviewLoading(false)
+        }
+      }
+    },
+    [getShowtimeSummary, learnRoomFromTicket],
+  )
+
+  const handleQrDetected = useCallback(
+    (decodedText: string) => {
+      setManualMode('admission')
+      setAdmissionInput(decodedText)
+      setPreviewFieldError(undefined)
+      if (!selectedShowtime) {
+        setPreviewError('Vui lòng chọn suất chiếu trước khi kiểm tra mã QR.')
+        return
+      }
+      void runPreview(selectedShowtime.id, decodedText)
+    },
+    [runPreview, selectedShowtime],
+  )
+
+  const handleConfirmAdmission = useCallback(async () => {
+    if (!boundTarget || !confirmState || confirmState.busy || confirmState.result) return
+    const currentAttemptId = confirmState.attemptId
+    const currentIdempotencyKey = confirmState.idempotencyKey
+    const currentTarget = boundTarget
+    const ticketInfo = previewData?.ticket
+
+    setConfirmState((prev) =>
+      prev && prev.attemptId === currentAttemptId ? { ...prev, busy: true, error: null } : prev,
+    )
+    try {
+      const res = await confirmAdmissionApi(
+        {
+          attemptId: currentAttemptId,
+          showtimeId: currentTarget.showtimeId,
+          ticketIdentifier: currentTarget.ticketIdentifier,
+        },
+        currentIdempotencyKey,
+      )
+      if (activeAttemptIdRef.current !== currentAttemptId) return
+      setConfirmState((prev) =>
+        prev && prev.attemptId === currentAttemptId ? { ...prev, busy: false, error: null, result: res } : prev,
+      )
+
+      setSessionHistory((prev) => {
+        const nextEntry: SessionAdmissionRecord = {
+          admissionId: res.admission.id,
+          attemptId: res.admission.attemptId,
+          ticketId: res.admission.ticketId,
+          movieTitle: ticketInfo?.movieTitle ?? getMovieLabel(res.admission.showtimeId),
+          seatLabel: ticketInfo?.seatLabel ?? 'Chưa rõ',
+          recordedAt: res.admission.recordedAt,
+          replayed: res.replayed,
+        }
+        const filtered = prev.filter((item) => item.admissionId !== nextEntry.admissionId)
+        return [nextEntry, ...filtered]
+      })
+    } catch (err) {
+      if (activeAttemptIdRef.current !== currentAttemptId) return
+      const httpErr =
+        err instanceof ApiHttpError
+          ? err
+          : new ApiHttpError(503, {
+              code: 'SERVICE_UNAVAILABLE',
+              message: 'Không thể kết nối tới máy chủ.',
+              details: [],
+              requestId: generateIdempotencyKey('req_client'),
+            })
+      setConfirmState((prev) =>
+        prev && prev.attemptId === currentAttemptId ? { ...prev, busy: false, error: httpErr } : prev,
+      )
+      if (isNonRetryableAlertError(httpErr)) {
+        setAlertScenario({
+          kind: 'confirm_error',
+          error: httpErr,
+          preview: previewData,
+          ticketIdentifier: currentTarget.ticketIdentifier,
+          selectedShowtimeSummary: getShowtimeSummary(currentTarget.showtimeId),
+        })
+        setAlertOpen(true)
+      }
+    }
+  }, [boundTarget, confirmState, getMovieLabel, getShowtimeSummary, previewData])
+
+  const handleResetAdmission = useCallback(() => {
+    previewControllerRef.current?.abort()
+    activeAttemptIdRef.current = null
+    setAdmissionInput('')
+    setPreviewFieldError(undefined)
+    setPreviewError(null)
+    setPreviewData(null)
+    setBoundTarget(null)
+    setConfirmState(null)
+    setAlertOpen(false)
+    setAlertScenario(null)
+    focusManualInput()
+  }, [focusManualInput])
+
+  const runLookup = useCallback(
+    async (rawId: string) => {
+      const trimmed = rawId.trim()
+      if (!isValidOpaqueId(trimmed)) {
+        setLookupFieldError(
+          'Mã vé không hợp lệ. Mã phải dài từ 3 đến 64 ký tự (chữ cái, số, "_" hoặc "-") và bắt đầu bằng chữ cái hoặc số.',
+        )
+        return
+      }
+
+      lookupControllerRef.current?.abort()
+      const controller = new AbortController()
+      lookupControllerRef.current = controller
+
+      setLookupFieldError(undefined)
+      setLookupError(null)
+      setLookupData(null)
+      setLookupLoading(true)
+
+      try {
+        const ticket = await lookupTicketApi({ ticketIdentifier: trimmed }, controller.signal)
+        if (controller.signal.aborted) return
+        learnRoomFromTicket(ticket)
+        setLookupData(ticket)
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setLookupError(describeLookupError(err))
+      } finally {
+        if (!controller.signal.aborted) {
+          setLookupLoading(false)
+        }
+      }
+    },
+    [learnRoomFromTicket],
+  )
+
+  const handleResetLookup = useCallback(() => {
+    lookupControllerRef.current?.abort()
+    setLookupInput('')
+    setLookupFieldError(undefined)
+    setLookupError(null)
+    setLookupData(null)
+    focusManualInput()
+  }, [focusManualInput])
+
+  const handleSwitchLookupToAdmission = useCallback(
+    (ticketId: string) => {
+      if (!selectedShowtime) return
+      setManualMode('admission')
+      setAdmissionInput(ticketId)
+      void runPreview(selectedShowtime.id, ticketId)
+    },
+    [runPreview, selectedShowtime],
+  )
+
+  const handleLookupFromPreview = useCallback(
+    (ticketId: string) => {
+      setAlertOpen(false)
+      setManualMode('lookup')
+      setLookupInput(ticketId)
+      void runLookup(ticketId)
+    },
+    [runLookup],
+  )
+
+  function handleManualSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (manualMode === 'lookup') {
+      void runLookup(lookupInput)
+      return
+    }
+    if (!selectedShowtime) {
+      setPreviewError('Vui lòng chọn một suất chiếu ở thanh phía trên trước khi kiểm tra vé.')
+      return
+    }
+    void runPreview(selectedShowtime.id, admissionInput)
+  }
+
+  function handleSelectShowtime(showtime: Showtime) {
+    hasUserSelectedShowtimeRef.current = true
+    previewControllerRef.current?.abort()
+    activeAttemptIdRef.current = null
+    setSelectedShowtime(showtime)
+    setPreviewError(null)
+    setPreviewData(null)
+    setConfirmState(null)
+    setBoundTarget(null)
+    setAlertOpen(false)
+    setAlertScenario(null)
+    setPickerOpen(false)
+    focusManualInput()
+  }
+
+  function handleClosePicker() {
+    setPickerOpen(false)
+    focusManualInput()
+  }
+
+  const handleOpenShowtimePickerFromModal = useCallback(() => {
+    setAlertOpen(false)
+    setPickerOpen(true)
+  }, [])
+
+  const handleCloseAlertModal = useCallback(() => {
+    setAlertOpen(false)
+    focusManualInput()
+  }, [focusManualInput])
+
+  const handleFocusManualFromAlert = useCallback(() => {
+    setAlertOpen(false)
+    setManualMode('admission')
+    focusManualInput()
+  }, [focusManualInput])
+
+  const handleReopenAlertModal = useCallback(() => {
+    if (alertScenario) {
+      setAlertOpen(true)
+      return
+    }
+    if (previewData && previewData.result !== 'VALID' && boundTarget) {
+      setAlertScenario({
+        kind: 'preview',
+        preview: previewData,
+        ticketIdentifier: boundTarget.ticketIdentifier,
+        selectedShowtimeSummary: getShowtimeSummary(boundTarget.showtimeId),
+      })
+      setAlertOpen(true)
+    }
+  }, [alertScenario, boundTarget, getShowtimeSummary, previewData])
+
+  const hasFilters = Boolean(dateFilter || formatFilter)
+
+  const selectedMovieTitle = selectedShowtime
+    ? moviesById.get(selectedShowtime.movieId)?.title ?? `Phim (${selectedShowtime.movieId.slice(0, 8)})`
+    : null
+  const selectedRoomLabel = selectedShowtime
+    ? roomsById.get(selectedShowtime.roomId) ?? roomNamesByShowtimeId.get(selectedShowtime.id) ?? null
+    : null
+  const selectedIsCancelled =
+    selectedShowtime !== null &&
+    (selectedShowtime.status === 'CANCELLED' || selectedShowtime.cancellationStatus !== 'NONE')
+
+  const selectedShowtimeSummary = selectedShowtime
+    ? selectedRoomLabel
+      ? `${selectedMovieTitle}, ${formatTime(selectedShowtime.startsAt)}, ${selectedRoomLabel}`
+      : `${selectedMovieTitle}, ${formatTime(selectedShowtime.startsAt)}, ${selectedShowtime.format}`
+    : null
+
+  const openWindowIso = selectedShowtime
+    ? new Date(new Date(selectedShowtime.startsAt).getTime() - WINDOW_BEFORE_MS).toISOString()
+    : null
+  const closeWindowIso = selectedShowtime
+    ? new Date(new Date(selectedShowtime.startsAt).getTime() + WINDOW_AFTER_MS).toISOString()
+    : null
+
+  const scannerPaused =
+    pickerOpen || alertOpen || manualMode !== 'admission' || previewLoading || Boolean(previewData)
+
+  const cameraStatusLabel =
+    cameraStatus === 'starting'
+      ? 'Đang khởi động'
+      : cameraStatus === 'active'
+        ? scannerPaused
+          ? 'Đang tạm dừng'
+          : 'Đang quét mã'
+        : 'Camera đang tắt'
+
+  const resultStatusTag =
+    manualMode === 'lookup'
+      ? lookupLoading
+        ? 'Đang kiểm tra'
+        : lookupError
+          ? 'Không tìm thấy'
+          : lookupData
+            ? 'Tra cứu chỉ đọc'
+            : 'Chưa có kết quả'
+      : previewLoading
+        ? 'Đang kiểm tra'
+        : previewError
+          ? 'Không thể kiểm tra'
+          : confirmState?.result
+            ? 'Đã xác nhận'
+            : previewData?.result === 'VALID'
+              ? 'Chờ xác nhận'
+              : previewData
+                ? 'Không thể xác nhận'
+                : 'Chưa có kết quả'
+
+  const admissionPanelData: ValidationPanelData | null = previewData
+    ? {
+        mode: 'preview',
+        preview: previewData,
+        ticketIdentifier: boundTarget?.ticketIdentifier ?? admissionInput.trim(),
+        selectedShowtimeSummary,
+        confirmState,
+        onConfirm: () => void handleConfirmAdmission(),
+        onReset: handleResetAdmission,
+        onOpenShowtimePicker: () => setPickerOpen(true),
+        onLookupTicket: handleLookupFromPreview,
+        onFocusManualInput: focusManualInput,
+        onOpenAlertModal: handleReopenAlertModal,
+      }
+    : null
+
+  const lookupPanelData: ValidationPanelData | null = lookupData
+    ? {
+        mode: 'lookup',
+        lookup: lookupData,
+        hasSelectedShowtime: Boolean(selectedShowtime),
+        onCheckAdmission: handleSwitchLookupToAdmission,
+        onReset: handleResetLookup,
+      }
+    : null
+
+  const activeInputValue = manualMode === 'admission' ? admissionInput : lookupInput
+  const activeFieldError = manualMode === 'admission' ? previewFieldError : lookupFieldError
+  const activeLoading = manualMode === 'admission' ? previewLoading : lookupLoading
+
+  const historyColumns: Column<SessionAdmissionRecord>[] = useMemo(
+    () => [
+      {
+        key: 'ticketId',
+        header: 'Mã vé',
+        tabular: true,
+        render: (row) => <span className="font-semibold text-screen">{row.ticketId}</span>,
+      },
+      {
+        key: 'movieTitle',
+        header: 'Phim',
+        render: (row) => <span className="text-screen">{row.movieTitle}</span>,
+      },
+      {
+        key: 'seatLabel',
+        header: 'Ghế',
+        tabular: true,
+        render: (row) => <span className="font-semibold text-lamp">{row.seatLabel}</span>,
+      },
+      {
+        key: 'recordedAt',
+        header: 'Thời điểm ghi nhận',
+        tabular: true,
+        render: (row) => <span className="text-dust">{formatRecordedTime(row.recordedAt)}</span>,
+      },
+      {
+        key: 'status',
+        header: 'Trạng thái',
+        render: (row) => (
+          <StatusBadge
+            status={row.replayed ? 'PENDING' : 'VALID'}
+            labelOverride={row.replayed ? 'Ghi nhận trùng khóa' : 'Ghi nhận mới'}
+          />
+        ),
+      },
+    ],
+    [],
+  )
+
+  const latestHistory = sessionHistory[0] ?? null
+
+  return (
+    <div className="grid min-w-0 gap-5">
+      {/* 1. Compact Header */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="display-wide text-step-3 font-bold text-screen">Soát vé vào rạp</h1>
+          <p className="mt-1 text-dust">Chọn suất chiếu, sau đó quét hoặc nhập mã vé của khách.</p>
+        </div>
+        <Button variant="ghost" size="sm" onClick={() => setShowtimesAttempt((n) => n + 1)}>
+          Làm mới suất chiếu
+        </Button>
+      </header>
+
+      {/* 2. Selected Showtime Bar */}
+      <section aria-label="Suất chiếu đang chọn" className="grid min-w-0 gap-3">
+        {showtimesLoading && showtimes.length === 0 ? (
+          <LoadingSkeleton rows={1} label="Đang tải danh sách suất chiếu soát vé" />
+        ) : showtimesError && showtimes.length === 0 ? (
+          <ErrorState
+            title="Không tải được danh sách suất chiếu"
+            description={showtimesError}
+            onRetry={() => setShowtimesAttempt((n) => n + 1)}
+          />
+        ) : !selectedShowtime ? (
+          <Panel compact className="flex min-w-0 flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="font-semibold text-screen">Chưa có suất chiếu phù hợp</p>
+              <p className="mt-0.5 text-caption text-dust">
+                {hasFilters
+                  ? 'Không tìm thấy suất chiếu khớp với bộ lọc hiện tại.'
+                  : 'Hiện chưa có suất chiếu nào trong hệ thống.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+                Đổi bộ lọc
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setShowtimesAttempt((n) => n + 1)}>
+                Làm mới
+              </Button>
+            </div>
+          </Panel>
+        ) : (
+          <Panel compact className="flex min-w-0 flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4">
+              <div className="shrink-0 rounded-control bg-lamp px-3 py-2 text-step-0 font-bold tabular text-house">
+                {selectedRoomLabel ?? `${formatTime(selectedShowtime.startsAt)}, ${selectedShowtime.format}`}
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-caption text-dust">Suất chiếu đang chọn</p>
+                <p
+                  className="truncate text-step-1 font-bold text-screen"
+                  title={`${selectedMovieTitle}, ${formatTime(selectedShowtime.startsAt)}, ${selectedShowtime.format}`}
+                >
+                  {selectedMovieTitle}, {formatTime(selectedShowtime.startsAt)}, {selectedShowtime.format}
+                </p>
+                {openWindowIso && closeWindowIso && (
+                  <p className="tabular text-caption text-dust">
+                    {formatWeekdayDay(selectedShowtime.startsAt)}, cổng nhận khách {formatTime(openWindowIso)} đến{' '}
+                    {formatTime(closeWindowIso)}
+                  </p>
+                )}
+              </div>
+
+              <WindowHintBadge showtime={selectedShowtime} nowMs={nowMs} />
+            </div>
+
+            <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+              Đổi suất chiếu
+            </Button>
+          </Panel>
+        )}
+
+        {selectedShowtime && selectedIsCancelled && (
+          <Notice tone="error" title={`Suất chiếu đã bị huỷ: ${selectedMovieTitle}`}>
+            Suất chiếu lúc <span className="tabular font-semibold">{formatTime(selectedShowtime.startsAt)}</span> (
+            {formatWeekdayDay(selectedShowtime.startsAt)}) đã bị huỷ. Mọi yêu cầu vào rạp cho suất này đều bị chặn.
+          </Notice>
+        )}
+      </section>
+
+      {/* 3. Main 2-Column Workspace */}
+      <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-2">
+        {/* Left Panel: QR Scanner + Manual Input */}
+        <Panel className="flex min-w-0 flex-col gap-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="display-wide text-step-1 font-bold text-screen">Quét mã vé</h2>
+              <p className="mt-0.5 text-caption text-dust">Đưa mã QR của khách vào khung hình.</p>
+            </div>
+            <span className="shrink-0 text-caption text-dust">{cameraStatusLabel}</span>
+          </div>
+
+          <QrScannerView
+            onDetected={handleQrDetected}
+            paused={scannerPaused}
+            disabled={!selectedShowtime}
+            onStatusChange={setCameraStatus}
+            onDecodingFileChange={setDecodingFile}
+            fileTriggerRef={qrFileTriggerRef}
+          />
+
+          {/* Manual Input Section */}
+          <div className="border-t border-aisle pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor={manualInputId} className="font-semibold text-screen">
+                Nhập mã vé thủ công
+              </label>
+
+              <div
+                role="group"
+                aria-label="Chế độ nhập thủ công"
+                className="inline-flex rounded-control border border-seat-line bg-house p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={manualMode === 'admission'}
+                  onClick={() => setManualMode('admission')}
+                  className={`rounded-seat px-2.5 py-1 text-caption font-semibold transition-colors ${
+                    manualMode === 'admission' ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
+                  }`}
+                >
+                  Soát vào rạp
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={manualMode === 'lookup'}
+                  onClick={() => setManualMode('lookup')}
+                  className={`rounded-seat px-2.5 py-1 text-caption font-semibold transition-colors ${
+                    manualMode === 'lookup' ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
+                  }`}
+                >
+                  Tra cứu chỉ đọc
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={handleManualSubmit} className="mt-2">
+              <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                <input
+                  ref={manualInputRef}
+                  id={manualInputId}
+                  type="text"
+                  value={activeInputValue}
+                  onChange={(e) => {
+                    if (manualMode === 'admission') {
+                      setAdmissionInput(e.target.value)
+                      if (previewFieldError) setPreviewFieldError(undefined)
+                    } else {
+                      setLookupInput(e.target.value)
+                      if (lookupFieldError) setLookupFieldError(undefined)
+                    }
+                  }}
+                  aria-invalid={activeFieldError ? true : undefined}
+                  placeholder={
+                    manualMode === 'admission'
+                      ? 'Nhập hoặc quét mã vé vào đây'
+                      : 'Nhập mã định danh vé (ví dụ: tkt_demo_01)'
+                  }
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={`h-11 min-w-0 flex-1 rounded-control border bg-house px-3.5 text-screen placeholder:text-dust/70 disabled:cursor-not-allowed disabled:bg-aisle/50 disabled:text-dust ${
+                    activeFieldError ? 'border-velvet' : 'border-seat-line'
+                  }`}
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  className="h-11 shrink-0"
+                  disabled={manualMode === 'admission' && !selectedShowtime}
+                  busy={activeLoading}
+                  busyLabel={manualMode === 'admission' ? 'Đang kiểm tra…' : 'Đang tra cứu…'}
+                >
+                  {manualMode === 'admission' ? 'Kiểm tra vé' : 'Tra cứu vé'}
+                </Button>
+              </div>
+
+              {activeFieldError && <p className="mt-1.5 text-caption text-velvet">{activeFieldError}</p>}
+
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-caption text-dust">
+                <span>
+                  {manualMode === 'admission'
+                    ? 'Nhấn Enter để kiểm tra.'
+                    : 'Chỉ đọc dữ liệu, không đổi trạng thái vé.'}
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={!selectedShowtime || decodingFile}
+                    onClick={() => qrFileTriggerRef.current?.()}
+                    className="font-semibold text-screen hover:text-lamp disabled:cursor-not-allowed disabled:text-dust/60"
+                  >
+                    {decodingFile ? 'Đang đọc ảnh…' : 'Chọn ảnh mã QR'}
+                  </button>
+                  {activeInputValue.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={activeLoading}
+                      onClick={() => {
+                        if (manualMode === 'admission') {
+                          setAdmissionInput('')
+                          setPreviewFieldError(undefined)
+                        } else {
+                          setLookupInput('')
+                          setLookupFieldError(undefined)
+                        }
+                      }}
+                      className="font-semibold text-dust hover:text-screen disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Xoá
+                    </button>
+                  )}
+                </div>
+              </div>
+            </form>
+          </div>
+        </Panel>
+
+        {/* Right Panel: Validation / Lookup Result */}
+        <Panel className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="display-wide text-step-1 font-bold text-screen">Kết quả kiểm tra</h2>
+              <p className="mt-0.5 text-caption text-dust">
+                Thông tin vé và thao tác xác nhận sẽ hiển thị tại đây.
+              </p>
+            </div>
+            <span className="shrink-0 text-caption text-dust">{resultStatusTag}</span>
+          </div>
+
+          {manualMode === 'admission' ? (
+            <ValidationResultPanel
+              loading={previewLoading}
+              error={previewError ? { message: previewError } : null}
+              onRetryRequest={
+                selectedShowtime && admissionInput.trim().length >= 3
+                  ? () => void runPreview(selectedShowtime.id, admissionInput)
+                  : undefined
+              }
+              data={admissionPanelData}
+            />
+          ) : (
+            <ValidationResultPanel
+              loading={lookupLoading}
+              error={lookupError}
+              onRetryRequest={
+                lookupInput.trim().length >= 3 ? () => void runLookup(lookupInput) : undefined
+              }
+              data={lookupPanelData}
+            />
+          )}
+        </Panel>
+      </div>
+
+      {/* 4. Compact Recent History Bar */}
+      <Panel compact className="min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h3 className="display-wide text-step-1 font-bold text-screen">Lịch sử gần đây</h3>
+            <p className="mt-0.5 text-caption text-dust">
+              {latestHistory
+                ? `Đã xác nhận ${sessionHistory.length} lượt trong phiên này. Gần nhất: ${latestHistory.movieTitle}, ghế ${latestHistory.seatLabel} lúc ${formatRecordedTime(latestHistory.recordedAt)}.`
+                : 'Chưa có lượt xác nhận trong phiên này.'}
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-expanded={historyExpanded}
+            aria-controls={historyRegionId}
+            onClick={() => setHistoryExpanded((v) => !v)}
+          >
+            {historyExpanded ? 'Thu gọn lịch sử' : 'Xem lịch sử phiên'}
+          </Button>
+        </div>
+
+        {historyExpanded && (
+          <div id={historyRegionId} className="mt-4 min-w-0 border-t border-aisle pt-4">
+            {sessionHistory.length === 0 ? (
+              <p className="text-caption text-dust">
+                Chưa có lượt xác nhận nào trong phiên làm việc hiện tại. Lịch sử chỉ lưu tạm trên trang và không lưu nội dung mã QR.
+              </p>
+            ) : (
+              <DataTable
+                columns={historyColumns}
+                rows={sessionHistory}
+                rowKey={(row) => row.admissionId}
+                caption="Danh sách vé đã xác nhận vào rạp trong phiên làm việc"
+              />
+            )}
+          </div>
+        )}
+      </Panel>
+
+      {/* Modals: render AdmissionAlertModal first so its close() effect runs before ShowtimePickerModal.showModal() on transition */}
+      <AdmissionAlertModal
+        open={alertOpen}
+        scenario={alertScenario}
+        onClose={handleCloseAlertModal}
+        onResetScan={handleResetAdmission}
+        onOpenShowtimePicker={handleOpenShowtimePickerFromModal}
+        onFocusManualInput={handleFocusManualFromAlert}
+      />
+
+      <ShowtimePickerModal
+        open={pickerOpen}
+        onClose={handleClosePicker}
+        showtimes={showtimes}
+        loading={showtimesLoading}
+        loadingMore={loadingMore}
+        error={showtimesError}
+        nextCursor={nextCursor}
+        selectedShowtimeId={selectedShowtime?.id ?? null}
+        moviesById={moviesById}
+        roomsById={roomsById}
+        roomNamesByShowtimeId={roomNamesByShowtimeId}
+        nowMs={nowMs}
+        dateFilter={dateFilter}
+        formatFilter={formatFilter}
+        onDateFilterChange={setDateFilter}
+        onFormatFilterChange={setFormatFilter}
+        onClearFilters={() => {
+          setDateFilter('')
+          setFormatFilter('')
+        }}
+        onRefresh={() => setShowtimesAttempt((n) => n + 1)}
+        onLoadMore={() => void handleLoadMore()}
+        onSelectShowtime={handleSelectShowtime}
+      />
+    </div>
+  )
+}
