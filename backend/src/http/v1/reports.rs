@@ -139,7 +139,12 @@ impl ReportStore for PgReportStore {
                             WHERE p.refund_status = 'REFUNDED'
                         ), 0)::bigint AS refunded_amount,
                         COALESCE(SUM(p.amount) FILTER (
-                            WHERE p.status = 'PENDING' AND p.verification_status <> 'VERIFIED'
+                            WHERE NOT (p.verification_status = 'VERIFIED' AND p.provider_outcome = 'SUCCESS')
+                              AND (
+                                  p.status = 'PENDING'
+                                  OR p.verification_status = 'CONFLICT'
+                                  OR p.reconciliation_status IN ('REQUIRED', 'IN_PROGRESS')
+                              )
                         ), 0)::bigint AS pending_amount,
                         COALESCE(SUM(p.amount) FILTER (
                             WHERE p.verification_status = 'VERIFIED'

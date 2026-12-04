@@ -377,3 +377,496 @@ async fn uc16_notifications_read_only_explicit_mark_read_dedup_and_isolation() {
     assert!(!failed.delivered);
     assert!(failed.isolated_error.is_some());
 }
+
+#[sqlx::test(migrations = "../sql/migrations")]
+async fn pg_uc13_reports_includes_conflict_and_reconciliation_required_in_pending_amount(
+    pool: sqlx::PgPool,
+) {
+    use medi_cine_backend::domain::reports::ReportGroupBy;
+    use medi_cine_backend::http::v1::reports::{PgReportStore, ReportFilter, ReportStore};
+
+    let now = Utc::now();
+    let show_start = now + Duration::hours(3);
+    let show_end = show_start + Duration::hours(2);
+
+    let user_id: i64 = sqlx::query_scalar(
+        "INSERT INTO users (email, password_hash, full_name, role) VALUES ('uc13.pg@example.com', 'hash', 'UC13 User', 'CUSTOMER') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let movie_id: i64 = sqlx::query_scalar(
+        "INSERT INTO movies (title, duration_min, age_rating, status) VALUES ('UC13 Film', 120, 'T13', 'NOW_SHOWING') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let room_id: i64 = sqlx::query_scalar(
+        "INSERT INTO rooms (name, format, row_count, column_count, status) VALUES ('UC13 Room', '2D', 1, 2, 'ACTIVE') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let seat_type_id: i64 = sqlx::query_scalar(
+        "INSERT INTO seat_types (name) VALUES ('REGULAR') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let seat1_id: i64 = sqlx::query_scalar(
+        "INSERT INTO seats (room_id, seat_type_id, row_index, col_index, label) VALUES ($1, $2, 1, 1, 'A1') RETURNING id",
+    )
+    .bind(room_id)
+    .bind(seat_type_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let seat2_id: i64 = sqlx::query_scalar(
+        "INSERT INTO seats (room_id, seat_type_id, row_index, col_index, label) VALUES ($1, $2, 1, 2, 'A2') RETURNING id",
+    )
+    .bind(room_id)
+    .bind(seat_type_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let (showtime_id, showtime_pub): (i64, uuid::Uuid) = sqlx::query_as(
+        "INSERT INTO showtimes (movie_id, room_id, start_time, end_time, occupied_until, pricing_category, layout_version, status, capacity_snapshot) VALUES ($1, $2, $3, $4, $4 + interval '15 minutes', 'WEEKDAY', 1, 'ACTIVE', 2) RETURNING id, public_id",
+    )
+    .bind(movie_id)
+    .bind(room_id)
+    .bind(show_start)
+    .bind(show_end)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let ss1_id: i64 = sqlx::query_scalar(
+        "INSERT INTO showtime_seats (showtime_id, seat_id, status) VALUES ($1, $2, 'SOLD') RETURNING id",
+    )
+    .bind(showtime_id)
+    .bind(seat1_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let ss2_id: i64 = sqlx::query_scalar(
+        "INSERT INTO showtime_seats (showtime_id, seat_id, status) VALUES ($1, $2, 'AVAILABLE') RETURNING id",
+    )
+    .bind(showtime_id)
+    .bind(seat2_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Booking 1: SUCCESS + VERIFIED + 1 USED ticket (100,000 VND)
+    let h1: i64 = sqlx::query_scalar(
+        "INSERT INTO seat_holds (user_id, showtime_id, status, expires_at) VALUES ($1, $2, 'CONSUMED', $3) RETURNING id",
+    )
+    .bind(user_id)
+    .bind(showtime_id)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let q1: i64 = sqlx::query_scalar(
+        "INSERT INTO quotes (hold_id, showtime_id, pricing_version, subtotal, discount_amount, total_amount, snapshot, expires_at) VALUES ($1, $2, 1, 100000, 0, 100000, '{}'::jsonb, $3) RETURNING id",
+    )
+    .bind(h1)
+    .bind(showtime_id)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let b1: i64 = sqlx::query_scalar(
+        "INSERT INTO bookings (user_id, hold_id, quote_id, quote_snapshot, subtotal, discount_amount, total_amount, status, expires_at) VALUES ($1, $2, $3, '{}'::jsonb, 100000, 0, 100000, 'SUCCESS', $4) RETURNING id",
+    )
+    .bind(user_id)
+    .bind(h1)
+    .bind(q1)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let bi1: i64 = sqlx::query_scalar(
+        "INSERT INTO booking_items (booking_id, showtime_seat_id, unit_price, discount_amount, price, status) VALUES ($1, $2, 100000, 0, 100000, 'ACTIVE') RETURNING id",
+    )
+    .bind(b1)
+    .bind(ss1_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO tickets (booking_item_id, qr_code, status, used_at) VALUES ($1, 'QR-UC13-1', 'USED', $2)",
+    )
+    .bind(bi1)
+    .bind(now)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, reconciliation_status, expires_at) VALUES ($1, 'VNPAY', 'TX-UC13-1', 100000, 'SUCCESS', 'VERIFIED', 'SUCCESS', 'NONE', $2)",
+    )
+    .bind(b1)
+    .bind(now + Duration::minutes(10))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Booking 2: FAILED + CONFLICT + REQUIRED (100,000 VND awaiting reconciliation)
+    let h2: i64 = sqlx::query_scalar(
+        "INSERT INTO seat_holds (user_id, showtime_id, status, expires_at) VALUES ($1, $2, 'CONSUMED', $3) RETURNING id",
+    )
+    .bind(user_id)
+    .bind(showtime_id)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let q2: i64 = sqlx::query_scalar(
+        "INSERT INTO quotes (hold_id, showtime_id, pricing_version, subtotal, discount_amount, total_amount, snapshot, expires_at) VALUES ($1, $2, 1, 100000, 0, 100000, '{}'::jsonb, $3) RETURNING id",
+    )
+    .bind(h2)
+    .bind(showtime_id)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let b2: i64 = sqlx::query_scalar(
+        "INSERT INTO bookings (user_id, hold_id, quote_id, quote_snapshot, subtotal, discount_amount, total_amount, status, expires_at) VALUES ($1, $2, $3, '{}'::jsonb, 100000, 0, 100000, 'FAILED', $4) RETURNING id",
+    )
+    .bind(user_id)
+    .bind(h2)
+    .bind(q2)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO booking_items (booking_id, showtime_seat_id, unit_price, discount_amount, price, status) VALUES ($1, $2, 100000, 0, 100000, 'RELEASED')",
+    )
+    .bind(b2)
+    .bind(ss2_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, reconciliation_status, expires_at) VALUES ($1, 'VNPAY', 'TX-UC13-2', 100000, 'FAILED', 'CONFLICT', 'UNKNOWN', 'REQUIRED', $2)",
+    )
+    .bind(b2)
+    .bind(now + Duration::minutes(10))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let store = PgReportStore::new(pool);
+    let filter = ReportFilter {
+        from: now,
+        to: now + Duration::hours(12),
+        movie_id: None,
+        room_id: None,
+        showtime_id: Some(showtime_pub.to_string()),
+        group_by: ReportGroupBy::Showtime,
+    };
+    let rows = store.query_cohort_metrics(&filter).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    let cohort = &rows[0];
+    assert_eq!(cohort.revenue, 100_000);
+    assert_eq!(cohort.collected_amount, 100_000);
+    assert_eq!(cohort.pending_amount, 100_000);
+    assert_eq!(cohort.refunded_amount, 0);
+    assert_eq!(cohort.pending_refund_amount, 0);
+    assert_eq!(cohort.sold_seats, 1);
+    assert_eq!(cohort.admissions, 1);
+}
+
+#[sqlx::test(migrations = "../sql/migrations")]
+async fn pg_uc16_notification_event_worker_and_reminder_job(pool: sqlx::PgPool) {
+    use medi_cine_backend::http::v1::notifications::PgNotificationStore;
+
+    let now = Utc::now();
+    let show_start = now + Duration::hours(2);
+    let show_end = show_start + Duration::hours(2);
+
+    let user_id: i64 = sqlx::query_scalar(
+        "INSERT INTO users (email, password_hash, full_name, role) VALUES ('uc16.pg@example.com', 'hash', 'UC16 User', 'CUSTOMER') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let movie_id: i64 = sqlx::query_scalar(
+        "INSERT INTO movies (title, duration_min, age_rating, status) VALUES ('UC16 Film', 120, 'T13', 'NOW_SHOWING') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let room_id: i64 = sqlx::query_scalar(
+        "INSERT INTO rooms (name, format, row_count, column_count, status) VALUES ('UC16 Room', '2D', 1, 2, 'ACTIVE') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let seat_type_id: i64 = sqlx::query_scalar(
+        "INSERT INTO seat_types (name) VALUES ('REGULAR') ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let seat1_id: i64 = sqlx::query_scalar(
+        "INSERT INTO seats (room_id, seat_type_id, row_index, col_index, label) VALUES ($1, $2, 1, 1, 'A1') RETURNING id",
+    )
+    .bind(room_id)
+    .bind(seat_type_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let seat2_id: i64 = sqlx::query_scalar(
+        "INSERT INTO seats (room_id, seat_type_id, row_index, col_index, label) VALUES ($1, $2, 1, 2, 'A2') RETURNING id",
+    )
+    .bind(room_id)
+    .bind(seat_type_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let showtime_id: i64 = sqlx::query_scalar(
+        "INSERT INTO showtimes (movie_id, room_id, start_time, end_time, occupied_until, pricing_category, layout_version, status, capacity_snapshot) VALUES ($1, $2, $3, $4, $4 + interval '15 minutes', 'WEEKDAY', 1, 'ACTIVE', 2) RETURNING id",
+    )
+    .bind(movie_id)
+    .bind(room_id)
+    .bind(show_start)
+    .bind(show_end)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let ss1_id: i64 = sqlx::query_scalar(
+        "INSERT INTO showtime_seats (showtime_id, seat_id, status) VALUES ($1, $2, 'SOLD') RETURNING id",
+    )
+    .bind(showtime_id)
+    .bind(seat1_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let ss2_id: i64 = sqlx::query_scalar(
+        "INSERT INTO showtime_seats (showtime_id, seat_id, status) VALUES ($1, $2, 'AVAILABLE') RETURNING id",
+    )
+    .bind(showtime_id)
+    .bind(seat2_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Confirmed booking + ticket + EVT-PAYMENT-CONFIRMED + EVT-TICKETS-ISSUED
+    let h1: i64 = sqlx::query_scalar(
+        "INSERT INTO seat_holds (user_id, showtime_id, status, expires_at) VALUES ($1, $2, 'CONSUMED', $3) RETURNING id",
+    )
+    .bind(user_id)
+    .bind(showtime_id)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let q1: i64 = sqlx::query_scalar(
+        "INSERT INTO quotes (hold_id, showtime_id, pricing_version, subtotal, discount_amount, total_amount, snapshot, expires_at) VALUES ($1, $2, 1, 90000, 0, 90000, '{}'::jsonb, $3) RETURNING id",
+    )
+    .bind(h1)
+    .bind(showtime_id)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (b1, b1_pub): (i64, uuid::Uuid) = sqlx::query_as(
+        "INSERT INTO bookings (user_id, hold_id, quote_id, quote_snapshot, subtotal, discount_amount, total_amount, status, expires_at) VALUES ($1, $2, $3, '{}'::jsonb, 90000, 0, 90000, 'SUCCESS', $4) RETURNING id, public_id",
+    )
+    .bind(user_id)
+    .bind(h1)
+    .bind(q1)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let bi1: i64 = sqlx::query_scalar(
+        "INSERT INTO booking_items (booking_id, showtime_seat_id, unit_price, discount_amount, price, status) VALUES ($1, $2, 90000, 0, 90000, 'ACTIVE') RETURNING id",
+    )
+    .bind(b1)
+    .bind(ss1_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO tickets (booking_item_id, qr_code, status) VALUES ($1, 'QR-UC16-1', 'UNUSED')",
+    )
+    .bind(bi1)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let p1_pub: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, expires_at) VALUES ($1, 'VNPAY', 'TX-UC16-1', 90000, 'SUCCESS', 'VERIFIED', 'SUCCESS', $2) RETURNING public_id",
+    )
+    .bind(b1)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO payment_domain_events (event_type, aggregate_id, aggregate_version, occurred_at, correlation_id, payload) VALUES ('EVT-PAYMENT-CONFIRMED', $1, 1, $2, 'corr-uc16-1', jsonb_build_object('paymentId', $1::text, 'bookingId', $3::text))",
+    )
+    .bind(p1_pub)
+    .bind(now)
+    .bind(b1_pub)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload, available_at, created_at) VALUES ('BOOKING', $1, 'EVT-TICKETS-ISSUED', jsonb_build_object('bookingId', $1, 'ticketCount', 1), $2, $2)",
+    )
+    .bind(b1)
+    .bind(now)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Failed booking + EVT-PAYMENT-FAILED
+    let h2: i64 = sqlx::query_scalar(
+        "INSERT INTO seat_holds (user_id, showtime_id, status, expires_at) VALUES ($1, $2, 'CONSUMED', $3) RETURNING id",
+    )
+    .bind(user_id)
+    .bind(showtime_id)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let q2: i64 = sqlx::query_scalar(
+        "INSERT INTO quotes (hold_id, showtime_id, pricing_version, subtotal, discount_amount, total_amount, snapshot, expires_at) VALUES ($1, $2, 1, 90000, 0, 90000, '{}'::jsonb, $3) RETURNING id",
+    )
+    .bind(h2)
+    .bind(showtime_id)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (b2, b2_pub): (i64, uuid::Uuid) = sqlx::query_as(
+        "INSERT INTO bookings (user_id, hold_id, quote_id, quote_snapshot, subtotal, discount_amount, total_amount, status, expires_at) VALUES ($1, $2, $3, '{}'::jsonb, 90000, 0, 90000, 'FAILED', $4) RETURNING id, public_id",
+    )
+    .bind(user_id)
+    .bind(h2)
+    .bind(q2)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO booking_items (booking_id, showtime_seat_id, unit_price, discount_amount, price, status) VALUES ($1, $2, 90000, 0, 90000, 'RELEASED')",
+    )
+    .bind(b2)
+    .bind(ss2_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let p2_pub: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, expires_at) VALUES ($1, 'VNPAY', 'TX-UC16-2', 90000, 'FAILED', 'VERIFIED', 'FAILED', $2) RETURNING public_id",
+    )
+    .bind(b2)
+    .bind(now + Duration::minutes(10))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO payment_domain_events (event_type, aggregate_id, aggregate_version, occurred_at, correlation_id, payload) VALUES ('EVT-PAYMENT-FAILED', $1, 1, $2, 'corr-uc16-2', jsonb_build_object('paymentId', $1::text, 'bookingId', $3::text, 'reason', 'PAYMENT_DECLINED'))",
+    )
+    .bind(p2_pub)
+    .bind(now)
+    .bind(b2_pub)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let store = PgNotificationStore::new(pool.clone());
+    let processed = store.process_notification_events(now, 25).await.unwrap();
+    assert_eq!(processed, 3);
+    // Second run is idempotent
+    assert_eq!(store.process_notification_events(now, 25).await.unwrap(), 0);
+
+    let types: Vec<String> =
+        sqlx::query_scalar("SELECT type FROM notifications WHERE user_id = $1 ORDER BY type ASC")
+            .bind(user_id)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        types,
+        vec!["BOOKING_CONFIRMED", "E_TICKET", "PAYMENT_UPDATE"]
+    );
+
+    let outbox_created: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM outbox_events WHERE event_type = 'EVT-NOTIFICATION-CREATED'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(outbox_created, 3);
+
+    // Run reminder job -> creates 1 SHOWTIME_REMINDER and deduplicates on repeat
+    assert_eq!(store.run_reminder_job(now).await.unwrap(), 1);
+    assert_eq!(store.run_reminder_job(now).await.unwrap(), 0);
+}
+
+#[sqlx::test(migrations = "../sql/migrations")]
+async fn pg_uc16_notification_outbox_failure_rolls_back_atomically(pool: sqlx::PgPool) {
+    use medi_cine_backend::http::v1::notifications::PgNotificationStore;
+
+    let user_id: i64 = sqlx::query_scalar(
+        "INSERT INTO users (email, password_hash, full_name, role) VALUES ('uc16.atom@example.com', 'hash', 'UC16 Atom', 'CUSTOMER') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // Force outbox_events insert failure to verify notifications row rolls back atomically
+    sqlx::query(
+        r#"
+        CREATE FUNCTION fail_outbox_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION 'simulated outbox failure';
+        END;
+        $$;
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER trg_fail_outbox BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION fail_outbox_insert()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let store = PgNotificationStore::new(pool.clone());
+    let cmd = CreateNotificationCommand {
+        user_id,
+        notification_type: NotificationType::BookingConfirmed,
+        title: "Atomic test".to_owned(),
+        summary: "Must roll back if outbox fails.".to_owned(),
+        details: "Details".to_owned(),
+        related_type: RelatedResourceType::Booking,
+        related_internal_id: 999,
+        related_public_id: uuid::Uuid::new_v4().to_string(),
+    };
+
+    let res = store.create_notification_dedup(&cmd, Utc::now()).await;
+    assert!(!res.delivered);
+    assert!(res.isolated_error.is_some());
+
+    let notif_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(notif_count, 0);
+}

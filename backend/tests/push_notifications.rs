@@ -937,6 +937,7 @@ async fn pg_push_subscription_ownership_idempotency_and_disabled_unsubscribe(poo
             pool.clone(),
             PushConfig {
                 vapid_public_key: None,
+                vapid_private_key: None,
                 vapid_subject: None,
                 allowed_hosts: default_hosts(),
             },

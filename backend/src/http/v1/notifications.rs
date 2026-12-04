@@ -203,6 +203,308 @@ impl PgNotificationStore {
 
         Ok(scheduled)
     }
+
+    /// `JOB-NOTIFICATION`: consumes committed payment domain events (`EVT-PAYMENT-CONFIRMED`,
+    /// `EVT-PAYMENT-FAILED`) and ticket issuance outbox events (`EVT-TICKETS-ISSUED`) and
+    /// persists deduplicated in-app notifications atomically with `EVT-NOTIFICATION-CREATED`.
+    pub async fn process_notification_events(
+        &self,
+        now: DateTime<Utc>,
+        batch_limit: i64,
+    ) -> Result<usize, ApiError> {
+        let mut processed = 0usize;
+
+        // 1. Payment domain events -> BOOKING_CONFIRMED / PAYMENT_UPDATE notifications
+        let payment_rows = sqlx::query(
+            r#"
+            SELECT
+                pde.event_type,
+                pde.payload,
+                b.id AS booking_id,
+                b.public_id AS booking_public_id,
+                b.user_id,
+                b.total_amount
+            FROM payment_domain_events pde
+            JOIN payments p ON p.public_id = pde.aggregate_id
+            JOIN bookings b ON b.id = p.booking_id
+            WHERE pde.event_type IN ('EVT-PAYMENT-CONFIRMED', 'EVT-PAYMENT-FAILED')
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM notifications n
+                  WHERE n.user_id = b.user_id
+                    AND n.related_type = 'BOOKING'
+                    AND n.related_id = b.id
+                    AND n.type = CASE pde.event_type
+                        WHEN 'EVT-PAYMENT-CONFIRMED' THEN 'BOOKING_CONFIRMED'
+                        ELSE 'PAYMENT_UPDATE'
+                    END
+              )
+            ORDER BY pde.occurred_at ASC, pde.event_id ASC
+            LIMIT $1
+            "#,
+        )
+        .bind(batch_limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+
+        for row in payment_rows {
+            let event_type: String = row
+                .try_get("event_type")
+                .map_err(|_| ApiError::internal("Failed to read event_type"))?;
+            let payload: serde_json::Value = row
+                .try_get("payload")
+                .map_err(|_| ApiError::internal("Failed to read payload"))?;
+            let booking_id: i64 = row
+                .try_get("booking_id")
+                .map_err(|_| ApiError::internal("Failed to read booking_id"))?;
+            let booking_public_id: Uuid = row
+                .try_get("booking_public_id")
+                .map_err(|_| ApiError::internal("Failed to read booking_public_id"))?;
+            let user_id: i64 = row
+                .try_get("user_id")
+                .map_err(|_| ApiError::internal("Failed to read user_id"))?;
+            let total_amount: i64 = row
+                .try_get("total_amount")
+                .map_err(|_| ApiError::internal("Failed to read total_amount"))?;
+
+            let cmd = if event_type == "EVT-PAYMENT-CONFIRMED" {
+                CreateNotificationCommand {
+                    user_id,
+                    notification_type: NotificationType::BookingConfirmed,
+                    title: "Booking confirmed".to_owned(),
+                    summary: format!(
+                        "Payment of {total_amount} VND confirmed for booking {booking_public_id}."
+                    ),
+                    details: format!(
+                        "Your booking {booking_public_id} is confirmed. E-tickets are being issued."
+                    ),
+                    related_type: RelatedResourceType::Booking,
+                    related_internal_id: booking_id,
+                    related_public_id: booking_public_id.to_string(),
+                }
+            } else {
+                let reason = payload
+                    .get("reason")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("PAYMENT_FAILED");
+                CreateNotificationCommand {
+                    user_id,
+                    notification_type: NotificationType::PaymentUpdate,
+                    title: "Payment update".to_owned(),
+                    summary: format!("Payment for booking {booking_public_id} did not complete."),
+                    details: format!(
+                        "Payment for booking {booking_public_id} failed ({reason}). Any held seats have been released."
+                    ),
+                    related_type: RelatedResourceType::Booking,
+                    related_internal_id: booking_id,
+                    related_public_id: booking_public_id.to_string(),
+                }
+            };
+
+            let res = self.create_notification_dedup(&cmd, now).await;
+            if res.delivered {
+                processed += 1;
+            }
+        }
+
+        // 2. Ticket issuance outbox events -> E_TICKET notifications
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+
+        let ticket_events = sqlx::query(
+            r#"
+            SELECT id, aggregate_id
+            FROM outbox_events
+            WHERE event_type = 'EVT-TICKETS-ISSUED'
+              AND status = 'PENDING'
+              AND available_at <= $1
+            ORDER BY id ASC
+            LIMIT $2
+            FOR UPDATE SKIP LOCKED
+            "#,
+        )
+        .bind(now)
+        .bind(batch_limit)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+
+        for evt in ticket_events {
+            let outbox_id: i64 = evt
+                .try_get("id")
+                .map_err(|_| ApiError::internal("Failed to read outbox id"))?;
+            let booking_id: i64 = evt
+                .try_get("aggregate_id")
+                .map_err(|_| ApiError::internal("Failed to read booking aggregate_id"))?;
+
+            let ticket_rows = sqlx::query(
+                r#"
+                SELECT
+                    b.user_id,
+                    t.id AS ticket_id,
+                    t.public_id AS ticket_public_id,
+                    m.title AS movie_title,
+                    r.name AS room_name,
+                    showtime_seat_label(sh.id, s.id) AS seat_label
+                FROM tickets t
+                JOIN booking_items bi ON bi.id = t.booking_item_id
+                JOIN bookings b ON b.id = bi.booking_id
+                JOIN showtime_seats ss ON ss.id = bi.showtime_seat_id
+                JOIN showtimes sh ON sh.id = ss.showtime_id
+                JOIN movies m ON m.id = sh.movie_id
+                JOIN rooms r ON r.id = sh.room_id
+                JOIN seats s ON s.id = ss.seat_id
+                WHERE b.id = $1
+                ORDER BY t.id ASC
+                "#,
+            )
+            .bind(booking_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
+
+            for trow in ticket_rows {
+                let user_id: i64 = trow
+                    .try_get("user_id")
+                    .map_err(|_| ApiError::internal("Failed to read user_id"))?;
+                let ticket_id: i64 = trow
+                    .try_get("ticket_id")
+                    .map_err(|_| ApiError::internal("Failed to read ticket_id"))?;
+                let ticket_public_id: Uuid = trow
+                    .try_get("ticket_public_id")
+                    .map_err(|_| ApiError::internal("Failed to read ticket_public_id"))?;
+                let movie_title: String = trow
+                    .try_get("movie_title")
+                    .map_err(|_| ApiError::internal("Failed to read movie_title"))?;
+                let room_name: String = trow
+                    .try_get("room_name")
+                    .map_err(|_| ApiError::internal("Failed to read room_name"))?;
+                let seat_label: String = trow
+                    .try_get("seat_label")
+                    .map_err(|_| ApiError::internal("Failed to read seat_label"))?;
+
+                let cmd = CreateNotificationCommand {
+                    user_id,
+                    notification_type: NotificationType::ETicket,
+                    title: format!("E-ticket ready: {movie_title}"),
+                    summary: format!("Seat {seat_label} in {room_name} is ready for check-in."),
+                    details: format!(
+                        "Your e-ticket for {movie_title} ({room_name}, seat {seat_label}) is ready in your account."
+                    ),
+                    related_type: RelatedResourceType::Ticket,
+                    related_internal_id: ticket_id,
+                    related_public_id: ticket_public_id.to_string(),
+                };
+
+                insert_notification_with_outbox_tx(&mut tx, &cmd, now)
+                    .await
+                    .map_err(|_| {
+                        ApiError::service_unavailable("Failed to persist e-ticket notification")
+                    })?;
+            }
+
+            sqlx::query(
+                r#"
+                UPDATE outbox_events
+                SET status = 'DONE', attempts = attempts + 1
+                WHERE id = $1
+                "#,
+            )
+            .bind(outbox_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ApiError::service_unavailable("Failed to mark outbox event done"))?;
+
+            processed += 1;
+        }
+
+        tx.commit()
+            .await
+            .map_err(|_| ApiError::service_unavailable("Failed to commit notification events"))?;
+
+        Ok(processed)
+    }
+}
+
+async fn insert_notification_with_outbox_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    cmd: &CreateNotificationCommand,
+    now: DateTime<Utc>,
+) -> Result<(bool, Uuid), sqlx::Error> {
+    let lock_key = format!(
+        "notif:{}:{}:{}:{}",
+        cmd.user_id,
+        cmd.notification_type.as_str(),
+        cmd.related_type.as_str(),
+        cmd.related_internal_id
+    );
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(&lock_key)
+        .execute(&mut **tx)
+        .await?;
+
+    let existing: Option<Uuid> = sqlx::query_scalar(
+        r#"
+        SELECT public_id
+        FROM notifications
+        WHERE user_id = $1
+          AND type = $2
+          AND related_type = $3
+          AND related_id = $4
+        LIMIT 1
+        "#,
+    )
+    .bind(cmd.user_id)
+    .bind(cmd.notification_type.as_str())
+    .bind(cmd.related_type.as_str())
+    .bind(cmd.related_internal_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+
+    if let Some(existing_id) = existing {
+        return Ok((true, existing_id));
+    }
+
+    let public_id = Uuid::new_v4();
+    let notif_id: i64 = sqlx::query_scalar(
+        r#"
+        INSERT INTO notifications (
+            public_id, user_id, type, title, summary, details,
+            related_type, related_id, created_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING id
+        "#,
+    )
+    .bind(public_id)
+    .bind(cmd.user_id)
+    .bind(cmd.notification_type.as_str())
+    .bind(&cmd.title)
+    .bind(&cmd.summary)
+    .bind(&cmd.details)
+    .bind(cmd.related_type.as_str())
+    .bind(cmd.related_internal_id)
+    .bind(now)
+    .fetch_one(&mut **tx)
+    .await?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload, available_at, created_at)
+        VALUES ('NOTIFICATION', $1, 'EVT-NOTIFICATION-CREATED', jsonb_build_object('notificationId', $2), $3, $3)
+        "#,
+    )
+    .bind(notif_id)
+    .bind(public_id.to_string())
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
+
+    Ok((false, public_id))
 }
 
 impl NotificationStore for PgNotificationStore {
@@ -532,71 +834,14 @@ impl NotificationStore for PgNotificationStore {
     ) -> BoxFuture<'a, NotificationDispatchResult> {
         Box::pin(async move {
             let result: Result<NotificationDispatchResult, sqlx::Error> = async {
-                let existing: Option<Uuid> = sqlx::query_scalar(
-                    r#"
-                    SELECT public_id
-                    FROM notifications
-                    WHERE user_id = $1
-                      AND type = $2
-                      AND related_type = $3
-                      AND related_id = $4
-                    LIMIT 1
-                    "#,
-                )
-                .bind(cmd.user_id)
-                .bind(cmd.notification_type.as_str())
-                .bind(cmd.related_type.as_str())
-                .bind(cmd.related_internal_id)
-                .fetch_optional(&self.pool)
-                .await?;
-
-                if let Some(existing_id) = existing {
-                    return Ok(NotificationDispatchResult {
-                        delivered: true,
-                        deduplicated: true,
-                        notification_id: Some(existing_id.to_string()),
-                        isolated_error: None,
-                    });
-                }
-
-                let public_id = Uuid::new_v4();
-                let notif_id: i64 = sqlx::query_scalar(
-                    r#"
-                    INSERT INTO notifications (
-                        public_id, user_id, type, title, summary, details,
-                        related_type, related_id, created_at
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-                    RETURNING id
-                    "#,
-                )
-                .bind(public_id)
-                .bind(cmd.user_id)
-                .bind(cmd.notification_type.as_str())
-                .bind(&cmd.title)
-                .bind(&cmd.summary)
-                .bind(&cmd.details)
-                .bind(cmd.related_type.as_str())
-                .bind(cmd.related_internal_id)
-                .bind(now)
-                .fetch_one(&self.pool)
-                .await?;
-
-                let _ = sqlx::query(
-                    r#"
-                    INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload, available_at, created_at)
-                    VALUES ('NOTIFICATION', $1, 'EVT-NOTIFICATION-CREATED', jsonb_build_object('notificationId', $2), $3, $3)
-                    "#,
-                )
-                .bind(notif_id)
-                .bind(public_id.to_string())
-                .bind(now)
-                .execute(&self.pool)
-                .await;
+                let mut tx = self.pool.begin().await?;
+                let (deduplicated, public_id) =
+                    insert_notification_with_outbox_tx(&mut tx, cmd, now).await?;
+                tx.commit().await?;
 
                 Ok(NotificationDispatchResult {
                     delivered: true,
-                    deduplicated: false,
+                    deduplicated,
                     notification_id: Some(public_id.to_string()),
                     isolated_error: None,
                 })
