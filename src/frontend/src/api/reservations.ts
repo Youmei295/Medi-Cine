@@ -7,9 +7,9 @@ export interface ShowtimeContext {
   movie: MovieDetails
 }
 
-export async function getShowtimeContext(id: Id): Promise<ShowtimeContext> {
-  const showtime = await getShowtimeApi(id)
-  return { showtime, movie: await getMovieApi(showtime.movieId) }
+export async function getShowtimeContext(id: Id, signal?: AbortSignal): Promise<ShowtimeContext> {
+  const showtime = await getShowtimeApi(id, signal)
+  return { showtime, movie: await getMovieApi(showtime.movieId, signal) }
 }
 
 const holdPath = (id: Id) => `/seat-holds/${encodeURIComponent(id)}`
@@ -18,19 +18,23 @@ export function createHold(showtimeId: Id, seatIds: Id[], idempotencyKey: string
   return apiRequest('/seat-holds', { method: 'POST', body: { showtimeId, seatIds }, idempotencyKey })
 }
 
-export function getHold(id: Id): Promise<Hold> {
-  return apiRequest(holdPath(id))
+export function getHold(id: Id, signal?: AbortSignal): Promise<Hold> {
+  return apiRequest(holdPath(id), { signal })
 }
 
 export function releaseHold(id: Id, idempotencyKey: string): Promise<void> {
   return apiRequest(holdPath(id), { method: 'DELETE', idempotencyKey })
 }
 
-export function createQuote(holdId: Id, promotionCode: string | null): Promise<Quote> {
+export function createQuote(
+  holdId: Id,
+  promotionCode: string | null,
+  idempotencyKey = generateIdempotencyKey('quote'),
+): Promise<Quote> {
   return apiRequest(`${holdPath(holdId)}/quotes`, {
     method: 'POST',
     body: { promotionCode },
-    idempotencyKey: generateIdempotencyKey('quote'),
+    idempotencyKey,
   })
 }
 

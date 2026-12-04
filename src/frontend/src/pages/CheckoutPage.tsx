@@ -10,6 +10,7 @@ import {
   releaseHold,
   type ShowtimeContext,
 } from '../api/reservations'
+import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
@@ -18,27 +19,55 @@ import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { usePageTitle } from '../lib/pageTitle'
 
 /*
- * Screen 5 — Booking review (UC03, + UC18 discount code), brief §4 screen 5.
- * /checkout?holdId=…&showtimeId=… (from the seat page after a successful hold).
+ * Screen 5: Booking review (UC03, + UC18 discount code).
+ * /checkout?holdId=...&showtimeId=... (from the seat page after a successful hold).
  * Every amount comes from the server's quote (createQuote); the page never
  * computes a price (P1). "Tiếp tục thanh toán" creates a PENDING booking
  * (createBooking) and opens screen 5b; payment itself is UC04.
- * Alternative flows handled here: 3.2.2.1 hold expired, 3.2.2.2 back releases
- * the hold after a confirm dialog, 3.2.2.3 price changed → explicit re-confirm,
- * 3.2.2.4 double click (busy button; the API returns the same booking),
- * 3.2.2.5 booking failed → retry, UC18 invalid code → base price kept.
  */
 
-type Phase = 'loading' | 'ready' | 'expired' | 'error'
+type Phase = 'loading' | 'ready' | 'expired' | 'forbidden' | 'error'
 type CodeResult = { tone: 'ok' | 'error'; text: string } | null
 
 const CODE_PATTERN = /^[A-Z0-9_-]{1,40}$/
 
 export default function CheckoutPage() {
-  const { session, status } = useSession()
+  const { session, status, retrySession, signOut } = useSession()
   const { pathname, search } = useLocation()
   if (status === 'checking') return <Shell><CheckoutSkeleton /></Shell>
+  if (status === 'error') {
+    return (
+      <Shell>
+        <Problem title="Không kiểm tra được phiên đăng nhập">
+          <p className="mt-2 text-dust">Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Vui lòng thử lại.</p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <button type="button" onClick={() => void retrySession()} className={PRIMARY}>
+              Thử lại
+            </button>
+            <Link to="/movies" className={TEXT_LINK}>Về danh sách phim</Link>
+          </div>
+        </Problem>
+      </Shell>
+    )
+  }
   if (!session) return <Navigate to={`/login?redirect=${encodeURIComponent(pathname + search)}`} replace />
+  if (session.user.role !== 'CUSTOMER') {
+    return (
+      <Shell>
+        <Problem title="Tài khoản không hỗ trợ đặt vé">
+          <p className="mt-2 text-dust">Chỉ tài khoản khách hàng mới có thể xác nhận và thanh toán đơn đặt vé.</p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <Link to={defaultRouteForRole(session.user.role)} className={PRIMARY}>
+              Về trang làm việc
+            </Link>
+            <button type="button" onClick={() => void signOut()} className={TEXT_LINK}>
+              Đăng xuất
+            </button>
+          </div>
+        </Problem>
+      </Shell>
+    )
+  }
   return <Checkout />
 }
 
@@ -48,51 +77,100 @@ function Checkout() {
   const showtimeId = params.get('showtimeId')
   const seatsUrl = showtimeId ? `/showtimes/${showtimeId}/seats` : '/movies'
   const navigate = useNavigate()
+  const { verifySession } = useSession()
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [hold, setHold] = useState<Hold | null>(null)
   const [context, setContext] = useState<ShowtimeContext | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [attempt, setAttempt] = useState(0)
-  usePageTitle(phase === 'expired' ? 'Hết thời gian giữ ghế' : phase === 'error' ? 'Không tải được thông tin đặt vé' : 'Xác nhận đặt vé')
+  const effectivePhase: Phase = !holdId ? 'expired' : phase
+  usePageTitle(
+    effectivePhase === 'expired'
+      ? 'Hết thời gian giữ ghế'
+      : effectivePhase === 'forbidden'
+        ? 'Không có quyền truy cập lượt giữ ghế'
+        : effectivePhase === 'error'
+          ? 'Không tải được thông tin đặt vé'
+          : 'Xác nhận đặt vé',
+  )
 
   // Load: the hold must still be ACTIVE, then a first quote without a code.
   useEffect(() => {
-    let alive = true
-    getHold(holdId)
+    if (!holdId) return
+    const controller = new AbortController()
+    getHold(holdId, controller.signal)
       .then(async (h) => {
-        if (!alive) return
+        if (controller.signal.aborted) return
         if (h.bookingId) return navigate(`/bookings/${h.bookingId}`, { replace: true }) // already booked
         if (h.status !== 'ACTIVE') return setPhase('expired')
-        const [ctx, q] = await Promise.all([getShowtimeContext(h.showtimeId), createQuote(h.id, null)])
-        if (!alive) return
+        const [ctx, q] = await Promise.all([
+          getShowtimeContext(h.showtimeId, controller.signal),
+          createQuote(h.id, null),
+        ])
+        if (controller.signal.aborted) return
         setHold(h)
         setContext(ctx)
         setQuote(q)
         setPhase('ready')
       })
-      .catch((e: unknown) => {
-        if (!alive) return
-        const code = e instanceof ApiHttpError ? e.body.code : null
-        // A hold that no longer exists (e.g. the page was reloaded) reads as expired.
-        setPhase(code === 'HOLD_EXPIRED' || code === 'RESOURCE_NOT_FOUND' || code === 'HOLD_NOT_FOUND' ? 'expired' : 'error')
+      .catch(async (e: unknown) => {
+        if (controller.signal.aborted) return
+        if (e instanceof ApiHttpError) {
+          const code = e.body.code
+          if (e.status === 401 || code === 'UNAUTHENTICATED' || code === 'AUTH_REQUIRED') {
+            void verifySession(true)
+            return
+          }
+          if (e.status === 403 || code === 'FORBIDDEN') {
+            setPhase('forbidden')
+            return
+          }
+          if (code === 'HOLD_HAS_BOOKING' || code === 'HOLD_ALREADY_CONSUMED') {
+            const current = await getHold(holdId, controller.signal).catch(() => null)
+            if (controller.signal.aborted) return
+            if (current?.bookingId) {
+              navigate(`/bookings/${current.bookingId}`, { replace: true })
+              return
+            }
+            setPhase('expired')
+            return
+          }
+          if (e.status === 404 || code === 'HOLD_EXPIRED' || code === 'RESOURCE_NOT_FOUND' || code === 'HOLD_NOT_FOUND') {
+            setPhase('expired')
+            return
+          }
+        }
+        setPhase('error')
       })
     return () => {
-      alive = false
+      controller.abort()
     }
-  }, [holdId, navigate, attempt])
+  }, [holdId, navigate, attempt, verifySession])
 
   const onExpired = useCallback(() => setPhase('expired'), [])
-  const remaining = useCountdown(phase === 'ready' ? (hold?.expiresAt ?? null) : null, hold?.serverTime ?? null, onExpired)
+  const remaining = useCountdown(effectivePhase === 'ready' ? (hold?.expiresAt ?? null) : null, hold?.serverTime ?? null, onExpired)
 
-  if (phase === 'loading') return <Shell><CheckoutSkeleton /></Shell>
-  if (phase === 'expired')
+  if (effectivePhase === 'loading') return <Shell><CheckoutSkeleton /></Shell>
+  if (effectivePhase === 'expired')
     return (
       <Shell>
         <HoldExpired seats={quote?.items.map((i) => i.seatLabel) ?? []} seatsUrl={seatsUrl} />
       </Shell>
     )
-  if (phase === 'error' || !hold || !context || !quote)
+  if (effectivePhase === 'forbidden')
+    return (
+      <Shell>
+        <Problem title="Không có quyền truy cập lượt giữ ghế này">
+          <p className="mt-2 text-dust">Lượt giữ ghế này không thuộc tài khoản hiện tại của bạn.</p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <Link to={seatsUrl} className={PRIMARY}>Chọn lại ghế</Link>
+            <Link to="/movies" className={TEXT_LINK}>Về danh sách phim</Link>
+          </div>
+        </Problem>
+      </Shell>
+    )
+  if (effectivePhase === 'error' || !hold || !context || !quote)
     return (
       <Shell>
         <Problem title="Không tải được thông tin đặt vé">
@@ -138,6 +216,7 @@ function Review({
   onHoldExpired: () => void
 }) {
   const navigate = useNavigate()
+  const { verifySession } = useSession()
   const { movie, showtime } = context
   const [busy, setBusy] = useState(false)
   const [promotionBusy, setPromotionBusy] = useState(false)
@@ -146,6 +225,7 @@ function Review({
   const [refreshNeeded, setRefreshNeeded] = useState(false)
   /** 3.2.2.3: the total the customer saw before the server changed it. */
   const [previousTotal, setPreviousTotal] = useState<number | null>(null)
+  const [droppedPromoCode, setDroppedPromoCode] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [releasing, setReleasing] = useState(false)
   const [releaseFailure, setReleaseFailure] = useState(false)
@@ -154,35 +234,72 @@ function Review({
   const confirming = useRef(false)
 
   async function recoverBooking(): Promise<boolean> {
-    const current = await getHold(hold.id)
-    if (current.bookingId) {
-      // The destination reads the durable booking before rendering its status.
-      navigate(`/bookings/${current.bookingId}`, { replace: true })
-      return true
+    try {
+      const current = await getHold(hold.id)
+      if (current.bookingId) {
+        // The destination reads the durable booking before rendering its status.
+        navigate(`/bookings/${current.bookingId}`, { replace: true })
+        return true
+      }
+      if (current.status !== 'ACTIVE') {
+        onHoldExpired()
+        return true
+      }
+      return false
+    } catch (error) {
+      if (error instanceof ApiHttpError) {
+        if (error.status === 401 || error.body.code === 'UNAUTHENTICATED' || error.body.code === 'AUTH_REQUIRED') {
+          void verifySession(true)
+          return true
+        }
+        if (error.status === 404 || error.body.code === 'HOLD_EXPIRED' || error.body.code === 'HOLD_NOT_FOUND') {
+          onHoldExpired()
+          return true
+        }
+      }
+      return false
     }
-    if (current.status !== 'ACTIVE') {
-      onHoldExpired()
-      return true
-    }
-    return false
   }
 
   async function refreshQuote(currentQuote?: Quote) {
     setRefreshNeeded(true)
+    let fellBackPromo: string | null = null
     try {
-      const next = currentQuote ?? await createQuote(hold.id, quote.promotionCode).catch((error: unknown) => {
-        if (quote.promotionCode && error instanceof ApiHttpError && error.status === 422) {
-          return createQuote(hold.id, null)
+      let next: Quote
+      if (currentQuote) {
+        next = currentQuote
+        if (quote.promotionCode && !currentQuote.promotionCode) {
+          fellBackPromo = quote.promotionCode
         }
-        throw error
-      })
+      } else {
+        next = await createQuote(hold.id, quote.promotionCode).catch((error: unknown) => {
+          if (quote.promotionCode && error instanceof ApiHttpError && error.status === 422) {
+            fellBackPromo = quote.promotionCode
+            return createQuote(hold.id, null)
+          }
+          throw error
+        })
+      }
       setPreviousTotal((total) => total ?? quote.total)
+      setDroppedPromoCode(fellBackPromo)
       setQuote(next)
       setPromotionNeedsReset(false)
       setRefreshNeeded(false)
     } catch (error) {
-      if (error instanceof ApiHttpError && error.body.code === 'HOLD_EXPIRED') onHoldExpired()
-      else setFailure('Chưa lấy được báo giá mới. Kiểm tra kết nối rồi thử lại.')
+      if (error instanceof ApiHttpError) {
+        if (error.status === 401 || error.body.code === 'UNAUTHENTICATED' || error.body.code === 'AUTH_REQUIRED') {
+          void verifySession(true)
+          return
+        }
+        if (error.body.code === 'HOLD_EXPIRED') {
+          onHoldExpired()
+          return
+        }
+        if (error.body.code === 'HOLD_HAS_BOOKING' || error.body.code === 'HOLD_ALREADY_CONSUMED') {
+          if (await recoverBooking()) return
+        }
+      }
+      setFailure('Chưa lấy được báo giá mới. Kiểm tra kết nối rồi thử lại.')
     }
   }
 
@@ -197,15 +314,25 @@ function Review({
         bookingRetry.current = { quoteId: quote.id, key: generateIdempotencyKey('booking') }
       }
       const booking = await createBooking(hold.id, quote.id, bookingRetry.current.key)
+      bookingRetry.current = null
       navigate(`/bookings/${booking.id}`)
     } catch (e) {
-      const body = e instanceof ApiHttpError ? e.body : null
-      if (body?.code === 'QUOTE_STALE' || body?.code === 'QUOTE_EXPIRED') {
+      const apiErr = e instanceof ApiHttpError ? e : null
+      const body = apiErr?.body ?? null
+      if (apiErr && (apiErr.status === 401 || body?.code === 'UNAUTHENTICATED' || body?.code === 'AUTH_REQUIRED')) {
+        void verifySession(true)
+      } else if (body?.code === 'QUOTE_STALE' || body?.code === 'QUOTE_EXPIRED') {
+        bookingRetry.current = null
         await refreshQuote(body.context?.currentQuote)
       } else if (body?.code === 'HOLD_EXPIRED') {
+        bookingRetry.current = null
         onHoldExpired()
+      } else if (body?.code === 'HOLD_HAS_BOOKING' || body?.code === 'HOLD_ALREADY_CONSUMED') {
+        bookingRetry.current = null
+        if (await recoverBooking()) return
+        setFailure('Lượt giữ ghế này đã được xử lý. Vui lòng kiểm tra lại đơn đặt vé.')
       } else {
-        if (await recoverBooking().catch(() => false)) return
+        if (await recoverBooking()) return
         setFailure('Kiểm tra kết nối rồi bấm "Thử lại" để kiểm tra hoặc tiếp tục tạo đơn.')
       }
     } finally {
@@ -220,10 +347,19 @@ function Review({
     releaseKey.current ??= generateIdempotencyKey('release')
     try {
       await releaseHold(hold.id, releaseKey.current)
+      releaseKey.current = null
       navigate(seatsUrl)
     } catch (error) {
-      if (error instanceof ApiHttpError && error.body.code === 'HOLD_EXPIRED') navigate(seatsUrl)
-      else if (!(await recoverBooking().catch(() => false))) setReleaseFailure(true)
+      if (error instanceof ApiHttpError && (error.status === 401 || error.body.code === 'UNAUTHENTICATED' || error.body.code === 'AUTH_REQUIRED')) {
+        void verifySession(true)
+        return
+      }
+      if (error instanceof ApiHttpError && error.body.code === 'HOLD_EXPIRED') {
+        releaseKey.current = null
+        navigate(seatsUrl)
+      } else if (!(await recoverBooking())) {
+        setReleaseFailure(true)
+      }
     } finally {
       setReleasing(false)
     }
@@ -269,10 +405,16 @@ function Review({
             <PriceLines quote={quote} />
 
             <DiscountCode
-              holdId={hold.id} quote={quote} setQuote={setQuote}
+              holdId={hold.id}
+              quote={quote}
+              setQuote={setQuote}
               disabled={busy || priceChanged || refreshNeeded || releasing}
-              onHoldExpired={onHoldExpired} onBusyChange={setPromotionBusy}
-              needsReset={promotionNeedsReset} setNeedsReset={setPromotionNeedsReset}
+              onHoldExpired={onHoldExpired}
+              onUnauthenticated={() => void verifySession(true)}
+              onRecoverBooking={recoverBooking}
+              onBusyChange={setPromotionBusy}
+              needsReset={promotionNeedsReset}
+              setNeedsReset={setPromotionNeedsReset}
             />
           </div>
 
@@ -311,8 +453,13 @@ function Review({
                   <p className="font-semibold text-velvet">Vui lòng xác nhận báo giá mới</p>
                   <p className="mt-1 text-screen">
                     Tổng tiền trước đó là <span className="tabular">{formatVnd(previousTotal)}</span>. Tổng tiền mới là{' '}
-                    <span className="tabular font-semibold">{formatVnd(quote.total)}</span>. Bảng giá ở trên đã cập nhật; đơn chỉ
-                    được tạo khi bạn đồng ý giá mới.
+                    <span className="tabular font-semibold">{formatVnd(quote.total)}</span>.{' '}
+                    {droppedPromoCode && (
+                      <>
+                        Mã giảm giá <span className="font-semibold">{droppedPromoCode}</span> không còn hợp lệ cho đơn này nên đã được bỏ.{' '}
+                      </>
+                    )}
+                    Bảng giá ở trên đã cập nhật; đơn chỉ được tạo khi bạn đồng ý giá mới.
                   </p>
                 </div>
               )}
@@ -378,7 +525,7 @@ function Review({
 
 /** Itemized prices from the quote: a table from 640 px, a list on phones. */
 function PriceLines({ quote }: { quote: Quote }) {
-  const discount = (n: number) => (n > 0 ? `−${formatVnd(n)}` : '—')
+  const discount = (n: number) => (n > 0 ? `−${formatVnd(n)}` : formatVnd(0))
   return (
     <>
       <table className="mt-4 hidden w-full text-left sm:table">
@@ -431,6 +578,8 @@ function DiscountCode({
   setQuote,
   disabled,
   onHoldExpired,
+  onUnauthenticated,
+  onRecoverBooking,
   onBusyChange,
   needsReset,
   setNeedsReset,
@@ -440,6 +589,8 @@ function DiscountCode({
   setQuote: (q: Quote) => void
   disabled: boolean
   onHoldExpired: () => void
+  onUnauthenticated: () => void
+  onRecoverBooking: () => Promise<boolean>
   onBusyChange: (busy: boolean) => void
   needsReset: boolean
   setNeedsReset: (needed: boolean) => void
@@ -471,16 +622,41 @@ function DiscountCode({
       setResult({ tone: 'ok', text: `Đã áp dụng mã ${code}: giảm ${formatVnd(next.discount)}.` })
       setText('')
     } catch (e) {
-      const body = e instanceof ApiHttpError ? e.body : null
-      if (body?.code === 'HOLD_EXPIRED') return onHoldExpired()
-      const rejected = body?.code === 'PROMOTION_INVALID' || body?.code === 'PROMOTION_INELIGIBLE'
-      if (rejected) {
-        setNeedsReset(true)
-        await requote(null).catch(() => undefined)
+      const apiErr = e instanceof ApiHttpError ? e : null
+      const body = apiErr?.body ?? null
+      if (apiErr && (apiErr.status === 401 || body?.code === 'UNAUTHENTICATED' || body?.code === 'AUTH_REQUIRED')) {
+        onUnauthenticated()
+        return
       }
-      setResult({ tone: 'error', text: rejected
-        ? `Mã ${code} không hợp lệ hoặc không áp dụng cho đơn này.`
-        : `Chưa áp dụng được mã ${code}. Vui lòng thử lại.` })
+      if (body?.code === 'HOLD_EXPIRED') return onHoldExpired()
+      if (body?.code === 'HOLD_HAS_BOOKING' || body?.code === 'HOLD_ALREADY_CONSUMED') {
+        await onRecoverBooking()
+        return
+      }
+      const is422 =
+        apiErr?.status === 422 ||
+        body?.code === 'PROMOTION_INVALID' ||
+        body?.code === 'PROMOTION_INELIGIBLE' ||
+        body?.code === 'PAYMENT_BELOW_GATEWAY_MINIMUM' ||
+        body?.code === 'ZERO_PAYABLE_UNSUPPORTED' ||
+        body?.code === 'VALIDATION_ERROR'
+      if (is422) {
+        if (quote.promotionCode) {
+          setNeedsReset(true)
+          await requote(null).catch(() => undefined)
+        }
+        let message = `Mã ${code} không hợp lệ hoặc không áp dụng cho đơn này.`
+        if (body?.code === 'PAYMENT_BELOW_GATEWAY_MINIMUM') {
+          message = 'Tổng thanh toán sau giảm giá phải tối thiểu 5.000 ₫.'
+        } else if (body?.code === 'ZERO_PAYABLE_UNSUPPORTED') {
+          message = 'Mã giảm giá không thể đưa tổng thanh toán về 0 ₫.'
+        } else if (body?.code === 'VALIDATION_ERROR') {
+          message = 'Mã giảm giá chưa đúng định dạng hợp lệ.'
+        }
+        setResult({ tone: 'error', text: message })
+        return
+      }
+      setResult({ tone: 'error', text: `Chưa áp dụng được mã ${code}. Vui lòng thử lại.` })
     } finally {
       setBusy(false)
       onBusyChange(false)
@@ -495,7 +671,17 @@ function DiscountCode({
       await requote(null)
       setResult({ tone: 'ok', text: 'Đã bỏ mã giảm giá.' })
     } catch (e) {
-      if (e instanceof ApiHttpError && e.body.code === 'HOLD_EXPIRED') return onHoldExpired()
+      const apiErr = e instanceof ApiHttpError ? e : null
+      const body = apiErr?.body ?? null
+      if (apiErr && (apiErr.status === 401 || body?.code === 'UNAUTHENTICATED' || body?.code === 'AUTH_REQUIRED')) {
+        onUnauthenticated()
+        return
+      }
+      if (body?.code === 'HOLD_EXPIRED') return onHoldExpired()
+      if (body?.code === 'HOLD_HAS_BOOKING' || body?.code === 'HOLD_ALREADY_CONSUMED') {
+        await onRecoverBooking()
+        return
+      }
       setResult({ tone: 'error', text: 'Chưa bỏ được mã. Thử lại.' })
     } finally {
       setBusy(false)
