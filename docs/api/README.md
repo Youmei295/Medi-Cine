@@ -8,6 +8,8 @@ The [UC01 verification](../test/UC01-handoff.md) records separate local and inte
 
 UC14 implements eligibility, submission and public review listing. The [UC14 handoff](../test/UC14-handoff.md) records payment/ticket eligibility, duplicate races, aggregate ratings and real-binary HTTP acceptance.
 
+UC11 implements the owner-scoped booking history list and booking detail. Both read the saved snapshot and current fulfillment state. The list supports cursor pagination and a single status filter. See the [UC11 verification](../test/UC11-verification.md) for local PostgreSQL results.
+
 ## How to use this documentation
 
 1. Review the sources, conflicts, proposals, and approved decisions and remaining evidence in [DECISIONS.md](DECISIONS.md).

@@ -45,18 +45,20 @@ pub fn parse_page_limit(raw: Option<i64>) -> Result<u32, ApiError> {
 }
 
 /// Opaque cursor payload bound to a scope/filter fingerprint and a `(timestamp, id)` sort tuple.
+pub type CursorToken = KeysetCursor<i64>;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CursorToken {
+pub struct KeysetCursor<Id> {
     /// Short SHA-256 fingerprint binding the cursor to operation, filters, sort order, and actor.
     pub scope: String,
     /// Primary sort key timestamp (e.g. `created_at` DESC or `starts_at` ASC).
     pub ts: DateTime<Utc>,
-    /// Secondary tie-breaker internal ID.
-    pub id: i64,
+    /// Secondary sort key used to break timestamp ties.
+    pub id: Id,
 }
 
-impl CursorToken {
-    pub fn new(scope_parts: &[&str], ts: DateTime<Utc>, id: i64) -> Self {
+impl<Id: Serialize + serde::de::DeserializeOwned> KeysetCursor<Id> {
+    pub fn new(scope_parts: &[&str], ts: DateTime<Utc>, id: Id) -> Self {
         Self {
             scope: compute_scope_fingerprint(scope_parts),
             ts,

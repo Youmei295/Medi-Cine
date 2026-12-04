@@ -1,4 +1,4 @@
-use std::{env, sync::Arc};
+use std::sync::Arc;
 
 use axum::extract::FromRef;
 use sqlx::PgPool;
@@ -9,15 +9,15 @@ use crate::{
         auth::{AuthVerifier, DbSessionVerifier},
         v1::{
             admission::{AdmissionStore, PgAdmissionStore},
+            notifications::{NotificationStore, PgNotificationStore},
             pricing::{PgPriceRuleStore, PriceRuleStore},
             promotions::{PgPromotionStore, PromotionStore},
+            reports::{PgReportStore, ReportStore},
             tickets::{PgTicketStore, TicketStore},
         },
     },
     infrastructure::payment::PaymentProvider,
 };
-
-const DEFAULT_PUBLIC_BASE_URL: &str = "https://medi-cine.local";
 
 #[derive(Clone)]
 pub struct AppState {
@@ -28,22 +28,21 @@ pub struct AppState {
     pub admission: Arc<dyn AdmissionStore>,
     pub pricing: Arc<dyn PriceRuleStore>,
     pub promotions: Arc<dyn PromotionStore>,
+    pub reports: Arc<dyn ReportStore>,
+    pub notifications: Arc<dyn NotificationStore>,
     pub(crate) payment_provider: Option<Arc<PaymentProvider>>,
 }
 
 impl AppState {
     pub fn new(pool: PgPool) -> Self {
-        let public_base_url = env::var("PUBLIC_BASE_URL")
-            .ok()
-            .filter(|v| v.starts_with("https://"))
-            .unwrap_or_else(|| DEFAULT_PUBLIC_BASE_URL.to_owned());
-
         let auth = Arc::new(DbSessionVerifier::new(pool.clone()));
         let clock = Arc::new(SystemClock);
-        let tickets = Arc::new(PgTicketStore::new(pool.clone(), public_base_url));
+        let tickets = Arc::new(PgTicketStore::from_env(pool.clone()));
         let admission = Arc::new(PgAdmissionStore::new(pool.clone()));
         let pricing = Arc::new(PgPriceRuleStore::new(pool.clone()));
         let promotions = Arc::new(PgPromotionStore::new(pool.clone()));
+        let reports = Arc::new(PgReportStore::new(pool.clone()));
+        let notifications = Arc::new(PgNotificationStore::new(pool.clone()));
 
         Self {
             pool,
@@ -53,6 +52,8 @@ impl AppState {
             admission,
             pricing,
             promotions,
+            reports,
+            notifications,
             payment_provider: PaymentProvider::from_env().map(Arc::new),
         }
     }
@@ -85,6 +86,16 @@ impl AppState {
 
     pub fn with_promotions(mut self, promotions: Arc<dyn PromotionStore>) -> Self {
         self.promotions = promotions;
+        self
+    }
+
+    pub fn with_reports(mut self, reports: Arc<dyn ReportStore>) -> Self {
+        self.reports = reports;
+        self
+    }
+
+    pub fn with_notifications(mut self, notifications: Arc<dyn NotificationStore>) -> Self {
+        self.notifications = notifications;
         self
     }
 

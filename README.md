@@ -2,9 +2,9 @@
 
 Medi-Cine is a student project for cinema ticket booking and operations. The target workflows cover browsing movies and showtimes, reserving seats, paying through VNPAY Sandbox, retrieving e-tickets, and checking guests in at the cinema.
 
-Hệ thống quản lý rạp chiếu phim và đặt vé trực tuyến (Group 04). Schema database v6 + API alignment (`001`–`018`): 38 bảng, PostgreSQL 16.
+Developed by Group 04. The database uses PostgreSQL 16, with the v6 schema and subsequent API alignment migrations in `sql/migrations/`.
 
-Tài liệu ERD: [`docs/database/`](docs/database/). Ghi chú cho backend: [`docs/database/db-notes.md`](docs/database/db-notes.md).
+Database diagrams and documentation: [`docs/database/`](docs/database/). Backend integration notes: [`docs/database/db-notes.md`](docs/database/db-notes.md).
 
 ## Backend Status
 
@@ -34,17 +34,17 @@ UC01 has a shared HTTP acceptance matrix for isolated SQLx tests and the integra
 
 UC14 provides public review lists plus Customer-only eligibility and submission at `/api/v1/movies/{movieId}/reviews` and `/api/v1/movies/{movieId}/review-eligibility`. Submission requires a SUCCESS booking, its SUCCESS/VERIFIED payment and a USED ticket for the same movie and owner. Reviews are unique per Customer/movie; public movie averages and counts are derived from stored reviews. See [UC14 evidence](docs/test/UC14-handoff.md).
 
-Set `DATABASE_URL` to a PostgreSQL connection URL. `BIND_ADDR` is optional and defaults to `127.0.0.1:3000`.
+Set `DATABASE_URL` to a PostgreSQL connection URL in `.env` or the process environment. The backend loads `.env` from the working directory or the nearest parent before starting; existing environment variables take precedence. A missing `.env` is allowed, while an unreadable or malformed file stops startup. `BIND_ADDR` is optional and defaults to `127.0.0.1:3000`.
 
 ## Database (PostgreSQL 16)
 
-### Yêu cầu
+### Prerequisites
 
-- Docker + Docker Compose
-- `make` (MSYS2/Git Bash trên Windows)
-- File `.env` (sao chép từ `.env.example`)
+- Docker and Docker Compose
+- `make` and Bash (MSYS2/Git Bash on Windows)
+- A `.env` file copied from `.env.example`
 
-### Dựng từ đầu
+### Initial Setup
 
 ```bash
 cp .env.example .env
@@ -54,90 +54,92 @@ make seed
 make test
 ```
 
-Làm mới dữ liệu mẫu mà không xóa volume (`TRUNCATE ... RESTART IDENTITY` bảng nghiệp vụ, giữ `schema_migrations` và `system_settings`):
+To refresh seed data without deleting the volume, run the following command. It truncates application tables with `TRUNCATE ... RESTART IDENTITY` while preserving `schema_migrations` and `system_settings`.
 
 ```bash
 make reseed
 ```
 
-Reset môi trường **dev** (xóa volume named `medi_cine_pgdata`):
+To reset the **development** environment, including deleting the named volume `medi_cine_pgdata`, run:
 
 ```bash
 make reset CONFIRM=yes
 ```
 
-### Lệnh Makefile
+### Makefile Commands
 
-| Lệnh | Việc |
-|---|---|
-| `make up` | Chạy Postgres 16, đợi healthcheck |
-| `make down` | Dừng container (giữ volume) |
-| `make migrate` | Chạy `sql/migrations/` theo thứ tự (idempotent) |
-| `make seed` | Nạp và làm mới `sql/seed/` (suất chiếu tương lai, fixture `PENDING` TTL 24 giờ) |
-| `make reseed` | Xóa sạch bảng nghiệp vụ rồi nạp lại `sql/seed/` (`scripts/seed.sh --reset`) |
-| `make test` | Chạy `sql/tests/` + kiểm tra đủ 34 bảng |
-| `make test-upgrade` | Kiểm thử nâng cấp dữ liệu v6 (`001`–`009` → `010`–`016`) và làm mới seed trên DB tạm |
-| `make psql` | Mở `psql` trong container |
-| `make reset CONFIRM=yes` | `down -v` → up → migrate → seed |
+| Command | Description |
+| --- | --- |
+| `make up` | Starts PostgreSQL 16 and waits for it to become ready. |
+| `make down` | Stops the containers and preserves the volume. |
+| `make migrate` | Applies pending migrations from `sql/migrations/` in order; safe to rerun. |
+| `make seed` | Loads or refreshes `sql/seed/`, including future showtimes and `PENDING` fixtures with a 24-hour TTL. |
+| `make reseed` | Clears application tables and reloads `sql/seed/` using `scripts/seed.sh --reset`. |
+| `make test` | Runs `sql/tests/` and checks for 38 public tables, excluding migration history. |
+| `make test-upgrade` | Tests the v6 data upgrade (`001`–`009` to `010`–`016`) and seed refresh in a temporary database. |
+| `make psql` | Opens `psql` inside the database container. |
+| `make reset CONFIRM=yes` | Deletes the volume, then starts PostgreSQL, applies migrations, and loads seed data. |
 
-### Kết nối
+### Connection Settings
 
-| Từ đâu | Host | Port | DB / user |
-|---|---|---|---|
-| Máy host | `localhost` | `POSTGRES_PORT` (5432) | xem `.env` |
-| Container khác (cùng network) | `postgres` | `5432` | xem `.env` |
+| Client | Host | Port | Database / User |
+| --- | --- | --- | --- |
+| Host machine | `localhost` | `POSTGRES_PORT` (default: `5432`) | See `.env`. |
+| Another container on the same network | `postgres` | `5432` | See `.env`. |
 
-Ví dụ URL host: `postgresql://medi_cine:medi_cine_dev_password@localhost:5432/medi_cine`
+Example connection URL from the host: `postgresql://medi_cine:medi_cine_dev_password@localhost:5432/medi_cine`
 
-## Chạy toàn bộ hệ thống (Postgres + Rust BE + Vite FE)
+## Run the Full Stack
 
-Ba thành phần chạy cùng lúc trên máy dev, mỗi thành phần một terminal. Trình duyệt chỉ nói chuyện với Vite (`:5173`); Vite chuyển `/api`, `/health`, `/ready` sang backend, nên backend không cần CORS.
+Run PostgreSQL, the Rust backend, and the Vite frontend in three separate terminals on your development machine. The browser connects to Vite on port `5173`. Vite proxies `/api`, `/health`, and `/ready` to the backend, so this development setup does not require backend CORS configuration.
 
 ```text
-Trình duyệt ──► Vite FE :5173 ──proxy /api──► Rust BE :3000 ──SQL──► Postgres :5432
+Browser --> Vite frontend :5173 --> Rust backend :3000 --> PostgreSQL :5432
+                                HTTP proxy               SQL
 ```
 
-### Yêu cầu
+### Prerequisites
 
-- Docker + Docker Compose, `make`
-- Rust toolchain (stable, edition 2024) cho `cargo`
-- Node.js 22+ cho `npm`
+- Docker, Docker Compose, `make`, and Bash
+- A stable Rust toolchain supporting edition 2024, including Cargo
+- Node.js 22 or later, including npm
 
-### Lần đầu
+### First-Time Setup
+
+Run these commands from the repository root. If you already have a `.env` file, keep your existing settings.
 
 ```bash
-cp .env.example .env                          # DB: user, mật khẩu, cổng
-cp src/frontend/.env.example src/frontend/.env # FE: địa chỉ backend cho proxy
+cp .env.example .env                          # Database credentials and port
+cp src/frontend/.env.example src/frontend/.env # Backend address for the frontend proxy
 (cd src/frontend && npm install)
 ```
 
-### Mỗi lần chạy
+### Start the Services
 
-**Terminal 1: Postgres, migration, dữ liệu mẫu**
+**Terminal 1: PostgreSQL, migrations, and seed data**
 
 ```bash
-make up              # Postgres 16, đợi healthcheck
-make migrate         # 001–018, chạy lại được
-make seed            # catalog, suất chiếu tương lai, 3 tài khoản mẫu
-make seed-dev-auth   # CHỈ DEV: đặt mật khẩu thật cho 3 tài khoản mẫu
+make up              # Start PostgreSQL 16 and wait for readiness
+make migrate         # Apply pending migrations; safe to rerun
+make seed            # Load the catalogue, future showtimes, and sample accounts
+make seed-dev-auth   # DEVELOPMENT ONLY: enable password login for the three sample accounts
 ```
 
-`make seed` chỉ tạo tài khoản với hash giả nên **chưa đăng nhập được**. `make seed-dev-auth` ([`sql/dev/001_dev_accounts.sql`](sql/dev/001_dev_accounts.sql)) gán hash Argon2id cho mật khẩu `MediCine#Dev2026` và cấp quyền `SHOWTIME_CANCEL`, `REFUND_APPROVE` cho admin. Chạy lại `make reseed` hoặc `make reset` thì chạy lại `make seed-dev-auth`. Không dùng lệnh này trên DB dùng chung hay production: mật khẩu là công khai.
+The three sample accounts created by `make seed` have placeholder password hashes and **cannot log in yet**. Run `make seed-dev-auth` ([`sql/dev/001_dev_accounts.sql`](sql/dev/001_dev_accounts.sql)) to assign Argon2id hashes for the password `MediCine#Dev2026` and grant `SHOWTIME_CANCEL` and `REFUND_APPROVE` to the administrator. Run this command again after `make reseed` or `make reset`. Use it only on a local development database: the password is public and must not be used on shared or production databases.
 
-| Tài khoản | Vai trò | Vào được |
-|---|---|---|
-| `customer@example.com` | CUSTOMER | trang khách hàng |
+| Account | Role | Access |
+| --- | --- | --- |
+| `customer@example.com` | CUSTOMER | Customer pages |
 | `staff@example.com` | STAFF | `/staff/*` |
-| `admin@example.com` | ADMIN | `/admin/*` và `/staff/*` |
+| `admin@example.com` | ADMIN | `/admin/*` and `/staff/*` |
 
 **Terminal 2: Rust backend**
 
 ```bash
-export DATABASE_URL=postgresql://medi_cine:medi_cine_dev_password@localhost:5432/medi_cine
-cargo run --manifest-path backend/Cargo.toml     # nghe 127.0.0.1:3000 (đổi bằng BIND_ADDR)
+cargo run --manifest-path backend/Cargo.toml     # Listen on 127.0.0.1:3000; override with BIND_ADDR
 ```
 
-Backend không tự đọc `.env`; `DATABASE_URL` phải có trong môi trường của terminal này (giá trị mẫu khớp `.env.example`).
+The backend automatically loads `.env` from the working directory or the nearest parent containing that file. Both the repository root and `backend/` can therefore use the root `.env`. You do not need to export `DATABASE_URL`; existing terminal environment variables take precedence over `.env`. If you change the PostgreSQL user, password, or port, update `DATABASE_URL` in `.env` and restart the backend.
 
 **Terminal 3: Vite frontend**
 
@@ -146,38 +148,38 @@ cd src/frontend
 npm run dev          # http://localhost:5173
 ```
 
-### Kiểm tra nhanh
+### Smoke Checks
 
 ```bash
 curl -i http://127.0.0.1:3000/health                 # 200
-curl -i http://127.0.0.1:3000/ready                  # 200 khi Postgres trả lời, 503 khi không
-curl -i http://localhost:5173/health                 # 200, qua proxy của Vite
+curl -i http://127.0.0.1:3000/ready                  # 200 if PostgreSQL responds; otherwise 503
+curl -i http://localhost:5173/health                 # 200 through the Vite proxy
 ```
 
-Rồi mở http://localhost:5173/login và đăng nhập từng tài khoản ở bảng trên: staff vào `/staff/check-in`, admin vào `/admin`. Nếu một tab bị `CUSTOMER` hay `STAFF` mở `/admin`, màn hình "Không có quyền truy cập" hiện ra; chưa đăng nhập thì chuyển về `/login`.
+Open http://localhost:5173/login and sign in with the accounts listed above. Staff can open `/staff/check-in`, and administrators can open `/admin`. A customer or staff session attempting to open `/admin` sees an access-denied screen. Unauthenticated users are redirected to `/login`.
 
-### Cấu hình frontend (`src/frontend/.env`)
+### Frontend Configuration (`src/frontend/.env`)
 
-| Biến | Mặc định | Ý nghĩa |
-|---|---|---|
-| `VITE_BACKEND_ORIGIN` | `http://127.0.0.1:3000` | Backend mà proxy của Vite chuyển tới (khớp `BIND_ADDR`) |
-| `VITE_API_BASE_URL` | `/api/v1` | Đường dẫn gốc FE gọi API; dev giữ nguyên, bản build production đặt URL API công khai |
-| `VITE_USE_MOCK_AUTH` | `false` | `true`: đăng nhập bằng tài khoản mock (`src/mocks/data/users.json`), chỉ cho màn hình khách; `/staff` và `/admin` cần phiên thật |
+| Variable | Default | Description |
+| --- | --- | --- |
+| `VITE_BACKEND_ORIGIN` | `http://127.0.0.1:3000` | Backend address used by the Vite proxy; must match `BIND_ADDR`. |
+| `VITE_API_BASE_URL` | `/api/v1` | API base path. Keep the default for development; set the public API URL for production builds. |
+| `VITE_USE_MOCK_AUTH` | `false` | Set to `true` to use mock accounts from `src/mocks/data/users.json` for customer screens. `/staff` and `/admin` require real backend sessions. |
 
-`.env` không được commit (đã có trong `.gitignore`); chỉ `.env.example`. Mọi biến `VITE_*` đều đọc được trong trình duyệt, không đặt bí mật vào đó. Đổi `.env` thì khởi động lại `npm run dev`.
+Commit only `.env.example`; `.env` files are excluded by `.gitignore`. All `VITE_*` values are accessible in the browser, so do not store secrets in them. Restart `npm run dev` after changing the frontend `.env`.
 
-### Phiên đăng nhập
+### Authentication Sessions
 
-Chỉ chuỗi `accessToken` được giữ trong `sessionStorage` của tab (mất khi đóng tab, không bao giờ vào URL hay `localStorage`); vai trò không được lưu. Sau khi tải lại trang, FE gọi `GET /api/v1/auth/session` và chỉ mở `/staff` hoặc `/admin` khi server xác nhận vai trò. Server không phản hồi thì khu vực nội bộ vẫn đóng (hiện nút "Thử lại"). Đăng xuất gọi `DELETE /api/v1/auth/session` và xoá token ở client dù lời gọi thành công hay không.
+The frontend stores only the `accessToken` in the tab's `sessionStorage`. The token is removed when the tab closes and is never placed in a URL or `localStorage`; roles are not persisted. After a page reload, the frontend calls `GET /api/v1/auth/session` and permits access to `/staff` or `/admin` only after the server confirms the role. If the server is unavailable, these areas remain inaccessible and a retry button is shown. Signing out calls `DELETE /api/v1/auth/session` and removes the client token whether or not the request succeeds.
 
-### Sự cố thường gặp
+### Troubleshooting
 
-| Triệu chứng | Nguyên nhân và cách xử lý |
-|---|---|
-| Đăng nhập báo email hoặc mật khẩu sai với tài khoản mẫu | Chưa chạy `make seed-dev-auth` (hoặc vừa `reseed`) |
-| Đăng nhập báo máy chủ không phản hồi | Backend chưa chạy, hoặc `VITE_BACKEND_ORIGIN` lệch `BIND_ADDR`; kiểm tra `curl http://127.0.0.1:3000/health` |
-| `/ready` trả 503 | Postgres chưa chạy hoặc `DATABASE_URL` sai |
-| Cổng 5432 hoặc 3000 đã bị chiếm | Đổi `POSTGRES_PORT` trong `.env` (và `DATABASE_URL`), hoặc `BIND_ADDR` (và `VITE_BACKEND_ORIGIN`) |
+| Symptom | Cause and Resolution |
+| --- | --- |
+| Sample account login reports an incorrect email or password | Run `make seed-dev-auth`, including after reseeding. |
+| Login reports that the server is unavailable | Start the backend and check that `VITE_BACKEND_ORIGIN` matches `BIND_ADDR`. Verify with `curl http://127.0.0.1:3000/health`. |
+| `/ready` returns `503` | Check that PostgreSQL is running and `DATABASE_URL` is correct. |
+| Port `5432` or `3000` is already in use | Change `POSTGRES_PORT` and `DATABASE_URL` in `.env`, or change `BIND_ADDR` and the corresponding `VITE_BACKEND_ORIGIN`. |
 
 ## Repository Layout
 
