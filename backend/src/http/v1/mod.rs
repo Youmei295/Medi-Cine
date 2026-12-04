@@ -2,6 +2,7 @@ pub mod admission;
 pub mod notifications;
 pub mod pricing;
 pub mod promotions;
+pub mod push;
 pub mod reports;
 pub(crate) mod reservations;
 pub mod tickets;
@@ -17,6 +18,7 @@ pub fn router() -> Router<AppState> {
         .merge(admission::router())
         .merge(pricing::router())
         .merge(promotions::router())
+        .merge(push::router())
         .merge(reports::router())
         .merge(notifications::router())
         .merge(reservations::router())
