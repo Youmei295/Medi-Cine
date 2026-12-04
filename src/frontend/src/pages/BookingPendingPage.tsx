@@ -8,6 +8,7 @@ import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
+import { LinkButton } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 
 /*
@@ -116,9 +117,15 @@ function PendingBooking() {
             <p className="mt-3 max-w-prose text-dust">
               Đơn chưa được thanh toán trước thời hạn nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.
             </p>
-            <Link to={`/showtimes/${q.showtimeId}/seats`} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
-              Chọn ghế lại
-            </Link>
+            {q.showtimeId ? (
+              <Link to={`/showtimes/${encodeURIComponent(q.showtimeId)}/seats`} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+                Chọn ghế lại
+              </Link>
+            ) : (
+              <Link to="/movies" className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+                Về danh sách phim
+              </Link>
+            )}
           </>
         ) : (
           <>
@@ -159,23 +166,46 @@ function PendingBooking() {
             Chi tiết đơn
           </h2>
           <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-            <dt className="text-dust">Phim</dt>
-            <dd>{q.movieTitle}</dd>
-            <dt className="text-dust">Suất chiếu</dt>
-            <dd className="tabular">
-              {formatTime(q.startsAt)}, {formatDate(q.startsAt)}
-            </dd>
-            <dt className="text-dust">Phòng</dt>
-            <dd>{q.roomName}</dd>
-            <dt className="text-dust">Ghế</dt>
-            <dd className="tabular">
-              {q.items.map((i) => `${i.seatLabel} (${SEAT_TYPE_LABEL[i.seatType]})`).join(', ')}
-            </dd>
+            {q.movieTitle && (
+              <>
+                <dt className="text-dust">Phim</dt>
+                <dd>{q.movieTitle}</dd>
+              </>
+            )}
+            {q.startsAt && !Number.isNaN(Date.parse(q.startsAt)) && (
+              <>
+                <dt className="text-dust">Suất chiếu</dt>
+                <dd className="tabular">
+                  {formatTime(q.startsAt)}, {formatDate(q.startsAt)}
+                </dd>
+              </>
+            )}
+            {q.roomName && (
+              <>
+                <dt className="text-dust">Phòng</dt>
+                <dd>{q.roomName}</dd>
+              </>
+            )}
+            {(Array.isArray(q.items) && q.items.length > 0) ? (
+              <>
+                <dt className="text-dust">Ghế</dt>
+                <dd className="tabular">
+                  {q.items.map((i) => `${i.seatLabel} (${SEAT_TYPE_LABEL[i.seatType]})`).join(', ')}
+                </dd>
+              </>
+            ) : q.seatLabel ? (
+              <>
+                <dt className="text-dust">Ghế</dt>
+                <dd className="tabular">{q.seatLabel}</dd>
+              </>
+            ) : null}
             <dt className="text-dust">Tạm tính</dt>
             <dd className="tabular">{formatVnd(q.subtotal)}</dd>
             <dt className="text-dust">Giảm giá</dt>
             <dd className="tabular">
-              {q.discount > 0 ? `−${formatVnd(q.discount)} (mã ${q.promotionCode})` : 'Không dùng mã'}
+              {q.discount > 0
+                ? `−${formatVnd(q.discount)}${q.promotionCode ? ` (mã ${q.promotionCode})` : ''}`
+                : 'Không dùng mã'}
             </dd>
             {/* The amount to pay is the row that matters: ruled off and one step larger. */}
             <div className="col-span-2 mt-2 grid grid-cols-subgrid items-baseline border-t border-seat-line pt-3">
@@ -200,6 +230,19 @@ function PendingBooking() {
               Thanh toán qua VNPAY chưa mở trong bản thử nghiệm này. Đơn đang chờ thanh toán: chưa có vé, ghế vẫn được giữ
               cho bạn đến hết thời hạn ở trên.
             </p>
+          </div>
+        )}
+
+        {b.status === 'SUCCESS' && (
+          <div className="mt-8 flex flex-col items-start gap-3">
+            <LinkButton to={`/bookings/${encodeURIComponent(b.id)}/tickets`}>
+              Xem vé điện tử
+            </LinkButton>
+            {(b.ticketIssuanceStatus === 'PENDING' || b.ticketIssuanceStatus === 'RETRYING') && (
+              <p className="max-w-prose text-pretty text-caption text-dust">
+                Vé đang được hệ thống phát hành. Bạn có thể theo dõi tiến trình và nhận mã QR tại màn hình vé điện tử.
+              </p>
+            )}
           </div>
         )}
       </div>
