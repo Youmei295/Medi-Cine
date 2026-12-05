@@ -1,0 +1,481 @@
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use reqwest::{Client, StatusCode, redirect};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    domain::assistant::{AssistantConfig, CatalogueSnapshot, MAX_RECOMMENDATIONS, ProviderAnswer},
+    http::auth::BoxFuture,
+};
+
+#[derive(Debug, Clone)]
+pub struct AiRecommendationRequest {
+    pub sanitized_query: String,
+    pub catalogue: CatalogueSnapshot,
+    pub now: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiProviderError {
+    Timeout,
+    QuotaOrRateLimited,
+    UpstreamStatus(u16),
+    Transport,
+    InvalidResponse,
+    Unconfigured,
+}
+
+/// External AI provider boundary (UC17, NFR-10).
+/// Read-only discovery only: never exposes mutating tools or operational credentials.
+pub trait AiProvider: Send + Sync {
+    fn recommend<'a>(
+        &'a self,
+        request: &'a AiRecommendationRequest,
+    ) -> BoxFuture<'a, Result<ProviderAnswer, AiProviderError>>;
+}
+
+/// Single external AI provider adapter targeting Hugging Face Inference Providers
+/// (`https://router.huggingface.co/v1/chat/completions`, OpenAI-compatible Chat Completions).
+#[derive(Clone)]
+pub struct HuggingFaceProvider {
+    client: Client,
+    api_url: String,
+    api_key: String,
+    model: String,
+    max_output_tokens: u32,
+}
+
+impl HuggingFaceProvider {
+    pub fn from_config(config: &AssistantConfig) -> Option<Self> {
+        if !config.is_provider_configured() {
+            return None;
+        }
+        let api_key = config.api_key.clone()?;
+        let client = Client::builder()
+            .timeout(Duration::from_millis(config.timeout_ms))
+            .redirect(redirect::Policy::none())
+            .build()
+            .ok()?;
+
+        Some(Self {
+            client,
+            api_url: config.api_url.clone(),
+            api_key,
+            model: config.model.clone(),
+            max_output_tokens: config.max_output_tokens,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn with_endpoint(
+        api_url: impl Into<String>,
+        api_key: impl Into<String>,
+        model: impl Into<String>,
+        timeout_ms: u64,
+    ) -> Self {
+        let client = Client::builder()
+            .timeout(Duration::from_millis(timeout_ms))
+            .redirect(redirect::Policy::none())
+            .build()
+            .expect("reqwest client should build");
+        Self {
+            client,
+            api_url: api_url.into(),
+            api_key: api_key.into(),
+            model: model.into(),
+            max_output_tokens: 512,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ChatCompletionRequest<'a> {
+    model: &'a str,
+    temperature: f32,
+    max_tokens: u32,
+    response_format: ResponseFormat<'a>,
+    messages: [ChatMessage<'a>; 2],
+}
+
+#[derive(Serialize)]
+struct ResponseFormat<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+}
+
+#[derive(Serialize)]
+struct ChatMessage<'a> {
+    role: &'a str,
+    content: &'a str,
+}
+
+#[derive(Deserialize)]
+struct ChatCompletionResponse {
+    choices: Vec<ChatChoice>,
+}
+
+#[derive(Deserialize)]
+struct ChatChoice {
+    message: ChatChoiceMessage,
+}
+
+#[derive(Deserialize)]
+struct ChatChoiceMessage {
+    content: Option<String>,
+}
+
+impl AiProvider for HuggingFaceProvider {
+    fn recommend<'a>(
+        &'a self,
+        request: &'a AiRecommendationRequest,
+    ) -> BoxFuture<'a, Result<ProviderAnswer, AiProviderError>> {
+        Box::pin(async move {
+            let system_prompt = build_system_prompt(&request.catalogue, request.now);
+            let payload = ChatCompletionRequest {
+                model: &self.model,
+                temperature: 0.2,
+                max_tokens: self.max_output_tokens,
+                response_format: ResponseFormat {
+                    kind: "json_object",
+                },
+                messages: [
+                    ChatMessage {
+                        role: "system",
+                        content: &system_prompt,
+                    },
+                    ChatMessage {
+                        role: "user",
+                        content: &request.sanitized_query,
+                    },
+                ],
+            };
+
+            let response = self
+                .client
+                .post(&self.api_url)
+                .bearer_auth(&self.api_key)
+                .json(&payload)
+                .send()
+                .await
+                .map_err(|err| {
+                    if err.is_timeout() {
+                        AiProviderError::Timeout
+                    } else {
+                        AiProviderError::Transport
+                    }
+                })?;
+
+            let status = response.status();
+            if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::PAYMENT_REQUIRED {
+                return Err(AiProviderError::QuotaOrRateLimited);
+            }
+            if !status.is_success() {
+                return Err(AiProviderError::UpstreamStatus(status.as_u16()));
+            }
+
+            let completion: ChatCompletionResponse = response
+                .json()
+                .await
+                .map_err(|_| AiProviderError::InvalidResponse)?;
+            let content = completion
+                .choices
+                .into_iter()
+                .next()
+                .and_then(|choice| choice.message.content)
+                .ok_or(AiProviderError::InvalidResponse)?;
+
+            parse_provider_content(&content)
+        })
+    }
+}
+
+pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) -> String {
+    let catalogue_json = serde_json::json!({
+        "asOfUtc": now.to_rfc3339(),
+        "movies": catalogue.movies,
+        "upcomingShowtimes": catalogue.showtimes,
+    });
+
+    format!(
+        "You are MEDI-CINE's read-only movie and showtime discovery assistant.\n\
+         Rules:\n\
+         1. Only recommend movies and upcoming showtimes present in the AUTHORITATIVE_CATALOGUE JSON below.\n\
+         2. NEVER invent, guess, or alter any movieId or showtimeId. If a movie has no matching upcoming showtime, set showtimeId to null.\n\
+         3. You cannot hold seats, create bookings, process payments, or modify any data.\n\
+         4. If no movie in AUTHORITATIVE_CATALOGUE matches the user's request, return an empty recommendations array [].\n\
+         5. Reply in the same language as the user's query (Vietnamese or English) and return ONLY a valid JSON object matching this exact structure (at most {MAX_RECOMMENDATIONS} recommendations):\n\
+         {{\"message\":\"<concise answer>\",\"recommendations\":[{{\"movieId\":\"<exact id>\",\"showtimeId\":\"<exact id or null>\",\"reason\":\"<short reason grounded in catalogue>\"}}]}}\n\
+         AUTHORITATIVE_CATALOGUE:\n\
+         {catalogue_json}"
+    )
+}
+
+/// Defensively extracts and parses JSON from an LLM completion, handling optional
+/// `<think>...</think>` blocks or markdown code fences emitted by open-weight models.
+pub fn parse_provider_content(raw: &str) -> Result<ProviderAnswer, AiProviderError> {
+    let stripped = strip_think_blocks(raw);
+    let trimmed = stripped.trim();
+
+    if let Ok(parsed) = serde_json::from_str::<ProviderAnswer>(trimmed) {
+        return Ok(parsed);
+    }
+
+    let unfenced = strip_code_fences(trimmed);
+    if let Ok(parsed) = serde_json::from_str::<ProviderAnswer>(unfenced) {
+        return Ok(parsed);
+    }
+
+    if let (Some(start), Some(end)) = (unfenced.find('{'), unfenced.rfind('}'))
+        && start < end
+        && let Ok(parsed) = serde_json::from_str::<ProviderAnswer>(&unfenced[start..=end])
+    {
+        return Ok(parsed);
+    }
+
+    Err(AiProviderError::InvalidResponse)
+}
+
+fn strip_think_blocks(raw: &str) -> String {
+    let mut text = raw.to_owned();
+    while let Some(start) = text.find("<think>") {
+        if let Some(end_rel) = text[start..].find("</think>") {
+            let end = start + end_rel + "</think>".len();
+            text.replace_range(start..end, "");
+        } else {
+            text.truncate(start);
+            break;
+        }
+    }
+    text
+}
+
+fn strip_code_fences(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if let Some(after_open) = trimmed.strip_prefix("```") {
+        let after_lang = after_open
+            .find('\n')
+            .map(|idx| &after_open[idx + 1..])
+            .unwrap_or(after_open);
+        after_lang
+            .trim_end()
+            .strip_suffix("```")
+            .unwrap_or(after_lang)
+            .trim()
+    } else {
+        trimmed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use axum::{
+        Json, Router,
+        extract::State,
+        http::{HeaderMap, StatusCode as AxumStatusCode},
+        routing::post,
+    };
+    use serde_json::{Value, json};
+    use tokio::net::TcpListener;
+
+    use super::*;
+    use crate::domain::assistant::{PublicMovieSummary, PublicShowtimeSummary};
+
+    fn sample_request() -> AiRecommendationRequest {
+        let now = Utc::now();
+        AiRecommendationRequest {
+            sanitized_query: "Phim khoa học viễn tưởng tối nay".to_owned(),
+            catalogue: CatalogueSnapshot {
+                movies: vec![PublicMovieSummary {
+                    id: "mov_demo_01".to_owned(),
+                    title: "Interstellar Dawn".to_owned(),
+                    genres: vec!["Sci-Fi".to_owned()],
+                    duration_minutes: 148,
+                    age_rating: "T13".to_owned(),
+                    status: "NOW_SHOWING".to_owned(),
+                    supported_formats: vec!["IMAX".to_owned()],
+                    average_rating: Some(4.8),
+                    review_count: 12,
+                }],
+                showtimes: vec![PublicShowtimeSummary {
+                    id: "shw_demo_01".to_owned(),
+                    movie_id: "mov_demo_01".to_owned(),
+                    starts_at: now + chrono::Duration::hours(2),
+                    format: "IMAX".to_owned(),
+                    pricing_category: "NORMAL".to_owned(),
+                }],
+            },
+            now,
+        }
+    }
+
+    async fn spawn_mock_hf(app: Router) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind ephemeral port");
+        let addr = listener.local_addr().expect("local addr");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        format!("http://{addr}/v1/chat/completions")
+    }
+
+    #[test]
+    fn parses_plain_fenced_and_think_wrapped_json() {
+        let plain = r#"{"message":"OK","recommendations":[{"movieId":"mov_1","showtimeId":null,"reason":"Drama"}]}"#;
+        let parsed = parse_provider_content(plain).unwrap();
+        assert_eq!(parsed.recommendations.len(), 1);
+
+        let fenced = "<think>reasoning</think>\n```json\n{\"message\":\"Xin chào\",\"recommendations\":[]}\n```";
+        let parsed2 = parse_provider_content(fenced).unwrap();
+        assert_eq!(parsed2.message, "Xin chào");
+        assert!(parsed2.recommendations.is_empty());
+
+        assert_eq!(
+            parse_provider_content("not json at all"),
+            Err(AiProviderError::InvalidResponse)
+        );
+    }
+
+    #[tokio::test]
+    async fn hf_adapter_sends_stateless_read_only_chat_request_and_parses_completion() {
+        #[derive(Clone, Default)]
+        struct Capture {
+            auth: Arc<Mutex<Option<String>>>,
+            body: Arc<Mutex<Option<Value>>>,
+        }
+
+        let capture = Capture::default();
+        let app = Router::new()
+            .route(
+                "/v1/chat/completions",
+                post(
+                    |State(cap): State<Capture>, headers: HeaderMap, Json(payload): Json<Value>| async move {
+                        *cap.auth.lock().unwrap() = headers
+                            .get("authorization")
+                            .and_then(|v| v.to_str().ok())
+                            .map(ToOwned::to_owned);
+                        *cap.body.lock().unwrap() = Some(payload);
+                        Json(json!({
+                            "choices": [{
+                                "message": {
+                                    "content": "<think>checking catalogue</think>\n```json\n{\"message\":\"Gợi ý tối nay\",\"recommendations\":[{\"movieId\":\"mov_demo_01\",\"showtimeId\":\"shw_demo_01\",\"reason\":\"Sci-Fi IMAX\"}]}\n```"
+                                }
+                            }]
+                        }))
+                    },
+                ),
+            )
+            .with_state(capture.clone());
+
+        let url = spawn_mock_hf(app).await;
+        let provider = HuggingFaceProvider::with_endpoint(
+            url,
+            "hf_test_secret_token",
+            "Qwen/Qwen2.5-72B-Instruct",
+            2_000,
+        );
+
+        let answer = provider.recommend(&sample_request()).await.unwrap();
+        assert_eq!(answer.message, "Gợi ý tối nay");
+        assert_eq!(answer.recommendations.len(), 1);
+        assert_eq!(answer.recommendations[0].movie_id, "mov_demo_01");
+        assert_eq!(
+            answer.recommendations[0].showtime_id.as_deref(),
+            Some("shw_demo_01")
+        );
+
+        // Verify Authorization header and strictly read-only, tool-free payload.
+        assert_eq!(
+            capture.auth.lock().unwrap().as_deref(),
+            Some("Bearer hf_test_secret_token")
+        );
+        let body = capture.body.lock().unwrap().clone().unwrap();
+        assert!(body.get("tools").is_none());
+        assert!(body.get("functions").is_none());
+        assert_eq!(body["model"], "Qwen/Qwen2.5-72B-Instruct");
+        assert_eq!(body["messages"].as_array().unwrap().len(), 2);
+        assert_eq!(body["messages"][0]["role"], "system");
+        assert!(
+            body["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("AUTHORITATIVE_CATALOGUE")
+        );
+        assert_eq!(body["messages"][1]["role"], "user");
+        assert_eq!(
+            body["messages"][1]["content"],
+            "Phim khoa học viễn tưởng tối nay"
+        );
+    }
+
+    #[tokio::test]
+    async fn hf_adapter_maps_timeout_quota_upstream_and_malformed_errors() {
+        // 1. Timeout
+        let slow_app = Router::new().route(
+            "/v1/chat/completions",
+            post(|| async {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                Json(json!({ "choices": [] }))
+            }),
+        );
+        let slow_url = spawn_mock_hf(slow_app).await;
+        let slow_provider =
+            HuggingFaceProvider::with_endpoint(slow_url, "hf_test", "test-model", 50);
+        assert_eq!(
+            slow_provider.recommend(&sample_request()).await,
+            Err(AiProviderError::Timeout)
+        );
+
+        // 2. Quota / Rate limited (429 and 402)
+        for status in [
+            AxumStatusCode::TOO_MANY_REQUESTS,
+            AxumStatusCode::PAYMENT_REQUIRED,
+        ] {
+            let quota_app = Router::new().route(
+                "/v1/chat/completions",
+                post(move || async move { (status, "quota exceeded") }),
+            );
+            let url = spawn_mock_hf(quota_app).await;
+            let provider = HuggingFaceProvider::with_endpoint(url, "hf_test", "test-model", 2_000);
+            assert_eq!(
+                provider.recommend(&sample_request()).await,
+                Err(AiProviderError::QuotaOrRateLimited)
+            );
+        }
+
+        // 3. Upstream 500
+        let err_app = Router::new().route(
+            "/v1/chat/completions",
+            post(|| async { (AxumStatusCode::INTERNAL_SERVER_ERROR, "upstream down") }),
+        );
+        let err_url = spawn_mock_hf(err_app).await;
+        let err_provider =
+            HuggingFaceProvider::with_endpoint(err_url, "hf_test", "test-model", 2_000);
+        assert_eq!(
+            err_provider.recommend(&sample_request()).await,
+            Err(AiProviderError::UpstreamStatus(500))
+        );
+
+        // 4. Malformed non-JSON completion
+        let bad_json_app = Router::new().route(
+            "/v1/chat/completions",
+            post(|| async {
+                Json(json!({
+                    "choices": [{
+                        "message": { "content": "Sorry, here are some movies without JSON" }
+                    }]
+                }))
+            }),
+        );
+        let bad_url = spawn_mock_hf(bad_json_app).await;
+        let bad_provider =
+            HuggingFaceProvider::with_endpoint(bad_url, "hf_test", "test-model", 2_000);
+        assert_eq!(
+            bad_provider.recommend(&sample_request()).await,
+            Err(AiProviderError::InvalidResponse)
+        );
+    }
+}

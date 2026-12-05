@@ -9,6 +9,7 @@ use crate::{
         auth::{AuthVerifier, DbSessionVerifier},
         v1::{
             admission::{AdmissionStore, PgAdmissionStore},
+            assistant::AssistantService,
             notifications::{NotificationStore, PgNotificationStore},
             pricing::{PgPriceRuleStore, PriceRuleStore},
             promotions::{PgPromotionStore, PromotionStore},
@@ -27,6 +28,7 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     pub tickets: Arc<dyn TicketStore>,
     pub admission: Arc<dyn AdmissionStore>,
+    pub assistant: Arc<AssistantService>,
     pub pricing: Arc<dyn PriceRuleStore>,
     pub promotions: Arc<dyn PromotionStore>,
     pub push: Arc<dyn PushSubscriptionStore>,
@@ -41,6 +43,7 @@ impl AppState {
         let clock = Arc::new(SystemClock);
         let tickets = Arc::new(PgTicketStore::from_env(pool.clone()));
         let admission = Arc::new(PgAdmissionStore::new(pool.clone()));
+        let assistant = Arc::new(AssistantService::from_env(pool.clone()));
         let pricing = Arc::new(PgPriceRuleStore::new(pool.clone()));
         let promotions = Arc::new(PgPromotionStore::new(pool.clone()));
         let push = Arc::new(PgPushSubscriptionStore::from_env(pool.clone()));
@@ -53,6 +56,7 @@ impl AppState {
             clock,
             tickets,
             admission,
+            assistant,
             pricing,
             promotions,
             push,
@@ -80,6 +84,11 @@ impl AppState {
 
     pub fn with_admission(mut self, admission: Arc<dyn AdmissionStore>) -> Self {
         self.admission = admission;
+        self
+    }
+
+    pub fn with_assistant(mut self, assistant: Arc<AssistantService>) -> Self {
+        self.assistant = assistant;
         self
     }
 

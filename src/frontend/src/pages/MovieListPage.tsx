@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { MovieDetails } from '../types/api'
 import { listAllMoviesApi, listMoviesApi } from '../api/discovery'
+import MovieAssistantPanel from '../components/movie/MovieAssistantPanel'
 import PosterTile from '../components/movie/PosterTile'
 import { CursorPagination, Notice } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
@@ -191,6 +192,13 @@ export default function MovieListPage() {
       })
   }, [nextCursor, loadingMoreKey, requestKey, tab.status, query, genre])
 
+  const knownMovies = useMemo(() => {
+    const byId = new Map<string, MovieDetails>()
+    for (const m of tabMovies ?? []) byId.set(m.id, m)
+    for (const m of movies ?? []) byId.set(m.id, m)
+    return [...byId.values()]
+  }, [tabMovies, movies])
+
   const genres = useMemo(() => {
     const set = new Set<string>()
     for (const m of tabMovies ?? []) {
@@ -210,6 +218,8 @@ export default function MovieListPage() {
   return (
     <div className="mx-auto w-full max-w-content px-4 py-10 sm:px-6 sm:py-14">
       <h1 className="display-wide text-step-4 font-extrabold sm:text-step-5">Phim</h1>
+
+      <MovieAssistantPanel catalogMovies={knownMovies} />
 
       <div className="mt-8 flex flex-wrap items-end gap-x-8 gap-y-5">
         {/* Two views of one list; links so each tab has its own URL. */}
