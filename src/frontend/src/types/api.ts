@@ -2,9 +2,8 @@
 // Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking),
 // UC05 (e-ticket), UC06 (login), UC07 (admin movies), UC08 (admin rooms &
 // seat layout), UC09 (admin showtimes & cancellation), UC12 (staff
-// admission) and UC19
-// (manual ticket lookup) are copied here. Keep field names identical to the
-// contract.
+// admission), UC17 (AI assistant) and UC19 (manual ticket lookup) are copied
+// here. Keep field names identical to the contract.
 
 export type Id = string
 /** RFC 3339 date-time, UTC with the Z suffix in responses. */
@@ -431,6 +430,24 @@ export interface Admission {
   status: 'RECORDED'
   recordedAt: Timestamp
   staffId: Id
+}
+
+// ---- AI Assistant (UC17) ----
+export interface AssistantInput {
+  query: string
+}
+
+export interface AssistantRecommendation {
+  movieId: Id
+  showtimeId: Id | null
+  reason: string
+}
+
+export interface AssistantAnswer {
+  message: string
+  recommendations: AssistantRecommendation[]
+  asOf: Timestamp
+  fallbackPath: '/movies'
 }
 
 // ---- Errors ----

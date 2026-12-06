@@ -21,6 +21,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::bootstrap::AppState;
+use crate::domain::assistant::AssistantConfig;
 use crate::state::AppState as V1State;
 
 impl FromRef<AppState> for PgPool {
@@ -86,18 +87,24 @@ pub fn router(state: V1State) -> Router {
 async fn capabilities(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> Result<Json<Value>, v1_error::ApiError> {
-    let value: Value = sqlx::query_scalar("SELECT jsonb_build_object('aiEnabled',(SELECT value FROM system_settings WHERE key='ai_enabled'),'pushEnabled',(SELECT value FROM system_settings WHERE key='push_enabled'),'holdTtlSeconds',(SELECT value FROM system_settings WHERE key='hold_ttl_seconds'),'maxSeatsPerHold',(SELECT value FROM system_settings WHERE key='max_seats_per_hold'),'ageRatings',(SELECT value FROM system_settings WHERE key='age_ratings'),'admissionPolicyConfigured',EXISTS(SELECT 1 FROM system_settings WHERE key='admission_window_minutes' AND value=' {\"before\":30,\"after\":15}'::jsonb))")
+    let mut value: Value = sqlx::query_scalar("SELECT jsonb_build_object('aiEnabled',(SELECT value FROM system_settings WHERE key='ai_enabled'),'pushEnabled',(SELECT value FROM system_settings WHERE key='push_enabled'),'holdTtlSeconds',(SELECT value FROM system_settings WHERE key='hold_ttl_seconds'),'maxSeatsPerHold',(SELECT value FROM system_settings WHERE key='max_seats_per_hold'),'ageRatings',(SELECT value FROM system_settings WHERE key='age_ratings'),'admissionPolicyConfigured',EXISTS(SELECT 1 FROM system_settings WHERE key='admission_window_minutes' AND value=' {\"before\":30,\"after\":15}'::jsonb))")
         .fetch_one(&state.pool).await?;
+    let Some(db_ai_enabled) = value["aiEnabled"].as_bool() else {
+        return Err(v1_error::ApiError::service_unavailable(
+            "Booking configuration unavailable",
+        ));
+    };
     if value["ageRatings"].as_array().is_none_or(|a| a.is_empty())
         || value["holdTtlSeconds"].as_u64().is_none_or(|n| n == 0)
         || value["maxSeatsPerHold"].as_u64().is_none_or(|n| n == 0)
-        || !value["aiEnabled"].is_boolean()
         || !value["pushEnabled"].is_boolean()
     {
         return Err(v1_error::ApiError::service_unavailable(
             "Booking configuration unavailable",
         ));
     }
+    let effective_ai = AssistantConfig::from_env().effective_ai_enabled(db_ai_enabled);
+    value["aiEnabled"] = Value::Bool(effective_ai);
     Ok(Json(value))
 }
 
