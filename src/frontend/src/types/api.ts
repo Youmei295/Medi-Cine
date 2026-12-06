@@ -348,6 +348,7 @@ export interface Booking {
   paymentStatus: PaymentStatus | null
   paymentId: Id | null
   quoteSnapshot: BookingQuoteSnapshot
+  paymentProviderOutcome?: string | null
   createdAt: Timestamp
   serverTime: Timestamp
   expiresAt: Timestamp

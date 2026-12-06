@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
 import type { Booking } from '../types/api'
 import { ApiHttpError } from '../api/client'
 import { getBooking } from '../api/reservations'
+import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
@@ -12,61 +13,173 @@ import { LinkButton } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 
 /*
- * Screen 5b — Booking created, status PENDING (UC03 end), brief §4 screen 5.
+ * Screen 5b: Booking created, status PENDING (UC03 end).
  * Shows the booking reference, "Chờ thanh toán", the payable amount and the
  * time left to pay. It never shows "Đã thanh toán", a QR ticket or SOLD seats
- * (P1, P2): payment is UC04, so its button is shown but not active yet.
+ * for PENDING bookings (P1, P2): payment is UC04.
  * When the payment time runs out the booking reads EXPIRED (seats released).
  */
 
-type State = { status: 'loading' } | { status: 'error'; notFound: boolean } | { status: 'ready'; booking: Booking }
+type ErrorKind = 'notFound' | 'forbidden' | 'failed'
+type State = { status: 'loading' } | { status: 'error'; kind: ErrorKind } | { status: 'ready'; booking: Booking }
+
+const MAX_AUTO_RECHECKS = 3
 
 export default function BookingPendingPage() {
-  const { session, status } = useSession()
-  const { pathname } = useLocation()
-  if (status === 'checking') return <Shell><p role="status">Đang kiểm tra phiên đăng nhập…</p></Shell>
-  if (!session) return <Navigate to={`/login?redirect=${encodeURIComponent(pathname)}`} replace />
+  const { session, status, retrySession, signOut } = useSession()
+  const { pathname, search } = useLocation()
+  if (status === 'checking') {
+    return (
+      <Shell>
+        <div aria-busy="true" aria-label="Đang kiểm tra phiên đăng nhập" className="mt-8 h-64 max-w-3xl rounded-panel bg-wall" />
+      </Shell>
+    )
+  }
+  if (status === 'error') {
+    return (
+      <Shell>
+        <div role="alert" className="mt-8 max-w-prose rounded-panel border border-aisle bg-wall p-6">
+          <h1 className="text-step-2 font-semibold">Không kiểm tra được phiên đăng nhập</h1>
+          <p className="mt-2 text-dust">Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Vui lòng thử lại.</p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <button type="button" onClick={() => void retrySession()} className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+              Thử lại
+            </button>
+            <Link to="/movies" className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+              Về danh sách phim
+            </Link>
+          </div>
+        </div>
+      </Shell>
+    )
+  }
+  if (!session) return <Navigate to={`/login?redirect=${encodeURIComponent(pathname + search)}`} replace />
+  if (session.user.role !== 'CUSTOMER') {
+    return (
+      <Shell>
+        <div role="alert" className="mt-8 max-w-prose rounded-panel border border-aisle bg-wall p-6">
+          <h1 className="text-step-2 font-semibold">Tài khoản không hỗ trợ xem đơn đặt vé</h1>
+          <p className="mt-2 text-dust">Chỉ tài khoản khách hàng mới có thể xem và thanh toán đơn đặt vé này.</p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <Link to={defaultRouteForRole(session.user.role)} className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+              Về trang làm việc
+            </Link>
+            <button type="button" onClick={() => void signOut()} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+              Đăng xuất
+            </button>
+          </div>
+        </div>
+      </Shell>
+    )
+  }
   return <PendingBooking key={pathname} />
 }
 
 function PendingBooking() {
   const { bookingId = '' } = useParams()
+  const { verifySession } = useSession()
   const [result, setResult] = useState<{ key: string; state: State } | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [autoRecheckCount, setAutoRecheckCount] = useState(0)
+  const [rechecking, setRechecking] = useState(false)
+  const recheckTimerRef = useRef<number | null>(null)
   const key = `${bookingId}#${attempt}`
 
   useEffect(() => {
-    let alive = true
-    getBooking(bookingId)
-      .then((booking) => alive && setResult({ key, state: { status: 'ready', booking } }))
+    return () => {
+      if (recheckTimerRef.current !== null) {
+        window.clearTimeout(recheckTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!bookingId) return
+    const controller = new AbortController()
+    getBooking(bookingId, controller.signal)
+      .then((booking) => {
+        if (controller.signal.aborted) return
+        setRechecking(false)
+        setResult({ key, state: { status: 'ready', booking } })
+      })
       .catch((e: unknown) => {
-        if (alive)
-          setResult({ key, state: { status: 'error', notFound: e instanceof ApiHttpError && e.status === 404 } })
+        if (controller.signal.aborted) return
+        setRechecking(false)
+        if (e instanceof ApiHttpError) {
+          if (e.status === 401 || e.body.code === 'UNAUTHENTICATED' || e.body.code === 'AUTH_REQUIRED') {
+            void verifySession(true)
+            return
+          }
+          if (e.status === 403 || e.body.code === 'FORBIDDEN') {
+            setResult({ key, state: { status: 'error', kind: 'forbidden' } })
+            return
+          }
+          if (e.status === 404 || e.body.code === 'RESOURCE_NOT_FOUND' || e.body.code === 'BOOKING_NOT_FOUND') {
+            setResult({ key, state: { status: 'error', kind: 'notFound' } })
+            return
+          }
+        }
+        setResult({ key, state: { status: 'error', kind: 'failed' } })
       })
     return () => {
-      alive = false
+      controller.abort()
     }
-  }, [bookingId, key])
+  }, [bookingId, key, verifySession])
 
-  // At the deadline, read the booking again: the server decides it is EXPIRED (D4).
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
-  const state: State = result?.key === key ? result.state : result?.state.status === 'ready' ? result.state : { status: 'loading' }
+
+  const onExpire = useCallback(() => {
+    if (autoRecheckCount >= MAX_AUTO_RECHECKS) {
+      setRechecking(false)
+      return
+    }
+    if (recheckTimerRef.current !== null) {
+      window.clearTimeout(recheckTimerRef.current)
+    }
+    setRechecking(true)
+    recheckTimerRef.current = window.setTimeout(() => {
+      recheckTimerRef.current = null
+      setAutoRecheckCount((n) => n + 1)
+      reload()
+    }, 1000)
+  }, [autoRecheckCount, reload])
+
+  function manualRecheck() {
+    if (recheckTimerRef.current !== null) {
+      window.clearTimeout(recheckTimerRef.current)
+      recheckTimerRef.current = null
+    }
+    setRechecking(true)
+    reload()
+  }
+
+  const state: State = !bookingId
+    ? { status: 'error', kind: 'notFound' }
+    : result?.key === key
+      ? result.state
+      : result?.state.status === 'ready'
+        ? result.state
+        : { status: 'loading' }
   const booking = state.status === 'ready' ? state.booking : null
   usePageTitle(
     booking
       ? booking.status === 'EXPIRED'
         ? `Đơn ${booking.id} đã hết hạn`
-        : `Đơn ${booking.id}`
+        : booking.status === 'FAILED'
+          ? `Đơn ${booking.id} thanh toán thất bại`
+          : `Đơn ${booking.id}`
       : state.status === 'error'
-        ? state.notFound
+        ? state.kind === 'notFound'
           ? 'Không tìm thấy đơn đặt vé'
-          : 'Không tải được đơn đặt vé'
+          : state.kind === 'forbidden'
+            ? 'Không có quyền xem đơn đặt vé'
+            : 'Không tải được đơn đặt vé'
         : null,
   )
   const remaining = useCountdown(
     booking?.status === 'PENDING' ? booking.expiresAt : null,
     booking?.serverTime ?? null,
-    reload,
+    onExpire,
   )
 
   if (state.status === 'loading')
@@ -79,14 +192,22 @@ function PendingBooking() {
     return (
       <Shell>
         <div role="alert" className="mt-8 max-w-prose rounded-panel border border-aisle bg-wall p-6">
-          <h1 className="text-step-2 font-semibold">{state.notFound ? 'Không tìm thấy đơn đặt vé' : 'Không tải được đơn đặt vé'}</h1>
+          <h1 className="text-step-2 font-semibold">
+            {state.kind === 'notFound'
+              ? 'Không tìm thấy đơn đặt vé'
+              : state.kind === 'forbidden'
+                ? 'Không có quyền xem đơn đặt vé'
+                : 'Không tải được đơn đặt vé'}
+          </h1>
           <p className="mt-2 text-dust">
-            {state.notFound
+            {state.kind === 'notFound'
               ? 'Không tìm thấy đơn này trong tài khoản của bạn.'
-              : 'Kiểm tra kết nối rồi thử lại.'}
+              : state.kind === 'forbidden'
+                ? 'Đơn đặt vé này không thuộc tài khoản hiện tại của bạn.'
+                : 'Kiểm tra kết nối rồi thử lại.'}
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-5">
-            {!state.notFound && (
+            {state.kind === 'failed' && (
               <button type="button" onClick={reload} className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
                 Thử lại
               </button>
@@ -102,9 +223,17 @@ function PendingBooking() {
   const b = state.booking
   const q = b.quoteSnapshot
   const expired = b.status === 'EXPIRED'
+  const failed = b.status === 'FAILED'
   const pending = b.status === 'PENDING'
-  const statusLabel = b.status === 'SUCCESS' ? 'Đã thanh toán' : b.status === 'FAILED' ? 'Thanh toán thất bại' : 'Chờ thanh toán'
+  const statusLabel = b.status === 'SUCCESS' ? 'Đã thanh toán' : failed ? 'Thanh toán thất bại' : 'Chờ thanh toán'
   const lowTime = remaining <= 60
+  const retryPath = q.showtimeId ? `/showtimes/${encodeURIComponent(q.showtimeId)}/seats` : '/movies'
+  const retryLabel = q.showtimeId ? 'Chọn ghế lại' : 'Về danh sách phim'
+  const startsAtValid = Boolean(q.startsAt && !Number.isNaN(Date.parse(q.startsAt)))
+  const seatSummary =
+    q.items && q.items.length > 0
+      ? q.items.map((i) => `${i.seatLabel} (${SEAT_TYPE_LABEL[i.seatType] ?? i.seatType})`).join(', ')
+      : q.seatLabel || 'Chưa có thông tin ghế'
 
   return (
     <Shell>
@@ -117,15 +246,21 @@ function PendingBooking() {
             <p className="mt-3 max-w-prose text-dust">
               Đơn chưa được thanh toán trước thời hạn nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.
             </p>
-            {q.showtimeId ? (
-              <Link to={`/showtimes/${encodeURIComponent(q.showtimeId)}/seats`} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
-                Chọn ghế lại
-              </Link>
-            ) : (
-              <Link to="/movies" className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
-                Về danh sách phim
-              </Link>
-            )}
+            <Link to={retryPath} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+              {retryLabel}
+            </Link>
+          </>
+        ) : failed ? (
+          <>
+            <h1 className="display-wide text-step-3 font-bold sm:text-step-4">Đơn {b.id} thanh toán không thành công</h1>
+            <p className="mt-3 max-w-prose text-dust">
+              {b.failureReason
+                ? `Lý do: ${b.failureReason}`
+                : 'Giao dịch thanh toán cho đơn này không thành công nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'}
+            </p>
+            <Link to={retryPath} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+              {retryLabel}
+            </Link>
           </>
         ) : (
           <>
@@ -134,8 +269,7 @@ function PendingBooking() {
               {/* The text face: in the wide display face O and 0 look alike in a code people read out. */}
               <span className="break-all tabular font-sans font-semibold tracking-wide">{b.id}</span>
             </h1>
-            {/* What happened, said under the code rather than as a label over it (Phase 7 polish). */}
-            <p className="mt-1 text-dust">Đơn đặt vé đã được tạo.</p>
+            <p className="mt-1 text-dust">{b.status === 'SUCCESS' ? 'Thanh toán thành công.' : 'Đơn đặt vé đã được tạo.'}</p>
 
             {/* Status in words plus an icon, never colour alone. */}
             <dl className="mt-6 grid gap-4 sm:grid-cols-3">
@@ -148,16 +282,37 @@ function PendingBooking() {
               <Fact label="Số tiền phải trả">
                 <span className="tabular">{formatVnd(q.total)}</span>
               </Fact>
-              {pending && <Fact label="Thời hạn thanh toán">
-                <span
-                  role="timer"
-                  aria-live={lowTime ? 'polite' : 'off'}
-                  className={`tabular transition-colors duration-200 ${lowTime ? 'text-velvet' : 'text-lamp'}`}
-                >
-                  còn {formatCountdown(remaining)}
-                </span>
-              </Fact>}
+              {pending && (
+                <Fact label="Thời hạn thanh toán">
+                  <span
+                    role="timer"
+                    aria-live={lowTime ? 'polite' : 'off'}
+                    className={`tabular transition-colors duration-200 ${lowTime ? 'text-velvet' : 'text-lamp'}`}
+                  >
+                    còn {formatCountdown(remaining)}
+                  </span>
+                </Fact>
+              )}
             </dl>
+
+            {pending && remaining === 0 && (
+              <div role="status" className="mt-5 flex flex-wrap items-center gap-4 rounded-control border border-seat-line px-4 py-3 text-caption">
+                <p className="min-w-0 flex-1 text-dust">
+                  {rechecking
+                    ? 'Đang kiểm tra trạng thái mới nhất từ máy chủ…'
+                    : 'Đã hết thời hạn thanh toán dự kiến. Bấm để cập nhật trạng thái đơn mới nhất.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={manualRecheck}
+                  disabled={rechecking}
+                  aria-busy={rechecking || undefined}
+                  className="shrink-0 rounded-control border border-seat-line px-4 py-2 font-semibold text-screen transition-colors hover:border-lamp disabled:opacity-60"
+                >
+                  {rechecking ? 'Đang cập nhật…' : 'Cập nhật trạng thái'}
+                </button>
+              </div>
+            )}
           </>
         )}
 
@@ -166,45 +321,24 @@ function PendingBooking() {
             Chi tiết đơn
           </h2>
           <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-            {q.movieTitle && (
-              <>
-                <dt className="text-dust">Phim</dt>
-                <dd>{q.movieTitle}</dd>
-              </>
-            )}
-            {q.startsAt && !Number.isNaN(Date.parse(q.startsAt)) && (
-              <>
-                <dt className="text-dust">Suất chiếu</dt>
-                <dd className="tabular">
-                  {formatTime(q.startsAt)}, {formatDate(q.startsAt)}
-                </dd>
-              </>
-            )}
-            {q.roomName && (
-              <>
-                <dt className="text-dust">Phòng</dt>
-                <dd>{q.roomName}</dd>
-              </>
-            )}
-            {(Array.isArray(q.items) && q.items.length > 0) ? (
-              <>
-                <dt className="text-dust">Ghế</dt>
-                <dd className="tabular">
-                  {q.items.map((i) => `${i.seatLabel} (${SEAT_TYPE_LABEL[i.seatType]})`).join(', ')}
-                </dd>
-              </>
-            ) : q.seatLabel ? (
-              <>
-                <dt className="text-dust">Ghế</dt>
-                <dd className="tabular">{q.seatLabel}</dd>
-              </>
-            ) : null}
+            <dt className="text-dust">Phim</dt>
+            <dd className="min-w-0">{q.movieTitle || 'Chưa có thông tin phim'}</dd>
+            <dt className="text-dust">Suất chiếu</dt>
+            <dd className="min-w-0 tabular">
+              {startsAtValid && q.startsAt ? `${formatTime(q.startsAt)}, ${formatDate(q.startsAt)}` : 'Chưa có thông tin suất chiếu'}
+            </dd>
+            <dt className="text-dust">Phòng</dt>
+            <dd className="min-w-0">{q.roomName || 'Chưa có thông tin phòng'}</dd>
+            <dt className="text-dust">Ghế</dt>
+            <dd className="min-w-0 tabular">{seatSummary}</dd>
             <dt className="text-dust">Tạm tính</dt>
-            <dd className="tabular">{formatVnd(q.subtotal)}</dd>
+            <dd className="min-w-0 tabular">{formatVnd(q.subtotal)}</dd>
             <dt className="text-dust">Giảm giá</dt>
-            <dd className="tabular">
+            <dd className="min-w-0 tabular">
               {q.discount > 0
-                ? `−${formatVnd(q.discount)}${q.promotionCode ? ` (mã ${q.promotionCode})` : ''}`
+                ? q.promotionCode
+                  ? `−${formatVnd(q.discount)} (mã ${q.promotionCode})`
+                  : `−${formatVnd(q.discount)}`
                 : 'Không dùng mã'}
             </dd>
             {/* The amount to pay is the row that matters: ruled off and one step larger. */}

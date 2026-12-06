@@ -5,25 +5,16 @@ import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
 import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
 import { Button, Field, Input } from '../components/ui'
-import { ApiRequestError, login as mockLogin, registerCustomer } from '../mocks/mockApi'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { formatTime, formatWeekdayDay } from '../lib/format'
-import usersData from '../mocks/data/users.json'
 import { usePageTitle } from '../lib/pageTitle'
 
-const USE_MOCK_AUTH = import.meta.env.VITE_USE_MOCK_AUTH === 'true'
-
 /*
- * Screen 3 — Login / register (UC06; shown by UC02 alt 2.2.2.1 when a guest
- * tries to hold seats). Brief §4 screen 3:
- *   - when the customer came from a seat page, the panel says what they were
- *     doing (movie, time, room, the seats picked) over that movie's still;
- *   - two modes in one panel, Đăng nhập | Đăng ký (?mode=register);
- *   - errors inline under each field plus a summary at the top of the form;
- *   - after success, back to the same seat map (the picked seats are restored there).
- * Register follows openapi RegisterInput (name, email, password 12–128) and
- * then logs in, since registerCustomer does not open a session.
+ * Screen 3: Login / register (UC06; shown by UC02 alt 2.2.2.1 when a guest
+ * tries to hold seats).
+ * Register follows openapi RegisterInput (displayName, email, password 12..128)
+ * and then logs in, since registerCustomer does not open a session.
  */
 
 type Mode = 'login' | 'register'
@@ -120,8 +111,6 @@ export default function LoginPage() {
             </>
           )}
         </div>
-
-        {USE_MOCK_AUTH && !session && mode === 'login' && <DemoAccountHint />}
       </div>
     </div>
   )
@@ -149,6 +138,8 @@ function AuthForm({
   const [formError, setFormError] = useState<ReactNode>(null)
   const [busy, setBusy] = useState(false)
   const summaryRef = useRef<HTMLDivElement>(null)
+  const registerRetryRef = useRef<{ inputKey: string; key: string } | null>(null)
+  const registeredRef = useRef<string | null>(null)
   const ids = { displayName: useId(), email: useId(), password: useId() }
   const register = mode === 'register'
 
@@ -173,21 +164,50 @@ function AuthForm({
       return
     }
     setBusy(true)
+    const input = { displayName: values.displayName.trim(), email: values.email.trim(), password: values.password }
+    const inputKey = JSON.stringify(input)
     try {
-      const login = USE_MOCK_AUTH ? mockLogin : loginApi
-      if (register) {
-        const input = { displayName: values.displayName.trim(), email: values.email.trim(), password: values.password }
-        if (USE_MOCK_AUTH) await registerCustomer(input)
-        else await registerCustomerApi(input, generateIdempotencyKey('registration'))
+      if (register && registeredRef.current !== inputKey) {
+        if (registerRetryRef.current?.inputKey !== inputKey) {
+          registerRetryRef.current = { inputKey, key: generateIdempotencyKey('registration') }
+        }
+        await registerCustomerApi(input, registerRetryRef.current.key)
+        registerRetryRef.current = null
+        registeredRef.current = inputKey
       }
-      const nextSession = await login(values.email, values.password)
+      const nextSession = await loginApi(input.email, values.password)
       signIn(nextSession)
       const destination = hasExplicitRedirect ? redirect : defaultRouteForRole(nextSession.user.role)
       navigate(destination, { replace: true })
     } catch (e) {
-      const code =
-        e instanceof ApiHttpError || e instanceof ApiRequestError ? e.body.code : null
-      if (code === 'ACCOUNT_EXISTS') {
+      const apiErr = e instanceof ApiHttpError ? e : null
+      const code = apiErr?.body.code ?? null
+      if (apiErr && (apiErr.status === 409 || apiErr.status === 422)) {
+        registerRetryRef.current = null
+      }
+
+      if (register && registeredRef.current === inputKey) {
+        if (code === 'RATE_LIMITED') {
+          setFormError(
+            <>
+              Tài khoản đã được tạo, nhưng bạn thử quá nhiều lần. Vui lòng đợi một phút rồi{' '}
+              <button type="button" onClick={() => onSwitch('login')} className="font-semibold underline underline-offset-4">
+                đăng nhập lại
+              </button>
+              .
+            </>,
+          )
+        } else {
+          setFormError(
+            <>
+              Tài khoản đã được tạo thành công, nhưng chưa đăng nhập tự động được.{' '}
+              <button type="button" onClick={() => onSwitch('login')} className="font-semibold underline underline-offset-4">
+                Đăng nhập bằng tài khoản mới
+              </button>
+            </>,
+          )
+        }
+      } else if (code === 'ACCOUNT_EXISTS') {
         setErrors({ email: 'Email này đã có tài khoản.' })
         setFormError(
           <>
@@ -197,6 +217,23 @@ function AuthForm({
             </button>
           </>,
         )
+      } else if (code === 'VALIDATION_ERROR' || apiErr?.status === 422) {
+        const mapped: Errors = {}
+        for (const detail of apiErr?.body.details ?? []) {
+          if (detail.field === 'displayName' && register) {
+            mapped.displayName ??= 'Họ tên chưa hợp lệ (tối đa 100 ký tự).'
+          } else if (detail.field === 'email') {
+            mapped.email ??= 'Email chưa đúng định dạng hợp lệ.'
+          } else if (detail.field === 'password') {
+            mapped.password ??= register ? 'Mật khẩu cần từ 12 đến 128 ký tự.' : 'Mật khẩu không hợp lệ.'
+          }
+        }
+        setErrors(mapped)
+        if (Object.keys(mapped).length > 0) {
+          setFormError(null)
+        } else {
+          setFormError(apiErr?.body.message.trim() || 'Thông tin nhập chưa hợp lệ. Vui lòng kiểm tra lại.')
+        }
       } else if (code === 'INVALID_CREDENTIALS') {
         setFormError('Email hoặc mật khẩu không đúng hoặc tài khoản đã bị khoá. Kiểm tra lại rồi thử lần nữa.')
       } else if (code === 'RATE_LIMITED') {
@@ -277,13 +314,20 @@ function AuthForm({
 }
 
 function SignedIn({ name, redirect }: { name: string; redirect: string }) {
+  const actionLabel =
+    redirect === '/'
+      ? 'Về trang chủ'
+      : /^\/showtimes\/[^/?#]+\/seats/.test(redirect)
+        ? 'Quay lại chọn ghế'
+        : 'Tiếp tục'
+
   return (
     <div className="mt-6">
       <p className="text-dust">
         Bạn đang đăng nhập với tên <span className="text-screen">{name}</span>.
       </p>
       <Link to={redirect} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
-        {redirect === '/' ? 'Về trang chủ' : 'Quay lại chọn ghế'}
+        {actionLabel}
       </Link>
     </div>
   )
@@ -322,18 +366,22 @@ function useBookingContext(redirect: string): BookingInfo | null {
 
   useEffect(() => {
     if (!showtimeId) return
-    let alive = true
+    const controller = new AbortController()
     const picked = pendingSeatIds(showtimeId)
-    Promise.all([getShowtimeContext(showtimeId), picked.size ? getSeatMapApi(showtimeId).catch(() => null) : null])
+    Promise.all([
+      getShowtimeContext(showtimeId, controller.signal),
+      picked.size ? getSeatMapApi(showtimeId, controller.signal).catch(() => null) : null,
+    ])
       .then(([context, map]) => {
+        if (controller.signal.aborted) return
         const seatLabels = map?.seats.filter((seat) => picked.has(seat.seatId)).map((seat) => seat.label) ?? []
-        if (alive) setResult({ id: showtimeId, info: { context, seatLabels } })
+        setResult({ id: showtimeId, info: { context, seatLabels } })
       })
       .catch(() => {
-        /* unknown showtime: show the plain login panel */
+        /* unknown showtime or aborted: show the plain login panel */
       })
     return () => {
-      alive = false
+      controller.abort()
     }
   }, [showtimeId])
 
@@ -348,26 +396,6 @@ function pendingSeatIds(showtimeId: string): Set<string> {
   } catch {
     return new Set()
   }
-}
-
-/** Mock only: the sample account from mocks/data/users.json, so testers can log in. */
-/**
- * Mock-only test account, folded by default (Phase 5): testers open it in one
- * click, and screenshots of this screen do not show a password.
- */
-function DemoAccountHint() {
-  const demo = usersData.users[0]
-  return (
-    <details className="mt-5 px-1 text-caption text-dust">
-      <summary className="w-fit cursor-pointer underline decoration-seat-line underline-offset-4 hover:text-screen">
-        Tài khoản dùng thử
-      </summary>
-      <p className="mt-2 text-pretty">
-        Bản thử nghiệm: dùng tài khoản <span className="text-screen">{demo.email}</span>, mật khẩu{' '}
-        <span className="text-screen">{demo.mockPassword}</span>.
-      </p>
-    </details>
-  )
 }
 
 /** Only allow in-app paths, never another site. */
