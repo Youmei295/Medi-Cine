@@ -92,6 +92,7 @@ impl PushDispatchStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushConfig {
     pub vapid_public_key: Option<String>,
+    pub vapid_private_key: Option<String>,
     pub vapid_subject: Option<String>,
     pub allowed_hosts: Vec<String>,
 }
@@ -100,6 +101,8 @@ impl PushConfig {
     pub fn from_env() -> Self {
         let vapid_public_key = read_non_empty_env("PUSH_VAPID_PUBLIC_KEY")
             .or_else(|| read_non_empty_env("VAPID_PUBLIC_KEY"));
+        let vapid_private_key = read_non_empty_env("PUSH_VAPID_PRIVATE_KEY")
+            .or_else(|| read_non_empty_env("VAPID_PRIVATE_KEY"));
         let vapid_subject = read_non_empty_env("PUSH_VAPID_SUBJECT")
             .or_else(|| read_non_empty_env("VAPID_SUBJECT"));
 
@@ -122,6 +125,7 @@ impl PushConfig {
 
         Self {
             vapid_public_key,
+            vapid_private_key,
             vapid_subject,
             allowed_hosts,
         }
@@ -132,6 +136,10 @@ impl PushConfig {
             .as_deref()
             .is_some_and(|s| !s.trim().is_empty())
             && self
+                .vapid_private_key
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty())
+            && self
                 .vapid_subject
                 .as_deref()
                 .is_some_and(|s| !s.trim().is_empty())
@@ -139,11 +147,16 @@ impl PushConfig {
     }
 
     pub fn for_testing(allowed_hosts: Vec<String>) -> Self {
+        use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+        use p256::{SecretKey, elliptic_curve::sec1::ToEncodedPoint};
+
+        let raw_private = [7u8; 32];
+        let secret = SecretKey::from_slice(&raw_private).expect("valid test VAPID P-256 key");
+        let public = secret.public_key().to_encoded_point(false);
+
         Self {
-            vapid_public_key: Some(
-                "BTestVapidPublicKey0000000000000000000000000000000000000000000000000000000000000000000000"
-                    .to_owned(),
-            ),
+            vapid_public_key: Some(URL_SAFE_NO_PAD.encode(public.as_bytes())),
+            vapid_private_key: Some(URL_SAFE_NO_PAD.encode(raw_private)),
             vapid_subject: Some("mailto:push@medi-cine.local".to_owned()),
             allowed_hosts,
         }

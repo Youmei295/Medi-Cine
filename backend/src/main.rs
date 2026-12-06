@@ -3,6 +3,7 @@ mod refund_cli;
 use std::error::Error;
 
 use medi_cine_backend::bootstrap::{config::Config, router};
+use medi_cine_backend::http::v1::notifications::PgNotificationStore;
 use medi_cine_backend::http::v1::tickets::PgTicketStore;
 use medi_cine_backend::infrastructure::database;
 use tokio::net::TcpListener;
@@ -100,6 +101,33 @@ async fn run() -> Result<(), Box<dyn Error>> {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         }
     });
+    let notification_store = PgNotificationStore::new(pool.clone());
+    let notification_job = tokio::spawn(async move {
+        loop {
+            match notification_store
+                .process_notification_events(chrono::Utc::now(), 25)
+                .await
+            {
+                Ok(n) if n >= 25 => continue,
+                Err(_) => eprintln!("Notification event worker will retry after an error"),
+                Ok(_) => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+    });
+    let reminder_store = PgNotificationStore::new(pool.clone());
+    let reminder_job = tokio::spawn(async move {
+        loop {
+            if reminder_store
+                .run_reminder_job(chrono::Utc::now())
+                .await
+                .is_err()
+            {
+                eprintln!("Reminder worker will retry after a database error");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
     let push_pool = pool.clone();
     let push_config = medi_cine_backend::domain::push::PushConfig::from_env();
     let push_provider =
@@ -137,6 +165,8 @@ async fn run() -> Result<(), Box<dyn Error>> {
     expiry_job.abort();
     reconcile_job.abort();
     refund_job.abort();
+    notification_job.abort();
+    reminder_job.abort();
     push_job.abort();
 
     Ok(())
