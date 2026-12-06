@@ -130,7 +130,7 @@ fn sample_snapshot() -> CatalogueSnapshot {
 fn enabled_config() -> AssistantConfig {
     AssistantConfig {
         enabled_override: Some(true),
-        api_key: Some("hf_test_token".to_owned()),
+        api_key: Some("gsk_test_token".to_owned()),
         ..AssistantConfig::default()
     }
 }
@@ -180,7 +180,7 @@ async fn disabled_feature_returns_503_feature_disabled_with_movies_fallback() {
     }));
     let config = AssistantConfig {
         enabled_override: None,
-        api_key: Some("hf_test".to_owned()),
+        api_key: Some("gsk_test".to_owned()),
         ..AssistantConfig::default()
     };
     let app = build_in_memory_router(config, false, Some(provider.clone()));
@@ -315,7 +315,7 @@ async fn scrubs_pii_before_sending_query_to_provider() {
     }));
     let app = build_in_memory_router(enabled_config(), true, Some(provider.clone()));
 
-    let query = "Tôi là an.nguyen@example.com, sđt +84 912-345-678, thẻ 4111-2222-3333-4444, Bearer sess_secret_xyz, token hf_secret1234567890. Gợi ý phim Sci-Fi tối nay!";
+    let query = "Tôi là an.nguyen@example.com, sđt +84 912-345-678, thẻ 4111-2222-3333-4444, Bearer sess_secret_xyz, token gsk_secret1234567890. Gợi ý phim Sci-Fi tối nay!";
     let (status, _, body) =
         post_query(&app, "127.0.0.1", json!({ "query": query }).to_string()).await;
 
@@ -327,7 +327,7 @@ async fn scrubs_pii_before_sending_query_to_provider() {
     assert!(!captured.sanitized_query.contains("912-345-678"));
     assert!(!captured.sanitized_query.contains("4111-2222-3333-4444"));
     assert!(!captured.sanitized_query.contains("sess_secret_xyz"));
-    assert!(!captured.sanitized_query.contains("hf_secret1234567890"));
+    assert!(!captured.sanitized_query.contains("gsk_secret1234567890"));
     assert!(captured.sanitized_query.contains("[REDACTED_EMAIL]"));
     assert!(captured.sanitized_query.contains("[REDACTED_NUMBER]"));
     assert!(captured.sanitized_query.contains("[REDACTED_TOKEN]"));
@@ -618,7 +618,7 @@ async fn pg_catalogue_excludes_inactive_and_past_entries_and_recommendations_ope
 
     let config = AssistantConfig {
         enabled_override: None, // read from DB system_settings.ai_enabled
-        api_key: Some("hf_test".to_owned()),
+        api_key: Some("gsk_test".to_owned()),
         ..AssistantConfig::default()
     };
     let assistant_service = Arc::new(AssistantService::new(

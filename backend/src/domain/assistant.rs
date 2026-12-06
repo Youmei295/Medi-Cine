@@ -11,8 +11,8 @@ use crate::http::{
     v1_error::{ApiError, ErrorContext, ErrorDetail},
 };
 
-pub const DEFAULT_HF_API_URL: &str = "https://router.huggingface.co/v1/chat/completions";
-pub const DEFAULT_HF_MODEL: &str = "Qwen/Qwen2.5-72B-Instruct";
+pub const DEFAULT_AI_API_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
+pub const DEFAULT_AI_MODEL: &str = "qwen/qwen3.8-27b";
 pub const DEFAULT_AI_TIMEOUT_MS: u64 = 8_000;
 pub const DEFAULT_AI_MAX_OUTPUT_TOKENS: u32 = 512;
 pub const DEFAULT_AI_RATE_LIMIT_PER_MINUTE: u32 = 10;
@@ -24,10 +24,10 @@ pub const MAX_REASON_CHARS: usize = 500;
 pub const MAX_RECOMMENDATIONS: usize = 10;
 pub const FALLBACK_PATH: &str = "/movies";
 
-/// Runtime configuration for UC17 external AI assistant (Hugging Face Inference).
+/// Runtime configuration for UC17 external AI assistant (Groq OpenAI-compatible Chat Completions).
 ///
 /// Defaults keep AI disabled (`aiEnabled = false`) until explicitly enabled with
-/// a real provider token.
+/// a real provider API key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssistantConfig {
     /// `None` defers to `system_settings.ai_enabled` (which defaults to `false`).
@@ -46,9 +46,9 @@ impl Default for AssistantConfig {
     fn default() -> Self {
         Self {
             enabled_override: None,
-            api_url: DEFAULT_HF_API_URL.to_owned(),
+            api_url: DEFAULT_AI_API_URL.to_owned(),
             api_key: None,
-            model: DEFAULT_HF_MODEL.to_owned(),
+            model: DEFAULT_AI_MODEL.to_owned(),
             timeout_ms: DEFAULT_AI_TIMEOUT_MS,
             max_output_tokens: DEFAULT_AI_MAX_OUTPUT_TOKENS,
             rate_limit_per_minute: DEFAULT_AI_RATE_LIMIT_PER_MINUTE,
@@ -60,13 +60,14 @@ impl Default for AssistantConfig {
 impl AssistantConfig {
     pub fn from_env() -> Self {
         let enabled_override = read_bool_env("AI_ENABLED");
-        let api_url = read_non_empty_env("HF_API_URL")
+        let api_url = read_non_empty_env("GROQ_API_URL")
             .or_else(|| read_non_empty_env("AI_API_URL"))
-            .unwrap_or_else(|| DEFAULT_HF_API_URL.to_owned());
-        let api_key = read_non_empty_env("HF_TOKEN").or_else(|| read_non_empty_env("AI_API_KEY"));
-        let model = read_non_empty_env("HF_MODEL")
+            .unwrap_or_else(|| DEFAULT_AI_API_URL.to_owned());
+        let api_key =
+            read_non_empty_env("GROQ_API_KEY").or_else(|| read_non_empty_env("AI_API_KEY"));
+        let model = read_non_empty_env("GROQ_MODEL")
             .or_else(|| read_non_empty_env("AI_MODEL"))
-            .unwrap_or_else(|| DEFAULT_HF_MODEL.to_owned());
+            .unwrap_or_else(|| DEFAULT_AI_MODEL.to_owned());
         let timeout_ms = read_u64_env("AI_TIMEOUT_MS", DEFAULT_AI_TIMEOUT_MS, 1_000, 30_000);
         let max_output_tokens = read_u32_env(
             "AI_MAX_OUTPUT_TOKENS",
@@ -456,7 +457,8 @@ fn looks_like_email(token: &str) -> bool {
 
 fn looks_like_secret_token(token: &str) -> bool {
     let lower = token.to_ascii_lowercase();
-    (lower.starts_with("hf_") && token.len() >= 10)
+    (lower.starts_with("gsk_") && token.len() >= 12)
+        || (lower.starts_with("hf_") && token.len() >= 10)
         || (lower.starts_with("sk-") && token.len() >= 12)
         || (lower.starts_with("sess_") && token.len() >= 12)
         || (lower.starts_with("eyj") && token.matches('.').count() == 2 && token.len() >= 24)
@@ -666,12 +668,13 @@ mod tests {
 
     #[test]
     fn redacts_pii_before_provider() {
-        let q = "Email toi la alice@example.com, sdt 0912-345-678, the 4111 1111 1111 1111, Bearer secret_tok_123, tim phim hai 2026 duoi 120 phut";
+        let q = "Email toi la alice@example.com, sdt 0912-345-678, the 4111 1111 1111 1111, key gsk_secret123456789, Bearer secret_tok_123, tim phim hai 2026 duoi 120 phut";
         let sanitized = validate_and_sanitize_query(q).unwrap();
-        assert!(sanitized.redacted_pii_count >= 4);
+        assert!(sanitized.redacted_pii_count >= 5);
         assert!(!sanitized.text.contains("alice@example.com"));
         assert!(!sanitized.text.contains("0912"));
         assert!(!sanitized.text.contains("4111"));
+        assert!(!sanitized.text.contains("gsk_secret123456789"));
         assert!(!sanitized.text.contains("secret_tok_123"));
         // Non-PII cinema numbers remain intact
         assert!(sanitized.text.contains("2026"));

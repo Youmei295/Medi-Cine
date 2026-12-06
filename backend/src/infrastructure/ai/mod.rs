@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use reqwest::{Client, StatusCode, redirect};
 use serde::{Deserialize, Serialize};
 
@@ -35,10 +35,10 @@ pub trait AiProvider: Send + Sync {
     ) -> BoxFuture<'a, Result<ProviderAnswer, AiProviderError>>;
 }
 
-/// Single external AI provider adapter targeting Hugging Face Inference Providers
-/// (`https://router.huggingface.co/v1/chat/completions`, OpenAI-compatible Chat Completions).
+/// Single external AI provider adapter targeting Groq's OpenAI-compatible
+/// Chat Completions API (`https://api.groq.com/openai/v1/chat/completions`).
 #[derive(Clone)]
-pub struct HuggingFaceProvider {
+pub struct GroqProvider {
     client: Client,
     api_url: String,
     api_key: String,
@@ -46,7 +46,7 @@ pub struct HuggingFaceProvider {
     max_output_tokens: u32,
 }
 
-impl HuggingFaceProvider {
+impl GroqProvider {
     pub fn from_config(config: &AssistantConfig) -> Option<Self> {
         if !config.is_provider_configured() {
             return None;
@@ -125,7 +125,7 @@ struct ChatChoiceMessage {
     content: Option<String>,
 }
 
-impl AiProvider for HuggingFaceProvider {
+impl AiProvider for GroqProvider {
     fn recommend<'a>(
         &'a self,
         request: &'a AiRecommendationRequest,
@@ -191,10 +191,35 @@ impl AiProvider for HuggingFaceProvider {
 }
 
 pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) -> String {
+    let vn_offset = FixedOffset::east_opt(7 * 3600).expect("UTC+7 offset is valid");
+    let as_of_vn = now
+        .with_timezone(&vn_offset)
+        .format("%Y-%m-%d %H:%M (UTC+7)")
+        .to_string();
+
+    let showtimes_with_local: Vec<serde_json::Value> = catalogue
+        .showtimes
+        .iter()
+        .map(|s| {
+            let local_time = s
+                .starts_at
+                .with_timezone(&vn_offset)
+                .format("%Y-%m-%d %H:%M")
+                .to_string();
+            serde_json::json!({
+                "id": s.id,
+                "movieId": s.movie_id,
+                "startsAtVietnamTime": local_time,
+                "format": s.format,
+                "pricingCategory": s.pricing_category,
+            })
+        })
+        .collect();
+
     let catalogue_json = serde_json::json!({
-        "asOfUtc": now.to_rfc3339(),
+        "asOfVietnamTime": as_of_vn,
         "movies": catalogue.movies,
-        "upcomingShowtimes": catalogue.showtimes,
+        "upcomingShowtimes": showtimes_with_local,
     });
 
     format!(
@@ -204,7 +229,8 @@ pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) ->
          2. NEVER invent, guess, or alter any movieId or showtimeId. If a movie has no matching upcoming showtime, set showtimeId to null.\n\
          3. You cannot hold seats, create bookings, process payments, or modify any data.\n\
          4. If no movie in AUTHORITATIVE_CATALOGUE matches the user's request, return an empty recommendations array [].\n\
-         5. Reply in the same language as the user's query (Vietnamese or English) and return ONLY a valid JSON object matching this exact structure (at most {MAX_RECOMMENDATIONS} recommendations):\n\
+         5. When mentioning showtime hours, use Vietnam local time (UTC+7, e.g. 21:10) from startsAtVietnamTime.\n\
+         6. Reply in the same language as the user's query (Vietnamese or English) and return ONLY a valid JSON object matching this exact structure (at most {MAX_RECOMMENDATIONS} recommendations):\n\
          {{\"message\":\"<concise answer>\",\"recommendations\":[{{\"movieId\":\"<exact id>\",\"showtimeId\":\"<exact id or null>\",\"reason\":\"<short reason grounded in catalogue>\"}}]}}\n\
          AUTHORITATIVE_CATALOGUE:\n\
          {catalogue_json}"
@@ -304,14 +330,14 @@ mod tests {
                     movie_id: "mov_demo_01".to_owned(),
                     starts_at: now + chrono::Duration::hours(2),
                     format: "IMAX".to_owned(),
-                    pricing_category: "NORMAL".to_owned(),
+                    pricing_category: "WEEKEND".to_owned(),
                 }],
             },
             now,
         }
     }
 
-    async fn spawn_mock_hf(app: Router) -> String {
+    async fn spawn_mock_provider(app: Router) -> String {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .expect("bind ephemeral port");
@@ -319,7 +345,7 @@ mod tests {
         tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });
-        format!("http://{addr}/v1/chat/completions")
+        format!("http://{addr}/openai/v1/chat/completions")
     }
 
     #[test]
@@ -340,7 +366,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn hf_adapter_sends_stateless_read_only_chat_request_and_parses_completion() {
+    async fn groq_adapter_sends_stateless_read_only_chat_request_and_parses_completion() {
         #[derive(Clone, Default)]
         struct Capture {
             auth: Arc<Mutex<Option<String>>>,
@@ -350,7 +376,7 @@ mod tests {
         let capture = Capture::default();
         let app = Router::new()
             .route(
-                "/v1/chat/completions",
+                "/openai/v1/chat/completions",
                 post(
                     |State(cap): State<Capture>, headers: HeaderMap, Json(payload): Json<Value>| async move {
                         *cap.auth.lock().unwrap() = headers
@@ -370,13 +396,9 @@ mod tests {
             )
             .with_state(capture.clone());
 
-        let url = spawn_mock_hf(app).await;
-        let provider = HuggingFaceProvider::with_endpoint(
-            url,
-            "hf_test_secret_token",
-            "Qwen/Qwen2.5-72B-Instruct",
-            2_000,
-        );
+        let url = spawn_mock_provider(app).await;
+        let provider =
+            GroqProvider::with_endpoint(url, "gsk_test_secret_token", "qwen/qwen3.8-27b", 2_000);
 
         let answer = provider.recommend(&sample_request()).await.unwrap();
         assert_eq!(answer.message, "Gợi ý tối nay");
@@ -390,20 +412,17 @@ mod tests {
         // Verify Authorization header and strictly read-only, tool-free payload.
         assert_eq!(
             capture.auth.lock().unwrap().as_deref(),
-            Some("Bearer hf_test_secret_token")
+            Some("Bearer gsk_test_secret_token")
         );
         let body = capture.body.lock().unwrap().clone().unwrap();
         assert!(body.get("tools").is_none());
         assert!(body.get("functions").is_none());
-        assert_eq!(body["model"], "Qwen/Qwen2.5-72B-Instruct");
+        assert_eq!(body["model"], "qwen/qwen3.8-27b");
         assert_eq!(body["messages"].as_array().unwrap().len(), 2);
         assert_eq!(body["messages"][0]["role"], "system");
-        assert!(
-            body["messages"][0]["content"]
-                .as_str()
-                .unwrap()
-                .contains("AUTHORITATIVE_CATALOGUE")
-        );
+        let sys_prompt = body["messages"][0]["content"].as_str().unwrap();
+        assert!(sys_prompt.contains("AUTHORITATIVE_CATALOGUE"));
+        assert!(sys_prompt.contains("startsAtVietnamTime"));
         assert_eq!(body["messages"][1]["role"], "user");
         assert_eq!(
             body["messages"][1]["content"],
@@ -412,18 +431,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn hf_adapter_maps_timeout_quota_upstream_and_malformed_errors() {
+    async fn groq_adapter_maps_timeout_quota_upstream_and_malformed_errors() {
         // 1. Timeout
         let slow_app = Router::new().route(
-            "/v1/chat/completions",
+            "/openai/v1/chat/completions",
             post(|| async {
                 tokio::time::sleep(Duration::from_millis(250)).await;
                 Json(json!({ "choices": [] }))
             }),
         );
-        let slow_url = spawn_mock_hf(slow_app).await;
+        let slow_url = spawn_mock_provider(slow_app).await;
         let slow_provider =
-            HuggingFaceProvider::with_endpoint(slow_url, "hf_test", "test-model", 50);
+            GroqProvider::with_endpoint(slow_url, "gsk_test", "qwen/qwen3.8-27b", 50);
         assert_eq!(
             slow_provider.recommend(&sample_request()).await,
             Err(AiProviderError::Timeout)
@@ -435,11 +454,11 @@ mod tests {
             AxumStatusCode::PAYMENT_REQUIRED,
         ] {
             let quota_app = Router::new().route(
-                "/v1/chat/completions",
+                "/openai/v1/chat/completions",
                 post(move || async move { (status, "quota exceeded") }),
             );
-            let url = spawn_mock_hf(quota_app).await;
-            let provider = HuggingFaceProvider::with_endpoint(url, "hf_test", "test-model", 2_000);
+            let url = spawn_mock_provider(quota_app).await;
+            let provider = GroqProvider::with_endpoint(url, "gsk_test", "qwen/qwen3.8-27b", 2_000);
             assert_eq!(
                 provider.recommend(&sample_request()).await,
                 Err(AiProviderError::QuotaOrRateLimited)
@@ -448,12 +467,12 @@ mod tests {
 
         // 3. Upstream 500
         let err_app = Router::new().route(
-            "/v1/chat/completions",
+            "/openai/v1/chat/completions",
             post(|| async { (AxumStatusCode::INTERNAL_SERVER_ERROR, "upstream down") }),
         );
-        let err_url = spawn_mock_hf(err_app).await;
+        let err_url = spawn_mock_provider(err_app).await;
         let err_provider =
-            HuggingFaceProvider::with_endpoint(err_url, "hf_test", "test-model", 2_000);
+            GroqProvider::with_endpoint(err_url, "gsk_test", "qwen/qwen3.8-27b", 2_000);
         assert_eq!(
             err_provider.recommend(&sample_request()).await,
             Err(AiProviderError::UpstreamStatus(500))
@@ -461,7 +480,7 @@ mod tests {
 
         // 4. Malformed non-JSON completion
         let bad_json_app = Router::new().route(
-            "/v1/chat/completions",
+            "/openai/v1/chat/completions",
             post(|| async {
                 Json(json!({
                     "choices": [{
@@ -470,9 +489,9 @@ mod tests {
                 }))
             }),
         );
-        let bad_url = spawn_mock_hf(bad_json_app).await;
+        let bad_url = spawn_mock_provider(bad_json_app).await;
         let bad_provider =
-            HuggingFaceProvider::with_endpoint(bad_url, "hf_test", "test-model", 2_000);
+            GroqProvider::with_endpoint(bad_url, "gsk_test", "qwen/qwen3.8-27b", 2_000);
         assert_eq!(
             bad_provider.recommend(&sample_request()).await,
             Err(AiProviderError::InvalidResponse)

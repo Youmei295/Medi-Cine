@@ -25,7 +25,7 @@ use crate::{
         v1::pricing::unwrap_strict_json,
         v1_error::{ApiError, ErrorContext},
     },
-    infrastructure::ai::{AiProvider, AiRecommendationRequest, HuggingFaceProvider},
+    infrastructure::ai::{AiProvider, AiRecommendationRequest, GroqProvider},
     state::AppState,
 };
 
@@ -317,7 +317,7 @@ impl AssistantService {
     pub fn from_env(pool: PgPool) -> Self {
         let config = AssistantConfig::from_env();
         let provider: Option<Arc<dyn AiProvider>> =
-            HuggingFaceProvider::from_config(&config).map(|p| Arc::new(p) as Arc<dyn AiProvider>);
+            GroqProvider::from_config(&config).map(|p| Arc::new(p) as Arc<dyn AiProvider>);
         let limiter = Arc::new(AssistantLimiter::new(
             config.rate_limit_per_minute,
             config.daily_max_requests,
