@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { collectPages, createPromotion, getAdminPromotion, updatePromotion, type PromotionInput } from '../../api/adminPromotions'
 import { listAdminMoviesApi } from '../../api/adminMovies'
+import { listAdminRoomsApi } from '../../api/adminRooms'
 import { listAdminShowtimesApi } from '../../api/adminShowtimes'
 import { ApiHttpError, generateIdempotencyKey } from '../../api/client'
 import { Button, ConfirmDialog, ErrorState, Field, Input, LoadingSkeleton, Notice, Panel, Select } from '../../components/ui'
 import { SEAT_TYPE_LABEL } from '../../components/seat-map/seatVisual'
 import { formatDate, formatTime } from '../../lib/format'
-import type { DiscountType, Movie, Promotion, SeatType, Showtime } from '../../types/api'
+import type { AdminRoom, DiscountType, Movie, Promotion, SeatType, Showtime } from '../../types/api'
 
 interface Props {
   original?: Promotion
@@ -18,6 +19,7 @@ interface Props {
 interface References {
   promotion?: Promotion
   movies: Movie[]
+  rooms: AdminRoom[]
   showtimes: Showtime[]
 }
 
@@ -29,12 +31,13 @@ export default function PromotionForm(props: Props) {
   useEffect(() => {
     const controller = new AbortController()
     const load = async () => {
-      const [movies, showtimes, promotion] = await Promise.all([
+      const [movies, rooms, showtimes, promotion] = await Promise.all([
         collectPages((cursor) => listAdminMoviesApi({ limit: 100, cursor }, controller.signal)),
+        collectPages((cursor) => listAdminRoomsApi({ limit: 100, cursor }, controller.signal)),
         collectPages((cursor) => listAdminShowtimesApi({ limit: 100, cursor }, controller.signal)),
         id ? getAdminPromotion(id) : undefined,
       ])
-      if (!controller.signal.aborted) setData({ movies, showtimes, promotion })
+      if (!controller.signal.aborted) setData({ movies, rooms, showtimes, promotion })
     }
     load().catch(() => { if (!controller.signal.aborted) setFailed(true) })
     return () => controller.abort()
@@ -64,7 +67,7 @@ function Choices({ name, title, options, selected, error }: {
   return <fieldset className="min-w-0 space-y-2" aria-describedby={error ? name + '-error' : undefined}>
     <legend className="font-semibold">{title}</legend>
     <div className="max-h-48 space-y-1 overflow-y-auto">
-      {[...options, ...missing.map((id) => ({ id, label: 'Mục đã chọn hiện không còn trong danh sách: ' + id }))].map(({ id, label }) =>
+      {[...options, ...missing.map((id) => ({ id, label: 'Mục đã chọn trước đây, nay không còn trong danh sách' }))].map(({ id, label }) =>
         <label key={id} className="flex items-center gap-2 py-1">
           <input type="checkbox" name={name} value={id} defaultChecked={selected.includes(id)} />{label}
         </label>)}
@@ -162,8 +165,10 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
 
   const movies = data.movies.map((m) => ({ id: m.id, label: m.title }))
   const movieNames = new Map(movies.map((m) => [m.id, m.label]))
+  const roomNames = new Map(data.rooms.map((room) => [room.id, room.name]))
+  // Show room names, never raw UUIDs; join with commas (DESIGN.md: no middle-dot strings).
   const showtimes = data.showtimes.map((s) => ({ id: s.id, label:
-    [movieNames.get(s.movieId) ?? 'Phim', formatDate(s.startsAt), formatTime(s.startsAt), s.format, 'Phòng ' + s.roomId].join(' · '),
+    `${movieNames.get(s.movieId) ?? 'Phim không rõ'}, ${formatTime(s.startsAt)} ${formatDate(s.startsAt)}, ${roomNames.get(s.roomId) ?? 'phòng không rõ'} (${s.format})`,
   }))
   return <Panel>
     <h2 ref={title} tabIndex={-1} className="display-wide text-step-2 font-bold">{original ? 'Sửa khuyến mãi' : 'Tạo khuyến mãi'}</h2>

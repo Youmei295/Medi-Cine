@@ -14,7 +14,7 @@ function scopeSummary({ conditions: c }: Promotion) {
   if (c.movieIds.length) parts.push(c.movieIds.length + ' phim')
   if (c.showtimeIds.length) parts.push(c.showtimeIds.length + ' suất')
   parts.push(...c.seatTypes.map((seat) => SEAT_TYPE_LABEL[seat]))
-  return parts.join(' · ') || 'Mọi đơn'
+  return parts.join(', ') || 'Mọi đơn'
 }
 
 export default function PromotionsPage() {
