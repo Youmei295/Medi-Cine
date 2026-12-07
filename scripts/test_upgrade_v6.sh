@@ -145,10 +145,10 @@ VALUES
 INSERT INTO payments (id, booking_id, gateway, transaction_ref, amount, status, paid_at)
 OVERRIDING SYSTEM VALUE
 VALUES
-  (1, 1, 'VNPAY', 'V6-TXN-1A', 72000,  'FAILED',   NULL),
-  (2, 1, 'VNPAY', 'V6-TXN-1B', 72000,  'REFUNDED', '2026-10-01 09:05:00+00'),
-  (3, 2, 'VNPAY', 'V6-TXN-2',  80000,  'PENDING',  NULL),
-  (4, 4, 'VNPAY', 'V6-TXN-4',  140000, 'FAILED',   NULL);
+  (1, 1, 'MOCK_GATEWAY', 'V6-TXN-1A', 72000,  'FAILED',   NULL),
+  (2, 1, 'MOCK_GATEWAY', 'V6-TXN-1B', 72000,  'REFUNDED', '2026-10-01 09:05:00+00'),
+  (3, 2, 'MOCK_GATEWAY', 'V6-TXN-2',  80000,  'PENDING',  NULL),
+  (4, 4, 'MOCK_GATEWAY', 'V6-TXN-4',  140000, 'FAILED',   NULL);
 
 INSERT INTO refunds (id, payment_id, processed_by, amount, reason, status, processed_at)
 OVERRIDING SYSTEM VALUE

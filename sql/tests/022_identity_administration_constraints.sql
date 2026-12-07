@@ -105,7 +105,7 @@ BEGIN
   RETURNING id INTO bid;
 
   INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, expires_at)
-  VALUES (bid, 'VNPAY', 'TX-ID-019', 80000, 'SUCCESS', now() + interval '10 minutes')
+  VALUES (bid, 'MOCK_GATEWAY', 'TX-ID-019', 80000, 'SUCCESS', now() + interval '10 minutes')
   RETURNING id INTO pid;
 
   INSERT INTO refunds (payment_id, processed_by, amount, reason, status)

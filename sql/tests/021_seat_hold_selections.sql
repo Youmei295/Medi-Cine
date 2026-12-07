@@ -44,7 +44,7 @@ BEGIN
   RETURNING id INTO bid;
 
   INSERT INTO payments (booking_id, gateway, transaction_ref, provider_merchant_code, amount, status, expires_at)
-  VALUES (bid, 'VNPAY', 'TX-HOLD-SEL-001', 'MC_TEST_01', 80000, 'SUCCESS', now() + interval '10 minutes');
+  VALUES (bid, 'MOCK_GATEWAY', 'TX-HOLD-SEL-001', 'MC_TEST_01', 80000, 'SUCCESS', now() + interval '10 minutes');
 END;
 $$;
 

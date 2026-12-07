@@ -4,7 +4,7 @@ use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
 use crate::infrastructure::payment::{
-    PaymentProvider, RefundOutcome, RefundRequest, RefundResponse,
+    PaymentGatewayClient, PaymentProvider, RefundOutcome, RefundRequest, RefundResponse,
 };
 
 /// Approves an awaiting refund only for an active Admin with REFUND_APPROVE.
@@ -175,13 +175,13 @@ async fn record_response(
                 "FAILED",
                 None,
                 Some(response.raw),
-                Some("VNPAY declined the refund"),
+                Some("MOCK_GATEWAY declined the refund"),
             ),
             RefundOutcome::Unresolved(transaction) => (
                 "PENDING",
                 transaction,
                 Some(response.raw),
-                Some("VNPAY refund outcome is unresolved"),
+                Some("MOCK_GATEWAY refund outcome is unresolved"),
             ),
         },
         Err(error) => ("PENDING", None, None, Some(error)),
@@ -231,7 +231,7 @@ pub async fn run_once(
     provider: Option<&PaymentProvider>,
     now: DateTime<Utc>,
 ) -> Result<bool, sqlx::Error> {
-    let Some(provider) = provider.filter(|provider| provider.gateway() == "VNPAY") else {
+    let Some(provider) = provider.filter(|provider| provider.gateway() == "MOCK_GATEWAY") else {
         return Ok(false);
     };
     let Some(refund) = claim(pool, provider.gateway(), provider.merchant(), now).await? else {
@@ -262,11 +262,15 @@ pub async fn run_once(
 mod tests {
     use super::*;
     use axum::{
-        Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::post,
+        Json, Router,
+        extract::State,
+        http::StatusCode,
+        response::IntoResponse,
+        routing::{get, post},
     };
     use hmac::{Hmac, KeyInit, Mac};
     use serde_json::{Value, json};
-    use sha2::Sha512;
+    use sha2::Sha256;
     use std::sync::{Arc, Mutex};
 
     const MERCHANT: &str = "TEST0001";
@@ -294,7 +298,7 @@ mod tests {
              ), p AS (
                INSERT INTO payments(booking_id,gateway,transaction_ref,amount,status,provider_outcome,
                  verification_status,provider_txn_no,provider_merchant_code,refund_status,expires_at)
-               SELECT id,'VNPAY','refund-test-booking',200000,'EXPIRED','SUCCESS',
+               SELECT id,'MOCK_GATEWAY','refund-test-booking',200000,'EXPIRED','SUCCESS',
                  'VERIFIED','123456',$1,'AWAITING_APPROVAL',expires_at FROM b RETURNING id
              )
              INSERT INTO refunds(payment_id,amount,reason,status)
@@ -313,12 +317,13 @@ mod tests {
             axum::serve(
                 endpoint,
                 Router::new()
-                    .route("/", post(simulated_provider))
+                    .route("/refunds", post(simulated_provider))
+                    .route("/payments/{reference}", get(simulated_status))
                     .with_state(calls.clone()),
             )
             .into_future(),
         );
-        let provider = PaymentProvider::local_vnpay_fixture(
+        let provider = PaymentProvider::local_gateway_fixture(
             MERCHANT,
             KEY,
             format!("http://{address}/").parse().unwrap(),
@@ -383,13 +388,22 @@ mod tests {
         let requests = calls.lock().unwrap();
         assert_eq!(requests.len(), 3);
         let submit = &requests[0];
-        assert_eq!(submit["vnp_RequestId"], refund_id.simple().to_string());
-        assert_eq!(submit["vnp_Amount"], "20000000");
-        assert_eq!(submit["vnp_TransactionNo"], "123456");
-        assert_eq!(submit["vnp_TransactionType"], "02");
-        assert_eq!(requests[1]["vnp_Command"], "querydr");
-        assert_eq!(requests[2]["vnp_Command"], "querydr");
+        assert_eq!(submit["requestId"], refund_id.simple().to_string());
+        assert_eq!(submit["amount"], "200000");
+        assert_eq!(submit["transactionId"], "123456");
+        assert_eq!(submit["transactionType"], "02");
+        assert_eq!(requests[1]["command"], "query-status");
+        assert_eq!(requests[2]["command"], "query-status");
         server.abort();
+    }
+
+    async fn simulated_status(
+        state: State<Arc<Mutex<Vec<Value>>>>,
+        axum::extract::Query(request): axum::extract::Query<
+            std::collections::BTreeMap<String, String>,
+        >,
+    ) -> impl IntoResponse {
+        simulated_provider(state, Json(serde_json::to_value(request).unwrap())).await
     }
 
     async fn simulated_provider(
@@ -404,28 +418,28 @@ mod tests {
         let (transaction, kind, order_info) = if calls.len() == 2 {
             ("123456", "01", "Original checkout")
         } else {
-            ("654321", "02", calls[0]["vnp_OrderInfo"].as_str().unwrap())
+            ("654321", "02", calls[0]["orderInfo"].as_str().unwrap())
         };
         let signed = format!(
-            "reply|querydr|00|Result|{MERCHANT}|refund-test-booking|20000000|NCB|20261203120000|{transaction}|{kind}|00|{order_info}||"
+            "reply|query-status|00|Result|{MERCHANT}|refund-test-booking|200000|NCB|20261203120000|{transaction}|{kind}|00|{order_info}||"
         );
-        let mut mac = Hmac::<Sha512>::new_from_slice(KEY.as_bytes()).unwrap();
+        let mut mac = Hmac::<Sha256>::new_from_slice(KEY.as_bytes()).unwrap();
         mac.update(signed.as_bytes());
         Json(json!({
-            "vnp_ResponseId": "reply",
-            "vnp_Command": "querydr",
-            "vnp_ResponseCode": "00",
-            "vnp_Message": "Result",
-            "vnp_TmnCode": MERCHANT,
-            "vnp_TxnRef": "refund-test-booking",
-            "vnp_Amount": 20000000,
-            "vnp_BankCode": "NCB",
-            "vnp_PayDate": "20261203120000",
-            "vnp_TransactionNo": transaction,
-            "vnp_TransactionType": kind,
-            "vnp_TransactionStatus": "00",
-            "vnp_OrderInfo": order_info,
-            "vnp_SecureHash": hex::encode(mac.finalize().into_bytes())
+            "responseId": "reply",
+            "command": "query-status",
+            "responseCode": "00",
+            "message": "Result",
+            "accountId": MERCHANT,
+            "providerRef": "refund-test-booking",
+            "amount": 200000,
+            "bankCode": "NCB",
+            "paidAt": "20261203120000",
+            "transactionId": transaction,
+            "transactionType": kind,
+            "statusCode": "00",
+            "orderInfo": order_info,
+            "signature": hex::encode(mac.finalize().into_bytes())
         }))
         .into_response()
     }

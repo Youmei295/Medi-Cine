@@ -1,5 +1,12 @@
 # MEDI-CINE - Contract scenarios
 
+For current UC04 execution, use the public Cloudflare Worker QR checkout and an
+ngrok HTTPS endpoint forwarding to the local backend. Browser confirmation defaults
+to success; alternative outcomes are available in the collapsed simulation selector
+on the phone confirmation page, or through signed gateway API tools. Follow the
+[Worker + ngrok runbook](../test/payment-worker-ngrok.md) and record results per scenario;
+expected results below are not evidence that public acceptance has passed.
+
 These scenarios record prerequisites, inputs, expected results, and postconditions for contract acceptance. The OpenAPI examples were checked against their schemas. These scenarios describe future backend verification, including concurrency and latency checks.
 
 ## Fixtures and the core booking sequence
@@ -287,7 +294,7 @@ Each scenario below resets fixtures/state unless explicitly a retry/race continu
 | SC-X-KEY-EXPIRY | UC03/04/12 / createBooking + initiatePayment + confirmAdmission | HTTP key retention passed, domain entity already exists | Get current status; booking/payment domain reuse or terminal409, admission new attempt409 | Uniqueness survives expired HTTP retry cache. |
 | SC-X-INVALID-SIGNATURE | UC04 / receivePaymentWebhook | Bad/missing actual provider signature, otherwise success-looking body | IPN acknowledgment 97 | No SUCCESS/release/ticket, safe audit no secrets. |
 | SC-X-PAYMENT-MISMATCH | UC04 / receivePaymentWebhook | Verified signature but amount199999/currency!=VND or wrong booking/ref | IPN acknowledgment 04 for an amount mismatch or 01 for an unknown reference | Quarantine, no domain transition; reconcile discrepancy, not unchecked success. |
-| SC-X-PROVIDER-ORDER | UC04 / receivePaymentWebhook + JOB-PAYMENT-RECONCILE | Commit signed success for merchant DEMOV210, reference BOOKING001, transaction 12996460, amount 20000000, codes 00/00. Sign a different outcome for the same identity using codes 24/02. Replay the original and the conflicting payload separately. | Original acceptance 00. The new signed conflict returns 00 only after the evidence and QueryDr work item are durable. Each exact replay returns 02 after its fingerprint has been accepted. If conflict persistence fails, return 99 and reevaluate the retry. | verificationStatus=CONFLICT until verified. Preserve SUCCESS/SOLD and existing tickets. No duplicate fulfillment or QueryDr job for the same accepted fingerprint. |
+| SC-X-PROVIDER-ORDER | UC04 / receivePaymentWebhook + JOB-PAYMENT-RECONCILE | Commit signed success for merchant DEMOV210, reference BOOKING001, transaction 12996460, amount 200000, codes 00/00. Sign a different outcome for the same identity using codes 24/02. Replay the original and the conflicting payload separately. | Original acceptance 00. The new signed conflict returns 00 only after the evidence and gateway status query work item are durable. Each exact replay returns 02 after its fingerprint has been accepted. If conflict persistence fails, return 99 and reevaluate the retry. | verificationStatus=CONFLICT until verified. Preserve SUCCESS/SOLD and existing tickets. No duplicate fulfillment or gateway status query job for the same accepted fingerprint. |
 | SC-X-GATEWAY-UNKNOWN | UC04 / initiatePayment + getPayment | Provider accepted create but network response lost | 202 existing pay_demo_01 PENDING/sessionStatus CREATING or UNAVAILABLE | Retry query same stable reference; no new payment/charge/key workaround. |
 | SC-X-PAYMENT-EXPIRY-RACE | UC04 / receivePaymentWebhook + JOB-HOLD-EXPIRY | Provider result processing competes expiry at10:10Z | At commit now<deadline success can win. At or after the deadline expiry wins. IPN acknowledgment follows durable recording | Either SUCCESS+SOLD unique or EXPIRED+release+money resolution; never sell to both. |
 | SC-X-LATE-SUCCESS-RESOLD | UC04 / receivePaymentWebhook | Expired A booking, A1 already SOLD to B, verified A payment success arrives | IPN acknowledgment 00 after durable recording, A payment status EXPIRED/providerOutcome SUCCESS | B sale intact; no A QR/booking success/reacquire; finance queue REQUIRED. |
@@ -308,7 +315,7 @@ Each scenario below resets fixtures/state unless explicitly a retry/race continu
 | SC-X-ACCOUNT | UC06 / login + registerCustomer | Staff and Admin are provisioned through deployment configuration. Customer injects ADMIN at registration. | Preconfigured Staff/Admin can log in. Registration injection returns 422 VALIDATION_ERROR. | The HTTP API exposes no privileged account administration operations. |
 | SC-X-ADMIN-PAYMENT | Supporting SAD §4.8 p29 / getAdminPayment | Admin reads late pay_demo_01; Staff tries same | 200 authoritative payment with reconciliation REQUIRED; Staff403 | Read only; no implied refund execution or Customer permission inheritance. |
 | SC-X-RECOVERY | UC02/04/05 / JOB-PAYMENT-RECONCILE + JOB-TICKET-ISSUE + EVT-SEAT | Crash after durable provider receipt/local SUCCESS before cache/event/ticket publish | Inbox/recovery replay, authoritative getBooking SUCCESS+issuance PENDING; listTickets202 | No lost success or double sale; replay durable intents, eventually READY; cache/WSS resync. |
-| SC-X-ZERO-AMOUNT | UC18/03 / createQuote + createBooking | A discount brings the amount to zero. Repeat with a 4,999 VND total under the published 5,000 VND gateway minimum. | 422 ZERO_PAYABLE_UNSUPPORTED or 422 PAYMENT_BELOW_GATEWAY_MINIMUM, respectively. A 5,000 VND total clears the minimum check. | No ineligible quote is confirmed or sent to VNPAY. |
+| SC-X-ZERO-AMOUNT | UC18/03 / createQuote + createBooking | A discount brings the amount to zero. Repeat with a 4,999 VND total under the published 5,000 VND gateway minimum. | 422 ZERO_PAYABLE_UNSUPPORTED or 422 PAYMENT_BELOW_GATEWAY_MINIMUM, respectively. A 5,000 VND total clears the minimum check. | No ineligible quote is confirmed or sent to MOCK_GATEWAY. |
 
 ## Additional contract scenarios
 
@@ -330,9 +337,50 @@ NFR-01 through NFR-10 in TRACEABILITY.md define source-linked acceptance scenari
 
 | ID | Input and action | Expected outcome |
 | --- | --- | --- |
-| SC-X-VNPAY-VERIFY | Browser return claims success ahead of IPN. Send signed matching IPN, then repeat it and cross-check QueryDr. | Browser return changes no state. Match merchant and reference and expect vnp_Amount=20000000 for 200000 VND. A verified timely success fulfills once. Return 02 on duplicate IPN. |
+| SC-X-GATEWAY-VERIFY | Browser return claims success ahead of webhook. POST signed JSON to /api/v1/integrations/payments/gateway/webhook using HMAC-SHA256; repeat it and cross-check gateway status query. | Browser return changes no state. Match merchant and reference and expect amount=200000 for 200000 VND. A verified timely success fulfills once. Return 02 on duplicate IPN. |
 | SC-X-AUTHORIZED-REFUND | A valid payment arrives after expiry and seat release, or the cinema cancels a paid showtime. Try refund approval with only SHOWTIME_CANCEL, then with REFUND_APPROVE. | Deny the first approval. Audit and approve the eligible full amount with REFUND_APPROVE. Keep the booking terminal and prevent duplicate refund submission. Pending and confirmed refunds appear separately. |
 | SC-X-FINANCE-LEDGER | Verify a late collection of 200000 VND, authorize a full refund, then verify the refund. Separately leave another payment of 100000 VND in conflict. | Collection remains 200000. Pending refund is 200000 before confirmation and zero after. Refunded rises to 200000 on verification. Pending collection remains 100000 while unverified. No new ticket. |
 | SC-X-ROUNDING | Quote a 5,001 VND subtotal at 50% before caps and minimum validation. | Booking-level discount rounds from 2500.5 to 2501 VND. A 2,500 VND total fails the gateway minimum. No second percentage rounding per seat. |
 | SC-X-MOVIE-TITLE | Create a movie whose normalized title matches another, with different duration or age rating. | Write succeeds with titleReviewRequired=true. A match on normalized title, duration, and age rating still returns MOVIE_DUPLICATE. An unapproved classification or incompatible format configuration is rejected. |
 | SC-X-CANCEL-PERMISSION | Admin has REFUND_APPROVE only and attempts cancelShowtime. Repeat with a separately assigned SHOWTIME_CANCEL permission and a valid impact token. | First returns 403 PERMISSION_REQUIRED. Second can cancel and is audited. Cancellation queues eligible refunds without approving them. |
+
+## Mock gateway executable scenario mapping
+
+The `receivePaymentWebhook` operation is POST JSON at
+`/api/v1/integrations/payments/gateway/webhook`. Amounts are integer VND.
+Signature and controlled delivery details are in the [gateway guide](../../mock-payment-gateway/README.md).
+
+The phone page now exposes all seven controls under **Kịch bản mô phỏng**,
+with success selected by default. See the
+[execution checklist and evidence](../test/payment-simulation-checklist.md).
+Success/fail exercise the basic and refusal flows; delay may finish before or
+after expiry. The late UI preset derives its delay from server-stored expiry,
+while the administrative API tool can set an explicit delay.
+
+| Worker control | Existing acceptance scenario | Backend evidence |
+| --- | --- | --- |
+| duplicate | SC-U04-A03, SC-X-GATEWAY-VERIFY | Same signed payload twice yields 00 then 02; one transition and durable evidence row. |
+| late / delay | SC-U04-A05, SC-X-PAYMENT-EXPIRY-RACE, SC-X-LATE-SUCCESS-RESOLD | Success after expiry records collected money and queues reconciliation/refund approval; booking stays EXPIRED and seats are not reacquired. |
+| timeout | SC-U04-A04, SC-X-PROVIDER-ORDER | No callback; expiry worker releases the hold, payment remains unresolved for reconciliation until verified terminal provider evidence exists. |
+| conflict | SC-X-PROVIDER-ORDER, SC-X-GATEWAY-VERIFY | Success followed by failure stores distinct evidence; reconciliation verifies provider success without undoing ticket fulfillment. |
+
+`mock-payment-gateway/test/gateway.test.js` covers all four controls and offline
+replay. PostgreSQL `be05` and job tests cover the corresponding transaction guards,
+retries and refund approval. A unit-test PASS is not evidence of public deployment.
+
+## Frontend payment continuation
+
+`/bookings/{bookingId}` enables payment for a pending booking before expiry.
+The action calls `initiatePayment`, opens a separate checkout tab and refreshes
+`getBooking`/`getPayment` while pending and when the customer returns. A provider
+page saying success never changes local booking status. Network errors keep the
+last known pending state and provide retry/status actions. A completed 202 is
+retried against the same logical payment. Existing READY sessions are reused.
+The checkout result offers an explicit return action. Clicking it asks the original
+Medi-Cine tab to refresh the booking and closes the checkout if the browser permits.
+Cross-origin messages validate the checkout origin, window and a per-tab nonce;
+they never grant payment success. If the original tab is unavailable, only an
+allowed frontend booking URL is used as fallback. A phone opened by QR may need
+manual closure. Successful payment never closes checkout without a user action.
+See [14 browser acceptance checks and screenshots](../test/frontend-payment-handoff.md)
+for SC-U04-B01–B04, SC-U04-A01–A05 and owner-scope verification.

@@ -1,5 +1,12 @@
 # MEDI-CINE — UI Design Brief (Customer Web App)
 
+Current implementation addendum (2026-12-07): UC04 is now active. The original
+UC01–UC03 prototype screens and disabled-payment descriptions below are historical.
+Current checkout uses QR on Cloudflare Workers, with signed webhooks through ngrok
+to the local backend. The phone confirmation page has seven simulation presets;
+card entry is removed. See the [payment checklist](../test/payment-simulation-checklist.md)
+and [checkout screenshots/evidence](../test/gateway-checkout-handoff.md).
+
 | | |
 |---|---|
 | Version | 0.9 (§8 Home movie switch added, Phase 7; v0.8 §3.1 gradient rule: backdrop top fade, seat-map scroll fade; v0.7 §6 Phase 4 note: how each state opens; v0.6 §5 seat types revised: VIP mark, double-width SWEETBOX, OQ-05; v0.5 Phase 3 implementation notes on screens 1, 3, 5, D26; v0.4 details backdrop not blurred; v0.3 Home revised, D25; v0.2 palette revised after benchmark, §13) |
@@ -298,7 +305,7 @@ After "Tiếp tục thanh toán" → **booking created** page:
 │ Trạng thái: Chờ thanh toán      Số tiền: 171.000 ₫                       │
 │ Thời hạn thanh toán còn 09:58                                            │
 │ Bò Sữa Bay · Phòng 1 · 19:30 20/11 · Ghế D7, D8                          │
-│ [ Thanh toán qua VNPAY ]  ← UC04, next sprint (shown, not active)        │
+│ [ Thanh toán qua MOCK_GATEWAY ]  ← UC04, next sprint (shown, not active)        │
 ```
 - Never show "Đã thanh toán", a QR ticket or seats as SOLD here (P1, P2).
 - "Quay lại chọn ghế" releases the hold (UC03 alt 3.2.2.2) after a confirm

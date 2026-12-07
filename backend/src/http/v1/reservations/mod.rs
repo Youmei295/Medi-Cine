@@ -30,7 +30,10 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/bookings/{id}/payments", post(payment::initiate))
         .route("/payments/{id}", get(payment::read))
         .route("/admin/payments/{id}", get(payment::read_admin))
-        .route("/integrations/payments/vnpay/ipn", get(payment::ipn))
+        .route(
+            "/integrations/payments/gateway/webhook",
+            post(payment::webhook),
+        )
 }
 
 fn database_error(_: sqlx::Error) -> ApiError {

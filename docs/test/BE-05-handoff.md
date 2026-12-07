@@ -2,7 +2,7 @@
 
 ## Prompt đã điều chỉnh theo repo
 
-Triển khai checkpoint BE-05 Sprint 5 ngày 01–02/12 cho UC02 và UC18. Xem [handoff UC03](UC03-handoff.md) về đặt vé và [handoff UC04](UC04-handoff.md) về thanh toán và VNPAY Sandbox. Đọc [hợp đồng API](../api/README.md), [trạng thái và sự kiện](../api/STATE_AND_EVENTS.md), [kịch bản](../api/CONTRACT_SCENARIOS.md). Dùng router Axum hiện có ở `backend/src/http/v1/`, phiên bearer và đồng hồ từ `AppState`, schema trong `sql/migrations/` và fixture UUID BE-02. Khảo sát, triển khai và kiểm chứng trong cùng một lượt.
+Triển khai checkpoint BE-05 Sprint 5 ngày 01–02/12 cho UC02 và UC18. Xem [handoff UC03](UC03-handoff.md) về đặt vé và [handoff UC04](UC04-handoff.md) về thanh toán và MOCK_GATEWAY Sandbox. Đọc [hợp đồng API](../api/README.md), [trạng thái và sự kiện](../api/STATE_AND_EVENTS.md), [kịch bản](../api/CONTRACT_SCENARIOS.md). Dùng router Axum hiện có ở `backend/src/http/v1/`, phiên bearer và đồng hồ từ `AppState`, schema trong `sql/migrations/` và fixture UUID BE-02. Khảo sát, triển khai và kiểm chứng trong cùng một lượt.
 
 - Nối `getSeatMap`, `createHold`, `getHold` và `releaseHold`. Giữ cả nhóm ghế trong một giao dịch PostgreSQL, áp deadline ở lúc xử lý yêu cầu và giấu thông tin chủ lượt giữ khỏi sơ đồ công khai.
 - Kiểm thử qua router bằng PostgreSQL cô lập và fixture BE-02. WebSocket/replay, lịch sử booking và benchmark tải nằm ngoài checkpoint.
