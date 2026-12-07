@@ -6,6 +6,7 @@ import {
   AdminWorkspacePlaceholder,
   CheckInPage,
   MovieManagementPage,
+  PricingPage,
   RoomLayoutEditor,
   ShowtimeSchedulerPage,
 } from './lazyPages'
@@ -74,12 +75,7 @@ export const adminRoutes: RouteObject[] = [
           },
           {
             path: 'pricing',
-            element: screen(
-              'Quản lý giá vé',
-              'UC10',
-              'Vân Hoàng Nhật (FE)',
-              'Thiết lập bảng giá VND theo loại ghế và khung giờ chiếu.',
-            ),
+            element: <PricingPage />,
           },
           {
             path: 'promotions',
