@@ -457,6 +457,40 @@ export interface AssistantAnswer {
   fallbackPath: '/movies'
 }
 
+// ---- Dashboard and reports (UC13) ----
+// Showtime-cohort metrics: a showtime counts when its startsAt is in [from, to).
+export type ReportGroupBy = 'DAY' | 'MOVIE' | 'ROOM' | 'SHOWTIME'
+
+export interface ReportMetrics {
+  revenue: Money
+  ticketsSold: number
+  soldSeats: number
+  admissions: number
+  capacity: number
+  occupancyPercent: number
+  admissionPercent: number
+  collectedAmount: Money
+  refundedAmount: Money
+  pendingAmount: Money
+  /** Overlaps collectedAmount until resolved: never add the two. */
+  pendingRefundAmount: Money
+}
+
+export interface ReportRow extends ReportMetrics {
+  /** DAY: Vietnam date "YYYY-MM-DD"; MOVIE / ROOM / SHOWTIME: the entity id. */
+  groupId: string
+}
+
+export interface Report extends ReportMetrics {
+  from: Timestamp
+  to: Timestamp
+  groupBy: ReportGroupBy
+  currency: 'VND'
+  asOf: Timestamp
+  activeShowtimes: number
+  rows: ReportRow[]
+}
+
 // ---- Errors ----
 export interface ApiError {
   code: string
