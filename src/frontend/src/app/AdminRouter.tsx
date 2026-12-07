@@ -7,6 +7,7 @@ import {
   CheckInPage,
   MovieManagementPage,
   PricingPage,
+  PromotionsPage,
   RoomLayoutEditor,
   ShowtimeSchedulerPage,
 } from './lazyPages'
@@ -79,12 +80,7 @@ export const adminRoutes: RouteObject[] = [
           },
           {
             path: 'promotions',
-            element: screen(
-              'Quản lý khuyến mãi và mã giảm giá',
-              'UC15',
-              'Vân Hoàng Nhật (FE)',
-              'Tạo mã giảm giá cố định hoặc phần trăm kèm điều kiện áp dụng.',
-            ),
+            element: <PromotionsPage />,
           },
           {
             path: 'reports',
