@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { listAdminPriceRules } from '../../api/adminPricing'
 import { SEAT_TYPE_LABEL } from '../../components/seat-map/seatVisual'
-import { ErrorState, Panel } from '../../components/ui'
+import { Button, ErrorState, Panel } from '../../components/ui'
+import { PriceRuleEditor, type PricingCell } from './PriceRuleEditor'
 import { formatVnd } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import type { PriceRule, PricingCategory, SeatType } from '../../types/api'
@@ -19,6 +20,21 @@ export default function PricingPage() {
   usePageTitle('Quản lý giá vé')
   const [state, setState] = useState<PricingState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [cell, setCell] = useState<PricingCell | null>(null)
+  const [announcement, setAnnouncement] = useState('')
+  const editorTrigger = useRef<HTMLButtonElement | null>(null)
+
+  useEffect(() => {
+    if (!cell) editorTrigger.current?.focus()
+  }, [cell])
+
+  function applyRule(rule: PriceRule) {
+    setState((current) => {
+      if (current.status !== 'ready') return current
+      const otherRules = current.rules.filter((item) => item.seatType !== rule.seatType || item.category !== rule.category)
+      return { status: 'ready', rules: [...otherRules, rule] }
+    })
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -46,6 +62,7 @@ export default function PricingPage() {
       ) : (
         <Panel compact>
           <div role="status">
+            {announcement && <p className="mb-4">{announcement}</p>}
             {state.status === 'loading' && <span className="sr-only">Đang tải bảng giá vé</span>}
             {state.status === 'ready' && state.rules.length === 0 && (
               <p className="mb-4 text-dust">Chưa có giá vé cho các loại ghế và suất chiếu.</p>
@@ -66,7 +83,7 @@ export default function PricingPage() {
                 {seatTypes.map((seatType) => (
                   <tr key={seatType} className="border-t border-aisle">
                     <th scope="row" className="px-3 py-5 text-left font-semibold">{SEAT_TYPE_LABEL[seatType]}</th>
-                    {columns.map(({ category }) => {
+                    {columns.map(({ category, label }) => {
                       const rule = state.status === 'ready' && state.rules.find(
                         (item) => item.seatType === seatType && item.category === category,
                       )
@@ -77,6 +94,20 @@ export default function PricingPage() {
                           ) : rule ? formatVnd(rule.amount) : (
                             <span className="text-dust">Chưa có giá</span>
                           )}
+                          {state.status === 'ready' && (
+                            <div className="mt-2">
+                              <Button size="sm" variant="secondary"
+                                aria-label={`${rule ? 'Sửa giá' : 'Thêm giá'} — ${SEAT_TYPE_LABEL[seatType]}, ${label}`}
+                                onClick={(event) => {
+                                  editorTrigger.current = event.currentTarget
+                                  setAnnouncement('')
+                                  setCell({ seatType, category, categoryLabel: label, rule: rule || undefined })
+                                }}
+                              >
+                                {rule ? 'Sửa giá' : 'Thêm giá'}
+                              </Button>
+                            </div>
+                          )}
                         </td>
                       )
                     })}
@@ -86,6 +117,15 @@ export default function PricingPage() {
             </table>
           </div>
         </Panel>
+      )}
+      {cell && (
+        <PriceRuleEditor cell={cell} onClose={() => setCell(null)} onRefresh={applyRule}
+          onSaved={(rule) => {
+            applyRule(rule)
+            setAnnouncement(`Đã lưu giá ${formatVnd(rule.amount)} cho ${SEAT_TYPE_LABEL[cell.seatType].toLowerCase()}, ${cell.categoryLabel.toLowerCase()}.`)
+            setCell(null)
+          }}
+        />
       )}
     </section>
   )
