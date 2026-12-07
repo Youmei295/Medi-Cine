@@ -5,6 +5,7 @@ import {
   AdminNotFoundPage,
   AdminWorkspacePlaceholder,
   CheckInPage,
+  DashboardPage,
   MovieManagementPage,
   PricingPage,
   PromotionsPage,
@@ -55,12 +56,7 @@ export const adminRoutes: RouteObject[] = [
         children: [
           {
             index: true,
-            element: screen(
-              'Tổng quan vận hành',
-              'UC13',
-              'Vân Hoàng Nhật (FE)',
-              'Doanh thu, số vé bán, tỷ lệ lấp đầy và tình trạng đối soát.',
-            ),
+            element: <DashboardPage />,
           },
           {
             path: 'movies',
