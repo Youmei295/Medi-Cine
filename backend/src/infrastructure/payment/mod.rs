@@ -794,10 +794,12 @@ mod tests {
     async fn initiation_retries_the_same_reference_with_signed_integer_vnd_fields() {
         use axum::{Json, Router, extract::State, routing::post};
         use std::sync::{Arc, Mutex};
-        let calls = Arc::new(Mutex::new(Vec::<BTreeMap<String, String>>::new()));
+        type PaymentFields = BTreeMap<String, String>;
+        type PaymentCalls = Arc<Mutex<Vec<PaymentFields>>>;
+        let calls: PaymentCalls = Arc::new(Mutex::new(Vec::new()));
         async fn initiate(
-            State(calls): State<Arc<Mutex<Vec<BTreeMap<String, String>>>>>,
-            Json(fields): Json<BTreeMap<String, String>>,
+            State(calls): State<PaymentCalls>,
+            Json(fields): Json<PaymentFields>,
         ) -> axum::http::StatusCode {
             calls.lock().unwrap().push(fields);
             axum::http::StatusCode::OK
