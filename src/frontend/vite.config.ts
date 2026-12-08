@@ -16,7 +16,12 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     server: {
-      proxy: { '/api': forward, '/health': forward, '/ready': forward },
+      proxy: {
+        '/api/v1/realtime/seats': { target: backendOrigin, ws: true, changeOrigin: false },
+        '/api': forward,
+        '/health': forward,
+        '/ready': forward,
+      },
     },
   }
 })

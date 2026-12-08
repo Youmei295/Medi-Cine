@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import type { Hold, Id, SeatMap as SeatMapData, SeatType, SeatView } from '../types/api'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
+import { startSeatRealtime } from '../api/realtime'
 import { createHold, getHold, getShowtimeContext, releaseHold, type ShowtimeContext } from '../api/reservations'
 import { useCapabilities } from '../lib/capabilities'
 import { useSession } from '../lib/session'
@@ -21,6 +22,10 @@ type Notice = { tone: 'error' | 'info'; text: string } | null
 // Screen 4: Seat selection (UC02).
 export default function SeatSelectionPage() {
   const { showtimeId = '' } = useParams()
+  return <ShowtimeSeats key={showtimeId} showtimeId={showtimeId} />
+}
+
+function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
   const { session, verifySession } = useSession()
   const capabilities = useCapabilities()
   const maxSeats = Math.max(1, Math.min(20, capabilities.maxSeatsPerHold || 20))
@@ -30,6 +35,11 @@ export default function SeatSelectionPage() {
 
   const [context, setContext] = useState<ShowtimeContext | null>(null)
   const [seatMap, setSeatMap] = useState<SeatMapData | null>(null)
+  const mapRef = useRef<SeatMapData | null>(null)
+  const [resyncing, setResyncing] = useState(false)
+  const [closed, setClosed] = useState(false)
+  const closedRef = useRef(false)
+  const closingLookup = useRef<AbortController | null>(null)
   // 'notFound' = no such showtime (404); 'failed' = the server did not answer.
   const [loadError, setLoadError] = useState<'notFound' | 'failed' | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -47,26 +57,84 @@ export default function SeatSelectionPage() {
   const [busy, setBusy] = useState(false)
   const selectedRef = useRef(selected)
   const holdRef = useRef(hold)
+  const acquiringHold = useRef(false)
   const holdRetry = useRef<{ selection: string; key: string } | null>(null)
   const releaseRetry = useRef<{ holdId: Id; key: string } | null>(null)
   const [notice, setNotice] = useState<Notice>(null)
   // Seats lost to another customer in the last hold attempt (2.2.2.2): SeatMap pulses them once.
   const [taken, setTaken] = useState<{ ids: ReadonlySet<Id>; key: number } | null>(null)
 
-  useEffect(() => {
-    selectedRef.current = selected
-  }, [selected])
+  const replaceSelection = useCallback((seats: Set<Id>) => {
+    selectedRef.current = seats
+    setSelected(seats)
+  }, [])
 
   useEffect(() => {
     holdRef.current = hold
   }, [hold])
 
-  const refreshMap = useCallback(() => getSeatMapApi(showtimeId).then(setSeatMap), [showtimeId])
+  const pruneSelection = useCallback((map: SeatMapData) => {
+    if (acquiringHold.current || holdRef.current || closedRef.current || selectedRef.current.size === 0) return
+    const mapById = new Map(map.seats.map((seat) => [seat.seatId, seat]))
+    const available = new Set<Id>()
+    const removed: string[] = []
+    for (const id of selectedRef.current) {
+      const seat = mapById.get(id)
+      if (seat?.state === 'AVAILABLE') available.add(id)
+      else removed.push(seat?.label ?? id)
+    }
+    if (removed.length) {
+      replaceSelection(available)
+      setNotice({ tone: 'info', text: `Ghế ${removed.join(', ')} không còn trống và đã được bỏ chọn.` })
+    }
+  }, [replaceSelection])
+
+  const updateMap = useCallback((map: SeatMapData) => {
+    mapRef.current = map
+    setSeatMap(map)
+    pruneSelection(map)
+  }, [pruneSelection])
+
+  const refreshMap = useCallback(async (signal?: AbortSignal) => {
+    const before = mapRef.current
+    const snapshot = await getSeatMapApi(showtimeId, signal)
+    if (signal?.aborted || closedRef.current) return
+    const current = mapRef.current
+    if (current?.streamEpoch === snapshot.streamEpoch &&
+        (current.version > snapshot.version ||
+          (current.version === snapshot.version && Date.parse(current.serverTime) > Date.parse(snapshot.serverTime)))) return
+    // A request started before a newer epoch was installed cannot restore the old epoch.
+    if (current !== before && current?.streamEpoch !== before?.streamEpoch &&
+        snapshot.streamEpoch !== current?.streamEpoch) return
+    updateMap(snapshot)
+  }, [showtimeId, updateMap])
+
+  const closeShowtime = useCallback(() => {
+    if (closedRef.current) return
+    closedRef.current = true
+    setClosed(true)
+    replaceSelection(new Set())
+    setNotice(null)
+    clearPending(showtimeId)
+    const currentHold = holdRef.current
+    if (currentHold) {
+      holdRef.current = null
+      setHold(null)
+      const controller = new AbortController()
+      closingLookup.current = controller
+      void getHold(currentHold.id, controller.signal).then((latest) => {
+        if (!controller.signal.aborted && latest.bookingId) {
+          navigate(`/bookings/${encodeURIComponent(latest.bookingId)}`, { replace: true })
+        }
+      }).catch(() => undefined)
+    }
+  }, [navigate, replaceSelection, showtimeId])
 
   // The saved selection only bridges one trip to the login page (UC02 alt 2.2.2.1):
   // once restored into state above, it is dropped, so seats the customer later
   // deselects never come back on a later visit.
   useEffect(() => clearPending(showtimeId), [showtimeId])
+  useEffect(() => () => closingLookup.current?.abort(), [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -74,27 +142,7 @@ export default function SeatSelectionPage() {
       .then(([ctx, map]) => {
         if (controller.signal.aborted) return
         setContext(ctx)
-        setSeatMap(map)
-        if (!holdRef.current && selectedRef.current.size > 0) {
-          const mapById = new Map(map.seats.map((s) => [s.seatId, s]))
-          const nextSelected = new Set<Id>()
-          const prunedLabels: string[] = []
-          for (const id of selectedRef.current) {
-            const seat = mapById.get(id)
-            if (seat && seat.state === 'AVAILABLE') {
-              nextSelected.add(id)
-            } else {
-              prunedLabels.push(seat?.label ?? id)
-            }
-          }
-          if (prunedLabels.length > 0) {
-            setSelected(nextSelected)
-            setNotice({
-              tone: 'info',
-              text: `Ghế ${prunedLabels.join(', ')} không còn trống và đã được bỏ chọn.`,
-            })
-          }
-        }
+        updateMap(map)
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
@@ -103,7 +151,19 @@ export default function SeatSelectionPage() {
     return () => {
       controller.abort()
     }
-  }, [showtimeId, attempt])
+  }, [showtimeId, attempt, updateMap])
+
+  const hasMap = seatMap !== null
+  useEffect(() => {
+    if (!hasMap || loadError || closed) return
+    return startSeatRealtime({
+      getMap: () => mapRef.current!,
+      updateMap,
+      refresh: refreshMap,
+      onClosed: closeShowtime,
+      onResync: setResyncing,
+    })
+  }, [hasMap, loadError, closed, updateMap, refreshMap, closeShowtime])
 
   function retryLoad() {
     setLoadError(null)
@@ -112,11 +172,12 @@ export default function SeatSelectionPage() {
 
   // Hold expired (UC02 alt 2.2.2.5): clear selection, refresh the map.
   const onHoldExpired = useCallback(() => {
+    holdRef.current = null
     setHold(null)
-    setSelected(new Set())
+    replaceSelection(new Set())
     setNotice({ tone: 'error', text: 'Hết thời gian giữ ghế. Các ghế đã được trả lại, mời bạn chọn lại.' })
     void refreshMap().catch(() => setLoadError('failed'))
-  }, [refreshMap])
+  }, [refreshMap, replaceSelection])
   const remaining = useCountdown(hold?.expiresAt ?? null, hold?.serverTime ?? null, onHoldExpired)
 
   const seatById = useMemo(() => new Map((seatMap?.seats ?? []).map((s) => [s.seatId, s])), [seatMap])
@@ -133,28 +194,28 @@ export default function SeatSelectionPage() {
   const mine = useMemo(() => new Set(hold?.seatIds ?? []), [hold])
 
   function toggle(seat: SeatView) {
+    if (closedRef.current || resyncing || busy) return
     setNotice(null)
     setTaken(null)
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(seat.seatId)) next.delete(seat.seatId)
-      else if (next.size < maxSeats) next.add(seat.seatId)
-      else setNotice({ tone: 'info', text: `Bạn chỉ chọn được tối đa ${maxSeats} ghế cho một lần đặt.` })
-      return next
-    })
+    const next = new Set(selectedRef.current)
+    if (next.has(seat.seatId)) next.delete(seat.seatId)
+    else if (next.size < maxSeats) next.add(seat.seatId)
+    else setNotice({ tone: 'info', text: `Bạn chỉ chọn được tối đa ${maxSeats} ghế cho một lần đặt.` })
+    replaceSelection(next)
   }
 
   async function onHold() {
-    if (busy || !selected.size) return
+    if (closedRef.current || resyncing || busy || acquiringHold.current || !selectedRef.current.size) return
     if (!session) {
       // UC02 alt 2.2.2.1: keep the choice, ask to log in, come back here.
       savePending(showtimeId, selected)
       navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
       return
     }
+    acquiringHold.current = true
     setBusy(true)
     setNotice(null)
-    const seatIds = [...selected].sort()
+    const seatIds = [...selectedRef.current].sort()
     const selection = JSON.stringify([showtimeId, seatIds])
     if (holdRetry.current?.selection !== selection) {
       holdRetry.current = { selection, key: generateIdempotencyKey('hold') }
@@ -162,10 +223,13 @@ export default function SeatSelectionPage() {
     try {
       const created = await createHold(showtimeId, seatIds, holdRetry.current.key)
       holdRetry.current = null
+      if (closedRef.current) return
+      holdRef.current = created
       setHold(created)
       clearPending(showtimeId)
       await refreshMap().catch(() => undefined)
     } catch (error) {
+      if (closedRef.current) return
       if (error instanceof ApiHttpError) {
         const { status, body } = error
         if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
@@ -187,7 +251,7 @@ export default function SeatSelectionPage() {
           // Refresh first, then change selection, notice and pulse in one render:
           // the taken seats turn HELD exactly when they pulse, the notice follows.
           const refreshed = await refreshMap().then(() => true, () => false)
-          setSelected(new Set())
+          replaceSelection(new Set())
           setTaken({ ids: new Set(conflicting), key: Date.now() })
           setNotice({
             tone: 'error',
@@ -196,12 +260,7 @@ export default function SeatSelectionPage() {
           return
         }
         if (body.code === 'SHOWTIME_CLOSED') {
-          await refreshMap().catch(() => undefined)
-          setSelected(new Set())
-          setNotice({
-            tone: 'error',
-            text: 'Suất chiếu này đã bắt đầu hoặc đã đóng nên không còn nhận đặt vé. Mời bạn chọn suất khác ("Đổi suất").',
-          })
+          closeShowtime()
           return
         }
         if (body.code === 'PRICING_UNAVAILABLE') {
@@ -220,7 +279,7 @@ export default function SeatSelectionPage() {
         }
         if (body.code === 'VALIDATION_ERROR' || status === 422) {
           await refreshMap().catch(() => undefined)
-          setSelected(new Set())
+          replaceSelection(new Set())
           setNotice({
             tone: 'error',
             text: 'Danh sách ghế đã chọn không còn hợp lệ. Sơ đồ đã được cập nhật, mời bạn chọn lại.',
@@ -230,12 +289,14 @@ export default function SeatSelectionPage() {
       }
       setNotice({ tone: 'error', text: 'Không giữ được ghế. Kiểm tra kết nối rồi bấm "Giữ ghế" lần nữa.' })
     } finally {
+      acquiringHold.current = false
+      if (mapRef.current) pruneSelection(mapRef.current)
       setBusy(false)
     }
   }
 
   async function onRelease() {
-    if (!hold || busy) return
+    if (!hold || busy || closedRef.current) return
     setBusy(true)
     if (releaseRetry.current?.holdId !== hold.id) {
       releaseRetry.current = { holdId: hold.id, key: generateIdempotencyKey('release') }
@@ -243,11 +304,14 @@ export default function SeatSelectionPage() {
     try {
       await releaseHold(hold.id, releaseRetry.current.key)
       releaseRetry.current = null
+      if (closedRef.current) return
+      holdRef.current = null
       setHold(null)
-      setSelected(new Set())
+      replaceSelection(new Set())
       setNotice({ tone: 'info', text: 'Đã bỏ giữ ghế. Bạn có thể chọn lại.' })
       await refreshMap().catch(() => setLoadError('failed'))
     } catch (error) {
+      if (closedRef.current) return
       if (error instanceof ApiHttpError) {
         const { status, body } = error
         if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
@@ -268,8 +332,9 @@ export default function SeatSelectionPage() {
             navigate(`/bookings/${current.bookingId}`, { replace: true })
             return
           }
+          holdRef.current = null
           setHold(null)
-          setSelected(new Set())
+          replaceSelection(new Set())
           await refreshMap().catch(() => undefined)
           setNotice({ tone: 'info', text: 'Lượt giữ ghế này đã được xử lý. Sơ đồ đã được cập nhật.' })
           return
@@ -333,7 +398,8 @@ export default function SeatSelectionPage() {
 
         <div className="mt-8 grid gap-8 pb-28 lg:grid-cols-12 lg:pb-0">
           <section aria-label="Sơ đồ ghế" className="min-w-0 lg:col-span-8">
-            <SeatMap seatMap={seatMap} selectedIds={selected} mineIds={mine} locked={!!hold || soldOut} onToggle={toggle} taken={taken} />
+            {resyncing && !closed && <p role="status" className="mb-3 text-dust">Đang cập nhật sơ đồ ghế…</p>}
+            <SeatMap seatMap={seatMap} selectedIds={selected} mineIds={mine} locked={!!hold || soldOut || closed || resyncing || busy} onToggle={toggle} taken={taken} />
             <div className="mt-10">
               <SeatLegend prices={prices} />
             </div>
@@ -342,9 +408,11 @@ export default function SeatSelectionPage() {
           {/* Bottom bar, < 1024 px (brief §7): count, total, countdown, main action */}
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-aisle bg-wall/95 px-4 py-3 backdrop-blur lg:hidden">
             <div className="mx-auto flex max-w-content items-center gap-4">
-              {soldOut ? (
+              {closed || soldOut ? (
                 <>
-                  <p className="min-w-0 flex-1 font-semibold">Suất chiếu đã hết vé</p>
+                  <p className="min-w-0 flex-1 font-semibold" role={closed ? 'status' : undefined}>
+                    {closed ? 'Suất chiếu đã đóng' : 'Suất chiếu đã hết vé'}
+                  </p>
                   <Link to={`/movies/${movie.id}`} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] shrink-0 rounded-control bg-lamp px-4 py-3 font-semibold text-house">
                     Xem suất khác
                   </Link>
@@ -386,7 +454,7 @@ export default function SeatSelectionPage() {
                     <button
                       type="button"
                       onClick={onHold}
-                      disabled={chosen.length === 0 || busy}
+                      disabled={chosen.length === 0 || busy || resyncing}
                       aria-busy={busy || undefined}
                       className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] shrink-0 rounded-control bg-lamp px-4 py-3 font-semibold text-house disabled:cursor-not-allowed disabled:bg-aisle disabled:text-dust"
                     >
@@ -400,9 +468,11 @@ export default function SeatSelectionPage() {
 
           <aside className="hidden lg:col-span-4 lg:block">
             <div className="rounded-panel border border-aisle bg-wall p-6 lg:sticky lg:top-6">
-              {soldOut ? (
+              {closed || soldOut ? (
                 <>
-                  <h2 className="text-step-1 font-semibold">Suất chiếu đã hết vé</h2>
+                  <h2 className="text-step-1 font-semibold" role={closed ? 'status' : undefined}>
+                    {closed ? 'Suất chiếu đã đóng' : 'Suất chiếu đã hết vé'}
+                  </h2>
                   <p className="mt-2 text-dust">Mời bạn chọn suất khác của phim này.</p>
                   <Link to={`/movies/${movie.id}`} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
                     Xem suất khác
@@ -468,7 +538,7 @@ export default function SeatSelectionPage() {
                     <button
                       type="button"
                       onClick={onHold}
-                      disabled={chosen.length === 0 || busy}
+                      disabled={chosen.length === 0 || busy || resyncing}
                       aria-busy={busy || undefined}
                       className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-5 w-full rounded-control bg-lamp px-5 py-3 font-semibold text-house disabled:cursor-not-allowed disabled:bg-aisle disabled:text-dust"
                     >

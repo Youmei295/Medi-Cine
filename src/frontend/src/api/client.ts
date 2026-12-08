@@ -42,7 +42,7 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
-function buildUrl(path: string, query?: RequestOptions['query']): string {
+export function buildUrl(path: string, query?: RequestOptions['query']): string {
   const cleanPath = path.startsWith('/') ? path : `/${path}`
   const url = `${API_BASE}${cleanPath}`
   if (!query) return url
