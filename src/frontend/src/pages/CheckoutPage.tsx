@@ -160,6 +160,14 @@ function Checkout() {
   // whose answer was lost. Ask the server before saying the seats were returned.
   const verifyRef = useRef<AbortController | null>(null)
   useEffect(() => () => verifyRef.current?.abort(), [])
+  // False once the customer leaves checkout; late booking answers then change nothing.
+  const checkoutOpenRef = useRef(true)
+  useEffect(() => {
+    checkoutOpenRef.current = true
+    return () => {
+      checkoutOpenRef.current = false
+    }
+  }, [])
   // The booking request in flight or without a known outcome (shared with Review). Its key is
   // kept until the server settles it, so it can be asked again here.
   const bookingAttemptRef = useRef<{ quoteId: string; key: string } | null>(null)
@@ -184,6 +192,9 @@ function Checkout() {
       : Promise.resolve(null)
     unresolved
       .then((bookingId) => {
+        // Checkout was left or a newer check started: that place now decides where the customer
+        // is; never pull them back here. The attempt stays for a later check.
+        if (controller.signal.aborted) return
         if (bookingId) {
           bookingAttemptRef.current = null
           return navigate(`/bookings/${bookingId}`, { replace: true })
@@ -287,6 +298,7 @@ function Checkout() {
       seatsUrl={seatsUrl}
       onHoldExpired={() => setPhase('expired')}
       bookingRetryRef={bookingAttemptRef}
+      checkoutOpenRef={checkoutOpenRef}
     />
   )
 }
@@ -300,6 +312,7 @@ function Review({
   seatsUrl,
   onHoldExpired,
   bookingRetryRef,
+  checkoutOpenRef,
 }: {
   hold: Hold
   context: ShowtimeContext
@@ -309,6 +322,7 @@ function Review({
   seatsUrl: string
   onHoldExpired: () => void
   bookingRetryRef: RefObject<{ quoteId: string; key: string } | null>
+  checkoutOpenRef: RefObject<boolean>
 }) {
   const navigate = useNavigate()
   const { verifySession } = useSession()
@@ -409,6 +423,9 @@ function Review({
       }
       const booking = await createBooking(hold.id, quote.id, bookingRetryRef.current.key)
       bookingRetryRef.current = null
+      // Answer after the customer left checkout: leave them where they went. (Review itself may
+      // be unmounted by the expiry check while checkout is still open; that still navigates.)
+      if (!checkoutOpenRef.current) return
       navigate(`/bookings/${booking.id}`)
     } catch (e) {
       const apiErr = e instanceof ApiHttpError ? e : null
