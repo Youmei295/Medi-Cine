@@ -13,10 +13,23 @@ import SeatMap from '../components/seat-map/SeatMap'
 import SeatLegend from '../components/seat-map/SeatLegend'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { usePageTitle } from '../lib/pageTitle'
+import type { SeatPageState } from '../lib/seatPageState'
 
 const pendingKey = (showtimeId: Id) => `medicine.pendingSeats.${showtimeId}`
+// The customer's live hold for this showtime, so coming back from checkout (browser
+// Back) shows the seats as theirs with the timer instead of "held by someone".
+const holdKey = (showtimeId: Id) => `medicine.hold.${showtimeId}`
 
 type Notice = { tone: 'error' | 'info'; text: string } | null
+
+function noticeFromState(state: unknown): Notice {
+  const n = (state as Partial<SeatPageState> | null)?.seatNotice
+  if (!n) return null
+  const seats = n.seats.length ? `Ghế ${n.seats.join(', ')}` : 'Các ghế bạn giữ'
+  return n.kind === 'released'
+    ? { tone: 'info', text: `Đã trả ghế, chưa tạo đơn đặt vé. ${seats} đã được trả lại, mời bạn chọn lại.` }
+    : { tone: 'error', text: `Hết thời gian giữ ghế, chưa tạo đơn đặt vé. ${seats} đã được trả lại, mời bạn chọn lại.` }
+}
 
 // Screen 4: Seat selection (UC02).
 export default function SeatSelectionPage() {
@@ -49,7 +62,7 @@ export default function SeatSelectionPage() {
   const holdRef = useRef(hold)
   const holdRetry = useRef<{ selection: string; key: string } | null>(null)
   const releaseRetry = useRef<{ holdId: Id; key: string } | null>(null)
-  const [notice, setNotice] = useState<Notice>(null)
+  const [notice, setNotice] = useState<Notice>(() => noticeFromState(location.state))
   // Seats lost to another customer in the last hold attempt (2.2.2.2): SeatMap pulses them once.
   const [taken, setTaken] = useState<{ ids: ReadonlySet<Id>; key: number } | null>(null)
 
@@ -68,13 +81,41 @@ export default function SeatSelectionPage() {
   // deselects never come back on a later visit.
   useEffect(() => clearPending(showtimeId), [showtimeId])
 
+  // Show the checkout's message once: drop it from history so a reload does not repeat it.
+  const arrivedWithNotice = Boolean((location.state as Partial<SeatPageState> | null)?.seatNotice)
+  // Checkout already returned (or lost) those seats: never restore that hold here.
+  const returnedFromCheckout = useRef(arrivedWithNotice)
+  useEffect(() => {
+    if (arrivedWithNotice) navigate(location.pathname, { replace: true, state: null })
+  }, [arrivedWithNotice, navigate, location.pathname])
+
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([getShowtimeContext(showtimeId, controller.signal), getSeatMapApi(showtimeId, controller.signal)])
-      .then(([ctx, map]) => {
+    if (returnedFromCheckout.current) clearStoredHold(showtimeId)
+    const storedHoldId = holdRef.current || returnedFromCheckout.current ? null : readStoredHold(showtimeId)
+    Promise.all([
+      getShowtimeContext(showtimeId, controller.signal),
+      getSeatMapApi(showtimeId, controller.signal),
+      // A failed read only means the saved hold is gone: the page works without it.
+      storedHoldId ? getHold(storedHoldId, controller.signal).catch(() => null) : Promise.resolve(null),
+    ])
+      .then(([ctx, map, stored]) => {
         if (controller.signal.aborted) return
         setContext(ctx)
         setSeatMap(map)
+        if (storedHoldId) {
+          const label = (ids: Id[]) => ids.map((id) => map.seats.find((x) => x.seatId === id)?.label ?? id).join(', ')
+          if (stored && stored.status === 'ACTIVE' && !stored.bookingId && stored.showtimeId === showtimeId && stored.remainingSeconds > 0) {
+            setHold(stored)
+            setSelected(new Set(stored.seatIds))
+            setNotice({ tone: 'info', text: `Ghế ${label(stored.seatIds)} vẫn đang được giữ cho bạn.` })
+            return
+          }
+          clearStoredHold(showtimeId)
+          if (stored?.bookingId) {
+            setNotice({ tone: 'info', text: `Ghế ${label(stored.seatIds)} đã nằm trong đơn đặt vé của bạn. Xem lại trong "Vé của tôi".` })
+          }
+        }
         if (!holdRef.current && selectedRef.current.size > 0) {
           const mapById = new Map(map.seats.map((s) => [s.seatId, s]))
           const nextSelected = new Set<Id>()
@@ -112,11 +153,12 @@ export default function SeatSelectionPage() {
 
   // Hold expired (UC02 alt 2.2.2.5): clear selection, refresh the map.
   const onHoldExpired = useCallback(() => {
+    clearStoredHold(showtimeId)
     setHold(null)
     setSelected(new Set())
     setNotice({ tone: 'error', text: 'Hết thời gian giữ ghế. Các ghế đã được trả lại, mời bạn chọn lại.' })
     void refreshMap().catch(() => setLoadError('failed'))
-  }, [refreshMap])
+  }, [refreshMap, showtimeId])
   const remaining = useCountdown(hold?.expiresAt ?? null, hold?.serverTime ?? null, onHoldExpired)
 
   const seatById = useMemo(() => new Map((seatMap?.seats ?? []).map((s) => [s.seatId, s])), [seatMap])
@@ -163,6 +205,7 @@ export default function SeatSelectionPage() {
       const created = await createHold(showtimeId, seatIds, holdRetry.current.key)
       holdRetry.current = null
       setHold(created)
+      saveStoredHold(showtimeId, created.id)
       clearPending(showtimeId)
       await refreshMap().catch(() => undefined)
     } catch (error) {
@@ -193,6 +236,11 @@ export default function SeatSelectionPage() {
             tone: 'error',
             text: `${labels.length ? `Ghế ${labels.join(', ')} vừa có người đặt trước.` : 'Có ghế không còn trống.'} ${refreshed ? 'Sơ đồ đã cập nhật, mời chọn lại.' : 'Hãy tải lại sơ đồ rồi chọn ghế.'}`,
           })
+          return
+        }
+        if (body.code === 'SHOWTIME_NOT_FOUND') {
+          setSelected(new Set())
+          setNotice({ tone: 'error', text: 'Suất chiếu này không còn trong lịch chiếu. Mời bạn chọn suất khác ("Đổi suất").' })
           return
         }
         if (body.code === 'SHOWTIME_CLOSED') {
@@ -243,9 +291,13 @@ export default function SeatSelectionPage() {
     try {
       await releaseHold(hold.id, releaseRetry.current.key)
       releaseRetry.current = null
+      clearStoredHold(showtimeId)
       setHold(null)
       setSelected(new Set())
-      setNotice({ tone: 'info', text: 'Đã bỏ giữ ghế. Bạn có thể chọn lại.' })
+      setNotice({
+        tone: 'info',
+        text: `Đã trả ghế ${hold.seatIds.map((id) => seatById.get(id)?.label ?? id).join(', ')}, chưa tạo đơn đặt vé. Bạn có thể chọn lại.`,
+      })
       await refreshMap().catch(() => setLoadError('failed'))
     } catch (error) {
       if (error instanceof ApiHttpError) {
@@ -262,7 +314,9 @@ export default function SeatSelectionPage() {
           onHoldExpired()
           return
         }
+        // releaseHold codes (backend reservations/hold.rs release): HOLD_CONSUMED, HOLD_HAS_BOOKING, HOLD_EXPIRED.
         if (body.code === 'HOLD_HAS_BOOKING' || body.code === 'HOLD_CONSUMED') {
+          clearStoredHold(showtimeId)
           const current = await getHold(hold.id).catch(() => null)
           if (current?.bookingId) {
             navigate(`/bookings/${current.bookingId}`, { replace: true })
@@ -576,6 +630,30 @@ function savePending(showtimeId: Id, ids: Set<Id>) {
 function clearPending(showtimeId: Id) {
   try {
     sessionStorage.removeItem(pendingKey(showtimeId))
+  } catch {
+    /* ignore */
+  }
+}
+
+function readStoredHold(showtimeId: Id): Id | null {
+  try {
+    return sessionStorage.getItem(holdKey(showtimeId))
+  } catch {
+    return null
+  }
+}
+
+function saveStoredHold(showtimeId: Id, holdId: Id) {
+  try {
+    sessionStorage.setItem(holdKey(showtimeId), holdId)
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearStoredHold(showtimeId: Id) {
+  try {
+    sessionStorage.removeItem(holdKey(showtimeId))
   } catch {
     /* ignore */
   }
