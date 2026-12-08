@@ -3,9 +3,12 @@ import { RequireRole } from './RoleGuard'
 import {
   AdminLayout,
   AdminNotFoundPage,
-  AdminWorkspacePlaceholder,
+  ReportsPage,
   CheckInPage,
+  DashboardPage,
   MovieManagementPage,
+  PricingPage,
+  PromotionsPage,
   RoomLayoutEditor,
   ShowtimeSchedulerPage,
 } from './lazyPages'
@@ -21,10 +24,6 @@ import {
  * AdminLayout (sidebar + header). The screens are placeholders until their
  * tasks land: replace the element of a route, keep its path.
  */
-
-const screen = (title: string, uc: string, owner: string, description: string) => (
-  <AdminWorkspacePlaceholder title={title} uc={uc} owner={owner} description={description} />
-)
 
 export const adminRoutes: RouteObject[] = [
   {
@@ -53,12 +52,7 @@ export const adminRoutes: RouteObject[] = [
         children: [
           {
             index: true,
-            element: screen(
-              'Tổng quan vận hành',
-              'UC13',
-              'Vân Hoàng Nhật (FE)',
-              'Doanh thu, số vé bán, tỷ lệ lấp đầy và tình trạng đối soát.',
-            ),
+            element: <DashboardPage />,
           },
           {
             path: 'movies',
@@ -74,30 +68,15 @@ export const adminRoutes: RouteObject[] = [
           },
           {
             path: 'pricing',
-            element: screen(
-              'Quản lý giá vé',
-              'UC10',
-              'Vân Hoàng Nhật (FE)',
-              'Thiết lập bảng giá VND theo loại ghế và khung giờ chiếu.',
-            ),
+            element: <PricingPage />,
           },
           {
             path: 'promotions',
-            element: screen(
-              'Quản lý khuyến mãi và mã giảm giá',
-              'UC15',
-              'Vân Hoàng Nhật (FE)',
-              'Tạo mã giảm giá cố định hoặc phần trăm kèm điều kiện áp dụng.',
-            ),
+            element: <PromotionsPage />,
           },
           {
             path: 'reports',
-            element: screen(
-              'Báo cáo doanh thu và vận hành',
-              'UC13',
-              'Vân Hoàng Nhật (FE)',
-              'Lọc báo cáo theo thời gian, phim, suất chiếu và tra cứu giao dịch.',
-            ),
+            element: <ReportsPage />,
           },
           { path: '*', element: <AdminNotFoundPage /> },
         ],

@@ -1,7 +1,7 @@
 // Types mirrored from docs/api/openapi.yaml (status: PROPOSED).
 // Only the schemas needed by UC01 (browse), UC02 (seats), UC03 (booking),
 // UC05 (e-ticket), UC06 (login), UC07 (admin movies), UC08 (admin rooms &
-// seat layout), UC09 (admin showtimes & cancellation), UC12 (staff
+// seat layout), UC09 (admin showtimes & cancellation), UC10 (pricing), UC12 (staff
 // admission), UC17 (AI assistant) and UC19 (manual ticket lookup) are copied
 // here. Keep field names identical to the contract.
 
@@ -270,7 +270,7 @@ export interface Hold {
   bookingId: Id | null
 }
 
-// ---- Pricing, quote and booking (UC03, UC18) ----
+// ---- Pricing, quote and booking (UC03, UC10, UC18) ----
 export interface PriceRule {
   id: Id
   version: number
@@ -278,6 +278,13 @@ export interface PriceRule {
   category: PricingCategory
   amount: Money
   currency: 'VND'
+}
+
+export type PriceRuleInput = Pick<PriceRule, 'seatType' | 'category' | 'amount' | 'currency'>
+
+export interface PriceRuleUpdate {
+  expectedVersion: number
+  amount: Money
 }
 
 export interface PromotionConditions {
@@ -466,6 +473,40 @@ export interface AssistantAnswer {
   recommendations: AssistantRecommendation[]
   asOf: Timestamp
   fallbackPath: '/movies'
+}
+
+// ---- Dashboard and reports (UC13) ----
+// Showtime-cohort metrics: a showtime counts when its startsAt is in [from, to).
+export type ReportGroupBy = 'DAY' | 'MOVIE' | 'ROOM' | 'SHOWTIME'
+
+export interface ReportMetrics {
+  revenue: Money
+  ticketsSold: number
+  soldSeats: number
+  admissions: number
+  capacity: number
+  occupancyPercent: number
+  admissionPercent: number
+  collectedAmount: Money
+  refundedAmount: Money
+  pendingAmount: Money
+  /** Overlaps collectedAmount until resolved: never add the two. */
+  pendingRefundAmount: Money
+}
+
+export interface ReportRow extends ReportMetrics {
+  /** DAY: Vietnam date "YYYY-MM-DD"; MOVIE / ROOM / SHOWTIME: the entity id. */
+  groupId: string
+}
+
+export interface Report extends ReportMetrics {
+  from: Timestamp
+  to: Timestamp
+  groupBy: ReportGroupBy
+  currency: 'VND'
+  asOf: Timestamp
+  activeShowtimes: number
+  rows: ReportRow[]
 }
 
 // ---- Errors ----
