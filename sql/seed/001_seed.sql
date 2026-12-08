@@ -36,9 +36,7 @@ VALUES
   (1, 'Night Runner', 'An undercover agent races against time.', 120, 'T16', '2026-01-10',
    'https://example.com/p/night.jpg', '/backdrops/night-runner.jpg', 'https://example.com/t/night',  ARRAY['2D', 'IMAX'], 'NOW_SHOWING'),
   (2, 'Quiet Harbor', 'A coastal town hides a long-kept secret.', 105, 'T13', '2026-02-01',
-   'https://example.com/p/harbor.jpg', NULL, 'https://example.com/t/harbor', ARRAY['2D'],         'NOW_SHOWING'),
-  (3, 'Star Picnic',  'Friends reunite under the summer sky.',     95, 'P',   '2026-06-01',
-   'https://example.com/p/picnic.jpg', NULL, 'https://example.com/t/picnic', ARRAY['2D', '3D'],   'COMING_SOON')
+   'https://example.com/p/harbor.jpg', NULL, 'https://example.com/t/harbor', ARRAY['2D'],         'NOW_SHOWING')
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('movies', 'id'), GREATEST((SELECT MAX(id) FROM movies), 1));
@@ -46,8 +44,7 @@ SELECT setval(pg_get_serial_sequence('movies', 'id'), GREATEST((SELECT MAX(id) F
 INSERT INTO movie_genres (movie_id, genre_id)
 VALUES
   (1, 1), (1, 2),
-  (2, 2),
-  (3, 3)
+  (2, 2)
 ON CONFLICT DO NOTHING;
 
 -- Rooms (4 rows x 6 cols, aisle gap at col 3)
