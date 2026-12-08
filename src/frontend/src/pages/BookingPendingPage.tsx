@@ -269,10 +269,11 @@ function PendingBooking() {
           <>
             <h1 className="display-wide text-step-3 font-bold sm:text-step-4">Đơn {b.id} đã hết hạn thanh toán</h1>
             <p className="mt-3 max-w-prose text-dust">
-              {b.paymentProviderOutcome === 'SUCCESS'
-                ? 'Khoản thanh toán được ghi nhận sau thời hạn của đơn. Ghế đã được trả lại; khoản thu đang được đối soát. Vui lòng liên hệ rạp để được hỗ trợ.'
-                : 'Đơn đã hết thời hạn thanh toán nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'}
+              {expiredMessage(b)}
             </p>
+            {b.paymentProviderOutcome === 'SUCCESS' && (
+              <p className="mt-2 max-w-prose text-dust">{resolutionMessage(b.resolutionStatus)}</p>
+            )}
             <Link to={retryPath} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               {retryLabel}
             </Link>
@@ -281,9 +282,7 @@ function PendingBooking() {
           <>
             <h1 className="display-wide text-step-3 font-bold sm:text-step-4">Đơn {b.id} thanh toán không thành công</h1>
             <p className="mt-3 max-w-prose text-dust">
-              {b.failureReason
-                ? `Lý do: ${b.failureReason}`
-                : 'Giao dịch thanh toán cho đơn này không thành công nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'}
+              {failedMessage(b.failureReason)}
             </p>
             <Link to={retryPath} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               {retryLabel}
@@ -313,10 +312,14 @@ function PendingBooking() {
                 <Fact label="Thời hạn thanh toán">
                   <span
                     role="timer"
-                    aria-live={lowTime ? 'polite' : 'off'}
+                    aria-live="off"
                     className={`tabular transition-colors duration-200 ${lowTime ? 'text-velvet' : 'text-lamp'}`}
                   >
                     còn {formatCountdown(remaining)}
+                  </span>
+                  {/* Announced twice at most (last minute, deadline), never every second. */}
+                  <span role="status" className="sr-only">
+                    {remaining === 0 ? 'Đã hết thời hạn thanh toán.' : lowTime ? 'Còn dưới một phút để thanh toán.' : ''}
                   </span>
                 </Fact>
               )}
@@ -395,6 +398,28 @@ function PendingBooking() {
       </div>
     </Shell>
   )
+}
+
+// Booking reasons from the backend (booking.rs, payment.rs, hold.rs, jobs/cancellation.rs),
+// in words a customer understands; an unknown value gets the general sentence.
+function expiredMessage(b: Booking): string {
+  if (b.paymentProviderOutcome === 'SUCCESS')
+    return 'Khoản thanh toán được ghi nhận sau thời hạn của đơn nên rạp không phát hành vé và ghế đã được trả lại.'
+  if (b.failureReason === 'SHOWTIME_CANCELLED')
+    return 'Suất chiếu này đã bị huỷ nên đơn kết thúc và ghế đã được trả lại. Bạn có thể chọn suất chiếu khác.'
+  return 'Đơn đã hết thời hạn thanh toán nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'
+}
+
+function resolutionMessage(status: Booking['resolutionStatus']): string {
+  if (status === 'RESOLVED') return 'Rạp đã xử lý xong khoản thanh toán này.'
+  if (status === 'IN_PROGRESS') return 'Rạp đang xử lý hoàn tiền cho khoản thanh toán này.'
+  return 'Rạp sẽ đối soát và hoàn tiền; nếu cần hỗ trợ, liên hệ quầy vé kèm mã đơn.'
+}
+
+function failedMessage(reason: string | null): string {
+  if (reason === 'PROVIDER_PAYMENT_FAILED')
+    return 'Cổng thanh toán báo giao dịch không thành công nên ghế đã được trả lại; bạn có thể chọn ghế và đặt lại.'
+  return 'Giao dịch thanh toán cho đơn này không thành công nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
