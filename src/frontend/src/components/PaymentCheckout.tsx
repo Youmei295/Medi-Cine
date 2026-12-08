@@ -18,6 +18,9 @@ function checkoutAddress(payment: Payment | null): string | null {
   }
 }
 
+// Server codes that prove the payment gateway itself is down (payment.rs, openapi initiatePayment 503).
+const GATEWAY_DOWN = new Set(['PAYMENT_SANDBOX_UNAVAILABLE', 'PROVIDER_UNAVAILABLE'])
+
 export default function PaymentCheckout({ booking, expired, onRefresh }: {
   booking: Booking
   expired: boolean
@@ -35,6 +38,8 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
   const busy = useRef(false)
   const checkoutWindow = useRef<Window | null>(null)
   const expiredRef = useRef(expired)
+  // Server clock minus local clock, from the booking read; lets us check the deadline at any moment.
+  const clockOffset = useRef(0)
   // Bumped by "Cập nhật trạng thái" so a payment read that stopped (403/404) runs again.
   const [readAttempt, setReadAttempt] = useState(0)
   const paymentId = payment?.id ?? booking.paymentId
@@ -54,6 +59,21 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
       checkoutWindow.current?.close()
     }
   }, [expired])
+
+  useEffect(() => {
+    const server = Date.parse(booking.serverTime)
+    clockOffset.current = Number.isNaN(server) ? 0 : server - Date.now()
+  }, [booking.serverTime])
+
+  // The rendered countdown ticks once a second, so a late answer can land between ticks.
+  // Read the clock itself (calibrated to the server) before sending the customer anywhere.
+  function pastDeadline(serverTime?: string): boolean {
+    const deadline = Date.parse(booking.expiresAt)
+    if (Number.isNaN(deadline)) return expiredRef.current
+    if (expiredRef.current || Date.now() + clockOffset.current >= deadline) return true
+    const stamped = serverTime ? Date.parse(serverTime) : Number.NaN
+    return !Number.isNaN(stamped) && stamped >= deadline
+  }
 
   useEffect(() => {
     if (!paymentId) return
@@ -111,12 +131,12 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
       // preparation; the backend reuses the same durable logical payment/reference.
       retryKey.current = null
       if (controller.signal.aborted) {
-        if (expiredRef.current) lateAnswer(tab)
+        if (pastDeadline()) lateAnswer(tab)
         return
       }
       setPayment(current)
       const address = checkoutAddress(current)
-      if (expiredRef.current) {
+      if (pastDeadline(current.serverTime)) {
         lateAnswer(tab)
       } else if (address) {
         if (tab && !tab.closed) {
@@ -135,13 +155,19 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
       onRefresh()
     } catch (e) {
       tab?.close()
-      if (expiredRef.current) lateAnswer(tab)
+      const err = e instanceof ApiHttpError ? e : null
+      // A real server answer settles this attempt: the next click is a new request. With no
+      // answer (offline, timeout) the outcome is unknown, so the retry keeps the same key.
+      if (err && !err.network) retryKey.current = null
+      if (pastDeadline()) lateAnswer(tab)
+      else if (err?.network)
+        setError('Chưa xác định được kết quả mở thanh toán vì mất kết nối trước khi máy chủ trả lời. Hãy cập nhật trạng thái hoặc thử lại trên cùng đơn; đừng tạo đơn khác chỉ vì lỗi kết nối.')
       else if (e instanceof ApiHttpError && e.status === 401) void verifySession(true)
       else if (e instanceof ApiHttpError && (e.status === 403 || e.status === 404))
         setError('Không thể thanh toán đơn này bằng tài khoản hiện tại. Vui lòng kiểm tra lại đơn đặt vé.')
       else if (e instanceof ApiHttpError && (e.body.code === 'HOLD_EXPIRED' || e.body.code === 'BOOKING_NOT_PENDING'))
         setError('Đơn không còn ở trạng thái có thể thanh toán. Đang cập nhật trạng thái mới nhất…')
-      else if (e instanceof ApiHttpError && e.status === 503)
+      else if (e instanceof ApiHttpError && e.status === 503 && GATEWAY_DOWN.has(e.body.code))
         setError('Cổng thanh toán đang tạm ngưng. Thử lại sau ít phút trên cùng đơn; ghế vẫn được giữ đến hết thời hạn thanh toán.')
       else
         setError('Chưa xác định được kết quả mở thanh toán. Hãy cập nhật trạng thái hoặc thử lại trên cùng đơn; đừng tạo đơn khác chỉ vì lỗi kết nối.')
@@ -174,6 +200,11 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
         {address && !expired ? (
           <a href={checkoutWithReturn(address, booking.id)} target="_blank" rel="noopener noreferrer" aria-describedby="pay-note"
             onClick={event => {
+              if (pastDeadline()) {
+                event.preventDefault()
+                lateAnswer(null)
+                return
+              }
               if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
               const tab = window.open('about:blank', '_blank')
               if (!tab) return

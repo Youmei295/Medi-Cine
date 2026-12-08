@@ -6,7 +6,7 @@ const bookingId = 'bkg_payment_ui_01'
 const paymentId = 'pay_payment_ui_01'
 const customer = { id: 'usr_customer_ui', displayName: 'Khách thử nghiệm', email: 'customer@example.invalid', role: 'CUSTOMER', active: true }
 
-async function fixture(page: Page, options: { existing?: boolean; result?: 'ready' | 'unavailable' | 'network' | 'expired'; foreign?: boolean; expired?: boolean; checkoutUrl?: string; gatewayUi?: boolean } = {}) {
+async function fixture(page: Page, options: { existing?: boolean; result?: 'ready' | 'unavailable' | 'network' | 'expired' | 'gatewayDown' | 'lateStamp' | 'lateClock'; clock?: boolean; foreign?: boolean; expired?: boolean; checkoutUrl?: string; gatewayUi?: boolean } = {}) {
   const now = new Date().toISOString()
   const expires = new Date(Date.now() + (options.expired ? -60000 : 600000)).toISOString()
   const booking: Booking = {
@@ -23,11 +23,14 @@ async function fixture(page: Page, options: { existing?: boolean; result?: 'read
     amount: 190000, currency: 'VND', serverTime: now, expiresAt: expires,
     reconciliationStatus: 'NONE', resolutionReason: null, refundStatus: 'NONE', refundedAmount: 0,
   }
+  if (options.clock) await page.clock.install()
   const posts: { key: string | undefined; body: unknown }[] = []
   let bookingOffline = false
   let nextResult = options.result ?? 'ready'
   await page.addInitScript(() => sessionStorage.setItem('medi-cine.access-token', 'ui-test-session'))
+  let checkoutLoads = 0
   await page.context().route('https://checkout.example.test/**', route => {
+    checkoutLoads += 1
     if (options.gatewayUi) {
       if (new URL(route.request().url()).pathname === '/checkout/status') return route.fulfill({ json: {
         statusCode: payment.status === 'SUCCESS' ? '00' : '01', submitted: payment.status === 'SUCCESS',
@@ -57,6 +60,7 @@ async function fixture(page: Page, options: { existing?: boolean; result?: 'read
       expect(req.headers().authorization).toBe('Bearer ui-test-session')
       posts.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() })
       if (nextResult === 'network') return route.abort('failed')
+      if (nextResult === 'gatewayDown') return fulfill({ code: 'PAYMENT_SANDBOX_UNAVAILABLE', message: 'Payment provider is unavailable', requestId: 'req_ui_03', details: [] }, 503)
       if (nextResult === 'expired') {
         booking.status = 'EXPIRED'
         payment.status = 'EXPIRED'
@@ -65,13 +69,25 @@ async function fixture(page: Page, options: { existing?: boolean; result?: 'read
       booking.paymentStatus = 'PENDING'
       payment.sessionStatus = nextResult === 'unavailable' ? 'UNAVAILABLE' : 'READY'
       payment.checkoutUrl = nextResult === 'unavailable' ? null : 'https://checkout.example.test/checkout?providerRef=same-reference'
+      if (nextResult === 'lateStamp' || nextResult === 'lateClock') {
+        const answer = { ...payment, sessionStatus: 'READY' as const, checkoutUrl: 'https://checkout.example.test/checkout?providerRef=same-reference' }
+        // From here on the server reports the deadline as passed.
+        booking.status = 'EXPIRED'
+        booking.failureReason = 'HOLD_EXPIRED'
+        payment.status = 'EXPIRED'
+        // lateStamp: created just before the deadline, stamped after it.
+        if (nextResult === 'lateStamp') return fulfill({ ...answer, serverTime: new Date(Date.parse(expires) + 1000).toISOString() }, 201)
+        // lateClock: the answer lands after the deadline but before the countdown's next tick.
+        await page.clock.setSystemTime(Date.parse(expires) + 500)
+        return fulfill(answer, 201)
+      }
       return fulfill(payment, nextResult === 'unavailable' ? 202 : 201)
     }
     return fulfill({ code: 'UNEXPECTED_TEST_REQUEST', path }, 500)
   })
   await page.goto(`/bookings/${bookingId}`)
   await expect(page.getByRole('heading', { level: 1 })).toContainText(options.foreign ? 'Không tìm thấy đơn đặt vé' : bookingId)
-  return { booking, payment, posts, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' } }
+  return { booking, payment, posts, checkoutLoads: () => checkoutLoads, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' } }
 }
 
 test('opens checkout once with authentication and idempotency, then trusts backend success only', async ({ page, context }) => {
@@ -153,6 +169,33 @@ test('network uncertainty retries the exact request key and never claims payment
   expect(f.posts).toHaveLength(2)
   expect(f.posts[0].key).toBe(f.posts[1].key)
 })
+
+test('a gateway outage is reported only when the server says so, and the next click is a new request', async ({ page, context }) => {
+  const f = await fixture(page, { result: 'gatewayDown' })
+  const popup = context.waitForEvent('page')
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  const tab = await popup
+  await expect.poll(() => tab.isClosed()).toBe(true)
+  await expect(page.getByRole('alert')).toContainText('Cổng thanh toán đang tạm ngưng')
+  f.ready()
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toBeVisible()
+  expect(f.posts).toHaveLength(2)
+  expect(f.posts[0].key).not.toBe(f.posts[1].key)
+})
+
+for (const result of ['lateStamp', 'lateClock'] as const) {
+  test(`a READY answer that arrives after the deadline never opens checkout (${result})`, async ({ page, context }) => {
+    const f = await fixture(page, { result, clock: result === 'lateClock' })
+    const popup = context.waitForEvent('page')
+    await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+    const tab = await popup
+    await expect.poll(() => tab.isClosed()).toBe(true)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('đã hết hạn thanh toán', { timeout: 8000 })
+    await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toHaveCount(0)
+    expect(f.checkoutLoads()).toBe(0)
+  })
+}
 
 test('a blocked popup leaves a manual checkout link', async ({ page }) => {
   await page.addInitScript(() => { window.open = () => null })
