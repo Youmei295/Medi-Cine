@@ -5,6 +5,7 @@ import { dateKey, formatDuration, formatReleaseDate, formatTime, formatWeekdayDa
 import { ageRatingMeaning, isKnownRating } from '../lib/ageRating'
 import AgeBadge from '../components/movie/AgeBadge'
 import MoviePoster from '../components/movie/MoviePoster'
+import MovieTrailer from './movie-detail/MovieTrailer'
 import { useMovieDetail, type ShowtimeOption } from './movie-detail/useMovieDetail'
 import { usePageTitle } from '../lib/pageTitle'
 
@@ -93,16 +94,7 @@ function MovieHeader({ movie }: { movie: MovieDetails }) {
             Định dạng: <span className="text-screen">{movie.supportedFormats.join(', ')}</span>
           </p>
 
-          {movie.trailerUrl && (
-            <a
-              href={movie.trailerUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-5 inline-block text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp"
-            >
-              Xem trailer (mở trang mới)
-            </a>
-          )}
+          {movie.trailerUrl && <MovieTrailer key={movie.id} title={movie.title} trailerUrl={movie.trailerUrl} />}
         </div>
       </div>
     </section>
