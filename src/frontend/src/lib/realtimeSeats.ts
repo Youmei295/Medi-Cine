@@ -225,7 +225,10 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
           // Not open for sale (started, closed or unknown): nothing will change here.
           if (message.code === 'SHOWTIME_UNAVAILABLE') stop('off')
           else if (message.code === 'RATE_LIMITED') attempt = Math.max(attempt, 3)
-          // INVALID_MESSAGE / SERVICE_UNAVAILABLE: the server closes or the next poll recovers.
+          // The server refused the subscription but keeps the socket open (seats.rs subscribe):
+          // pings alone would hold a silent stream. Close it so onclose polls every 15 s and
+          // reconnects with backoff; the next 'subscribed' stops the polling.
+          else if (message.code === 'SERVICE_UNAVAILABLE') socket?.close(1000)
           return
         default:
           return
