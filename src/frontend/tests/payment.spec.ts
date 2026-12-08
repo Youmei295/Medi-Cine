@@ -6,9 +6,11 @@ const bookingId = 'bkg_payment_ui_01'
 const paymentId = 'pay_payment_ui_01'
 const customer = { id: 'usr_customer_ui', displayName: 'Khách thử nghiệm', email: 'customer@example.invalid', role: 'CUSTOMER', active: true }
 
-async function fixture(page: Page, options: { existing?: boolean; result?: 'ready' | 'unavailable' | 'network' | 'expired' | 'gatewayDown' | 'lateStamp' | 'lateClock'; clock?: boolean; foreign?: boolean; expired?: boolean; checkoutUrl?: string; gatewayUi?: boolean } = {}) {
+type Result = 'ready' | 'unavailable' | 'network' | 'expired' | 'gatewayDown' | 'lateStamp' | 'lateClock' | 'lateTransit' | 'inProgress'
+
+async function fixture(page: Page, options: { existing?: boolean; result?: Result; clock?: boolean; expiresInMs?: number; bookingDelayMs?: number; foreign?: boolean; expired?: boolean; checkoutUrl?: string; gatewayUi?: boolean } = {}) {
   const now = new Date().toISOString()
-  const expires = new Date(Date.now() + (options.expired ? -60000 : 600000)).toISOString()
+  const expires = new Date(Date.now() + (options.expired ? -60000 : options.expiresInMs ?? 600000)).toISOString()
   const booking: Booking = {
     id: bookingId, holdId: 'hold_payment_ui', status: options.expired ? 'EXPIRED' : 'PENDING',
     paymentStatus: options.existing ? 'PENDING' : null, paymentId: options.existing ? paymentId : null,
@@ -53,13 +55,25 @@ async function fixture(page: Page, options: { existing?: boolean; result?: 'read
     if (path === `/api/v1/bookings/${bookingId}`) {
       if (options.foreign) return fulfill({ code: 'RESOURCE_NOT_FOUND', message: 'Not found', requestId: 'req_ui_01', details: [] }, 404)
       if (bookingOffline) return fulfill({ code: 'SERVICE_UNAVAILABLE', message: 'offline', requestId: 'req_ui_02', details: [] }, 503)
-      return fulfill({ ...booking, serverTime: new Date().toISOString() })
+      const stamped = { ...booking, serverTime: new Date().toISOString() }
+      // A slow read: the server's clock sample is already old when the page receives it.
+      if (options.bookingDelayMs) await new Promise(r => setTimeout(r, options.bookingDelayMs))
+      return fulfill(stamped)
     }
     if (path === `/api/v1/payments/${paymentId}`) return fulfill({ ...payment, serverTime: new Date().toISOString() })
     if (path === `/api/v1/bookings/${bookingId}/payments` && req.method() === 'POST') {
       expect(req.headers().authorization).toBe('Bearer ui-test-session')
       posts.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() })
       if (nextResult === 'network') return route.abort('failed')
+      if (nextResult === 'inProgress') {
+        return route.fulfill({ status: 409, headers: { 'Retry-After': '1' }, json: { code: 'IDEMPOTENCY_IN_PROGRESS', message: 'The request is in progress', requestId: 'req_ui_04', details: [] } })
+      }
+      if (nextResult === 'lateTransit') {
+        // Stamped 300 ms before the deadline, delivered 150 ms after it.
+        const deadline = Date.parse(expires)
+        await new Promise(r => setTimeout(r, Math.max(0, deadline + 150 - Date.now())))
+        return fulfill({ ...payment, sessionStatus: 'READY', checkoutUrl: 'https://checkout.example.test/checkout?providerRef=same-reference', serverTime: new Date(deadline - 300).toISOString() }, 201)
+      }
       if (nextResult === 'gatewayDown') return fulfill({ code: 'PAYMENT_SANDBOX_UNAVAILABLE', message: 'Payment provider is unavailable', requestId: 'req_ui_03', details: [] }, 503)
       if (nextResult === 'expired') {
         booking.status = 'EXPIRED'
@@ -87,7 +101,7 @@ async function fixture(page: Page, options: { existing?: boolean; result?: 'read
   })
   await page.goto(`/bookings/${bookingId}`)
   await expect(page.getByRole('heading', { level: 1 })).toContainText(options.foreign ? 'Không tìm thấy đơn đặt vé' : bookingId)
-  return { booking, payment, posts, checkoutLoads: () => checkoutLoads, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' } }
+  return { booking, payment, posts, checkoutLoads: () => checkoutLoads, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' }, next: (r: Result) => { nextResult = r } }
 }
 
 test('opens checkout once with authentication and idempotency, then trusts backend success only', async ({ page, context }) => {
@@ -196,6 +210,31 @@ for (const result of ['lateStamp', 'lateClock'] as const) {
     expect(f.checkoutLoads()).toBe(0)
   })
 }
+
+test('a slow booking read and a READY delivered just after the deadline never open checkout', async ({ page, context }) => {
+  const f = await fixture(page, { result: 'lateTransit', expiresInMs: 6000, bookingDelayMs: 1500 })
+  const popup = context.waitForEvent('page')
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  const tab = await popup
+  await expect.poll(() => tab.isClosed(), { timeout: 10000 }).toBe(true)
+  expect(f.checkoutLoads()).toBe(0)
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toHaveCount(0)
+})
+
+test('lost answer, then "still in progress", keeps one request key until the attempt settles', async ({ page }) => {
+  const f = await fixture(page, { result: 'network' })
+  const pay = page.getByRole('button', { name: 'Thanh toán giả lập', exact: true })
+  await pay.click()
+  await expect(page.getByRole('alert')).toContainText('Chưa xác định được kết quả mở thanh toán')
+  f.next('inProgress')
+  await pay.click()
+  await expect(page.getByRole('alert')).toContainText('vẫn đang được xử lý')
+  f.ready()
+  await pay.click()
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toBeVisible()
+  expect(f.posts).toHaveLength(3)
+  expect(new Set(f.posts.map(p => p.key)).size).toBe(1)
+})
 
 test('a blocked popup leaves a manual checkout link', async ({ page }) => {
   await page.addInitScript(() => { window.open = () => null })

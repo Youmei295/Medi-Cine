@@ -23,7 +23,9 @@ import { usePageTitle } from '../lib/pageTitle'
  */
 
 type ErrorKind = 'notFound' | 'forbidden' | 'failed'
-type State = { status: 'loading' } | { status: 'error'; kind: ErrorKind } | { status: 'ready'; booking: Booking }
+// sentAt: local time the booking read was sent. The server stamped serverTime after that, so
+// serverTime - sentAt never underestimates the server clock (a safe bound for deadline checks).
+type State = { status: 'loading' } | { status: 'error'; kind: ErrorKind } | { status: 'ready'; booking: Booking; sentAt: number }
 
 const MAX_AUTO_RECHECKS = 3
 
@@ -102,13 +104,14 @@ function PendingBooking() {
     const controller = new AbortController()
     let pollTimer: number | undefined
     let shouldPoll = false
+    const sentAt = Date.now()
     getBooking(bookingId, controller.signal)
       .then((booking) => {
         if (controller.signal.aborted) return
         setRechecking(false)
         setSyncWarning('')
         shouldPoll = booking.status === 'PENDING'
-        setResult({ key, state: { status: 'ready', booking } })
+        setResult({ key, state: { status: 'ready', booking, sentAt } })
       })
       .catch((e: unknown) => {
         if (controller.signal.aborted) return
@@ -402,7 +405,7 @@ function PendingBooking() {
 
         {syncWarning && <p role="alert" className="mt-5 max-w-prose text-caption text-velvet">{syncWarning}</p>}
 
-        {pending && <PaymentCheckout booking={b} expired={remaining === 0} onRefresh={reload} />}
+        {pending && <PaymentCheckout booking={b} serverOffsetMs={Date.parse(b.serverTime) - state.sentAt} expired={remaining === 0} onRefresh={reload} />}
 
         {b.status === 'SUCCESS' && <TicketStatuses bookingId={b.id} />}
 
