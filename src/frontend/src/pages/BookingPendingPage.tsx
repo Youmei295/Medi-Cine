@@ -361,7 +361,7 @@ function PendingBooking() {
             </dd>
             <dt className="text-dust">Phòng</dt>
             <dd className="min-w-0">{q.roomName || 'Chưa có thông tin phòng'}</dd>
-            <dt className="text-dust">Ghế</dt>
+            <dt className="text-dust">{lines ? 'Ghế và thành tiền' : 'Ghế'}</dt>
             <dd className="min-w-0">
               {lines ? (
                 <ul className="flex flex-col gap-1">
@@ -371,9 +371,13 @@ function PendingBooking() {
                         <span className="tabular font-semibold">{i.seatLabel}</span>{' '}
                         <span className="text-dust">({SEAT_TYPE_LABEL[i.seatType] ?? i.seatType})</span>
                       </span>
+                      {/* Thành tiền = the server-saved payable; never recomputed here (D4, UCS 11.2.1). */}
                       <span className="tabular">
-                        {formatVnd(i.unitPrice)}
-                        {i.discount > 0 && <span className="text-dust"> (giảm {formatVnd(i.discount)})</span>}
+                        <span className="sr-only">Thành tiền </span>
+                        <span className="font-semibold">{formatVnd(i.payable)}</span>
+                        {i.discount > 0 && (
+                          <span className="text-dust"> (giá {formatVnd(i.unitPrice)}, giảm {formatVnd(i.discount)})</span>
+                        )}
                       </span>
                     </li>
                   ))}
