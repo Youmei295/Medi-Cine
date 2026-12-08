@@ -45,6 +45,7 @@ interface MovieFormValues {
   ageRating: string
   status: MovieStatus
   posterUrl: string
+  backdropUrl: string
   trailerUrl: string
 }
 
@@ -55,6 +56,7 @@ interface FormErrors {
   supportedFormats?: string
   ageRating?: string
   posterUrl?: string
+  backdropUrl?: string
   trailerUrl?: string
 }
 
@@ -74,6 +76,7 @@ function emptyForm(defaultAgeRating: string): MovieFormValues {
     ageRating: defaultAgeRating,
     status: 'NOW_SHOWING',
     posterUrl: '',
+    backdropUrl: '',
     trailerUrl: '',
   }
 }
@@ -87,6 +90,7 @@ function movieToForm(movie: Movie): MovieFormValues {
     ageRating: movie.ageRating,
     status: movie.status,
     posterUrl: movie.posterUrl ?? '',
+    backdropUrl: movie.backdropUrl ?? '',
     trailerUrl: movie.trailerUrl ?? '',
   }
 }
@@ -118,6 +122,8 @@ function isValidHttpsUrl(raw: string): boolean {
   }
 }
 
+const BUNDLED_BACKDROP = /^\/backdrops\/[A-Za-z0-9][A-Za-z0-9_-]*[.](?:avif|jpe?g|png|webp)$/
+
 function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { errors: FormErrors; parsed?: MovieInput } {
   const errors: FormErrors = {}
   const title = values.title.trim()
@@ -145,6 +151,11 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
   if (!isValidHttpsUrl(values.posterUrl)) {
     errors.posterUrl = 'Đường dẫn poster phải bắt đầu bằng https:// (tối đa 2048 ký tự).'
   }
+  const backdropUrl = values.backdropUrl.trim()
+  const bundledBackdrop = backdropUrl.length <= 2048 && BUNDLED_BACKDROP.test(backdropUrl)
+  if (!isValidHttpsUrl(backdropUrl) && !bundledBackdrop) {
+    errors.backdropUrl = 'Nhập URL HTTPS hoặc đường dẫn ảnh có sẵn trong /backdrops/ (tối đa 2048 ký tự).'
+  }
   if (!isValidHttpsUrl(values.trailerUrl)) {
     errors.trailerUrl = 'Đường dẫn trailer phải bắt đầu bằng https:// (tối đa 2048 ký tự).'
   }
@@ -161,6 +172,7 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
       ageRating: values.ageRating,
       status: values.status,
       posterUrl: values.posterUrl.trim() || null,
+      backdropUrl: backdropUrl || null,
       trailerUrl: values.trailerUrl.trim() || null,
     },
   }
@@ -589,6 +601,7 @@ export default function MovieManagementPage() {
   const ageId = useId()
   const statusId = useId()
   const posterId = useId()
+  const backdropId = useId()
   const trailerId = useId()
 
   return (
@@ -768,6 +781,21 @@ export default function MovieManagementPage() {
                   value={formValues.posterUrl}
                   placeholder="https://example.com/posters/movie.jpg"
                   onChange={(e) => setFormValues((prev) => ({ ...prev, posterUrl: e.target.value }))}
+                />
+              </Field>
+
+              <Field
+                id={backdropId}
+                label="Đường dẫn ảnh nền"
+                hint="Dùng ảnh ngang. Bạn có thể để trống."
+                error={formErrors.backdropUrl}
+              >
+                <Input
+                  type="text"
+                  inputMode="url"
+                  value={formValues.backdropUrl}
+                  placeholder="https://example.com/backdrops/movie.jpg"
+                  onChange={(e) => setFormValues((prev) => ({ ...prev, backdropUrl: e.target.value }))}
                 />
               </Field>
 

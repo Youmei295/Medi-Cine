@@ -875,6 +875,8 @@ Access: ADMIN. Ownership: NONE.
 
 Check for duplicates using normalized title, duration, and ageRating. Validate approved age classifications and configured room-format rules. A title-only match is accepted and flagged for review. A full match on normalized title, duration, and ageRating returns 409 MOVIE_DUPLICATE. Persist validated resource; audit; no historical rewrite. Each request requires Idempotency-Key. Reuse it for exact retries.
 
+The optional `backdropUrl` identifies a widescreen image. Use an HTTPS URL or a bundled image under `/backdrops/`. Public and admin movie responses include the saved value. In an update, omit the field to preserve it or send `null` to clear it.
+
 See [OpenAPI](openapi.yaml) for request fields and examples.
 
 | Status | Result |

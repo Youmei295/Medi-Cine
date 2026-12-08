@@ -28,7 +28,7 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 pub(crate) async fn get_movie(db: &mut PgConnection, public: &str, admin: bool) -> Result<Value> {
-    sqlx::query_scalar::<_, Value>("SELECT body FROM (SELECT m.id,m.created_at,jsonb_build_object('id',m.public_id,'version',m.version,'title',m.title,'durationMinutes',m.duration_min,'ageRating',m.age_rating,'status',m.status,'posterUrl',m.poster_url,'trailerUrl',m.trailer_url,'supportedFormats',m.supported_formats,'titleReviewRequired',m.title_review_required,'genres',COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM movie_genres mg JOIN genres g ON g.id=mg.genre_id WHERE mg.movie_id=m.id),'[]'::jsonb),'averageRating',(SELECT avg(r.rating)::float8 FROM reviews r WHERE r.movie_id=m.id),'reviewCount',(SELECT count(*) FROM reviews r WHERE r.movie_id=m.id)) AS body FROM movies m) x WHERE body->>'id'=$1 AND ($2 OR body->>'status'<>'INACTIVE')")
+    sqlx::query_scalar::<_, Value>("SELECT body FROM (SELECT m.id,m.created_at,jsonb_build_object('id',m.public_id,'version',m.version,'title',m.title,'durationMinutes',m.duration_min,'ageRating',m.age_rating,'status',m.status,'posterUrl',m.poster_url,'backdropUrl',m.backdrop_url,'trailerUrl',m.trailer_url,'supportedFormats',m.supported_formats,'titleReviewRequired',m.title_review_required,'genres',COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM movie_genres mg JOIN genres g ON g.id=mg.genre_id WHERE mg.movie_id=m.id),'[]'::jsonb),'averageRating',(SELECT avg(r.rating)::float8 FROM reviews r WHERE r.movie_id=m.id),'reviewCount',(SELECT count(*) FROM reviews r WHERE r.movie_id=m.id)) AS body FROM movies m) x WHERE body->>'id'=$1 AND ($2 OR body->>'status'<>'INACTIVE')")
     .bind(public)
     .bind(admin)
     .fetch_optional(db)
@@ -72,7 +72,7 @@ async fn list(state: AppState, f: Filter, admin: bool) -> Result<Json<Page<Value
         .as_deref()
         .map(|c| CursorToken::decode_for_scope(c, &[&scope]))
         .transpose()?;
-    let rows=sqlx::query("SELECT m.id,m.created_at,jsonb_build_object('id',m.public_id,'version',m.version,'title',m.title,'durationMinutes',m.duration_min,'ageRating',m.age_rating,'status',m.status,'posterUrl',m.poster_url,'trailerUrl',m.trailer_url,'supportedFormats',m.supported_formats,'titleReviewRequired',m.title_review_required,'genres',COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM movie_genres mg JOIN genres g ON g.id=mg.genre_id WHERE mg.movie_id=m.id),'[]'::jsonb),'averageRating',(SELECT avg(r.rating)::float8 FROM reviews r WHERE r.movie_id=m.id),'reviewCount',(SELECT count(*) FROM reviews r WHERE r.movie_id=m.id)) AS body FROM movies m WHERE ($1 OR m.status<>'INACTIVE') AND ($2::text IS NULL OR position(lower($2) in lower(m.title))>0) AND ($3::text IS NULL OR EXISTS(SELECT 1 FROM movie_genres mg JOIN genres g ON g.id=mg.genre_id WHERE mg.movie_id=m.id AND lower(g.name)=lower($3))) AND ($4::text IS NULL OR m.status=$4) AND ($5::timestamptz IS NULL OR (m.created_at,m.id)<($5,$6)) ORDER BY m.created_at DESC,m.id DESC LIMIT $7")
+    let rows=sqlx::query("SELECT m.id,m.created_at,jsonb_build_object('id',m.public_id,'version',m.version,'title',m.title,'durationMinutes',m.duration_min,'ageRating',m.age_rating,'status',m.status,'posterUrl',m.poster_url,'backdropUrl',m.backdrop_url,'trailerUrl',m.trailer_url,'supportedFormats',m.supported_formats,'titleReviewRequired',m.title_review_required,'genres',COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM movie_genres mg JOIN genres g ON g.id=mg.genre_id WHERE mg.movie_id=m.id),'[]'::jsonb),'averageRating',(SELECT avg(r.rating)::float8 FROM reviews r WHERE r.movie_id=m.id),'reviewCount',(SELECT count(*) FROM reviews r WHERE r.movie_id=m.id)) AS body FROM movies m WHERE ($1 OR m.status<>'INACTIVE') AND ($2::text IS NULL OR position(lower($2) in lower(m.title))>0) AND ($3::text IS NULL OR EXISTS(SELECT 1 FROM movie_genres mg JOIN genres g ON g.id=mg.genre_id WHERE mg.movie_id=m.id AND lower(g.name)=lower($3))) AND ($4::text IS NULL OR m.status=$4) AND ($5::timestamptz IS NULL OR (m.created_at,m.id)<($5,$6)) ORDER BY m.created_at DESC,m.id DESC LIMIT $7")
         .bind(admin).bind(search).bind(&f.genre).bind(&f.status).bind(cursor.as_ref().map(|c|c.ts)).bind(cursor.as_ref().map(|c|c.id)).bind((limit+1) as i64).fetch_all(&state.pool).await?;
     let more = rows.len() > limit;
     let rows = &rows[..rows.len().min(limit)];
@@ -117,7 +117,31 @@ async fn admin_get(
     ))
 }
 
+fn valid_backdrop_url(value: &str) -> bool {
+    if let Some(filename) = value.strip_prefix("/backdrops/") {
+        let Some((stem, extension)) = filename.rsplit_once('.') else {
+            return false;
+        };
+        return stem.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && stem
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+            && matches!(extension, "avif" | "jpg" | "jpeg" | "png" | "webp");
+    }
+
+    value.starts_with("https://")
+        && value
+            .parse::<axum::http::Uri>()
+            .is_ok_and(|uri| uri.host().is_some())
+}
+
 async fn configuration(db: &mut PgConnection, b: &Value) -> Result<()> {
+    if b["backdropUrl"]
+        .as_str()
+        .is_some_and(|value| !valid_backdrop_url(value))
+    {
+        return Err(invalid("backdropUrl"));
+    }
     let ages: Value =
         sqlx::query_scalar("SELECT value FROM system_settings WHERE key='age_ratings'")
             .fetch_optional(&mut *db)
@@ -163,9 +187,9 @@ async fn save(
         // A temporary row is unnecessary; insert only after validation below.
         configuration(db, &value).await?;
         let title = value["title"].as_str().unwrap();
-        let movie_id:i64=sqlx::query_scalar("INSERT INTO movies(title,duration_min,age_rating,supported_formats,status,poster_url,trailer_url,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id")
+        let movie_id:i64=sqlx::query_scalar("INSERT INTO movies(title,duration_min,age_rating,supported_formats,status,poster_url,backdrop_url,trailer_url,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id")
             .bind(title).bind(value["durationMinutes"].as_i64().unwrap() as i32).bind(value["ageRating"].as_str().unwrap())
-            .bind(strings(&value["supportedFormats"])).bind(value["status"].as_str().unwrap()).bind(value["posterUrl"].as_str()).bind(value["trailerUrl"].as_str()).bind(now).fetch_one(&mut *db).await?;
+            .bind(strings(&value["supportedFormats"])).bind(value["status"].as_str().unwrap()).bind(value["posterUrl"].as_str()).bind(value["backdropUrl"].as_str()).bind(value["trailerUrl"].as_str()).bind(now).fetch_one(&mut *db).await?;
         return finish_save(db, uid, movie_id, &value, "createMovie").await;
     };
     if b["expectedVersion"].as_i64() != Some(old.get::<i32, _>("version") as i64) {
@@ -197,9 +221,9 @@ async fn save(
         sqlx::query("UPDATE showtimes SET end_time=start_time+make_interval(mins=>$1),occupied_until=start_time+make_interval(mins=>$1+cleaning_minutes),version=version+1 WHERE movie_id=$2 AND start_time>$3 AND status IN ('DRAFT','ACTIVE')")
             .bind(value["durationMinutes"].as_i64().unwrap() as i32).bind(mid).bind(now).execute(&mut *db).await?;
     }
-    sqlx::query("UPDATE movies SET title=$1,duration_min=$2,age_rating=$3,supported_formats=$4,status=$5,poster_url=$6,trailer_url=$7,version=version+1 WHERE id=$8")
+    sqlx::query("UPDATE movies SET title=$1,duration_min=$2,age_rating=$3,supported_formats=$4,status=$5,poster_url=$6,backdrop_url=$7,trailer_url=$8,version=version+1 WHERE id=$9")
         .bind(value["title"].as_str().unwrap()).bind(value["durationMinutes"].as_i64().unwrap() as i32).bind(value["ageRating"].as_str().unwrap()).bind(strings(&value["supportedFormats"]))
-        .bind(value["status"].as_str().unwrap()).bind(value["posterUrl"].as_str()).bind(value["trailerUrl"].as_str()).bind(mid).execute(&mut *db).await?;
+        .bind(value["status"].as_str().unwrap()).bind(value["posterUrl"].as_str()).bind(value["backdropUrl"].as_str()).bind(value["trailerUrl"].as_str()).bind(mid).execute(&mut *db).await?;
     finish_save(db, uid, mid, &value, "updateMovie").await
 }
 pub(crate) fn strings(v: &Value) -> Vec<String> {

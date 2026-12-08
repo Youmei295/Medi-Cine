@@ -677,6 +677,83 @@ async fn uc07_movie_admin_and_regression(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn uc07_movie_backdrop_round_trip(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    let mut input = film();
+    input["backdropUrl"] = json!("/backdrops/night-runner.jpg");
+    let movie = app
+        .write("POST", "/admin/movies", &admin, input.clone(), 201)
+        .await;
+    let id = movie["id"].as_str().unwrap();
+    let admin_path = format!("/admin/movies/{id}");
+    let public_path = format!("/movies/{id}");
+    assert_eq!(movie["backdropUrl"], input["backdropUrl"]);
+    for list in ["/movies", "/admin/movies"] {
+        let page = app.read(list, Some(&admin), 200).await;
+        let listed = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .expect("created movie should appear in the list");
+        assert_eq!(listed["backdropUrl"], input["backdropUrl"]);
+    }
+
+    let updated = app
+        .write(
+            "PATCH",
+            &admin_path,
+            &admin,
+            json!({"expectedVersion":1,"backdropUrl":"https://example.invalid/scene.webp"}),
+            200,
+        )
+        .await;
+    assert_eq!(
+        app.read(&public_path, None, 200).await["backdropUrl"],
+        updated["backdropUrl"]
+    );
+    let unchanged = app
+        .write(
+            "PATCH",
+            &admin_path,
+            &admin,
+            json!({"expectedVersion":2,"title":"Updated UC07 Sample"}),
+            200,
+        )
+        .await;
+    assert_eq!(unchanged["backdropUrl"], updated["backdropUrl"]);
+
+    for invalid in [
+        "http://example.invalid/scene.jpg",
+        "/backdrops/../scene.jpg",
+    ] {
+        app.write(
+            "PATCH",
+            &admin_path,
+            &admin,
+            json!({"expectedVersion":3,"backdropUrl":invalid}),
+            422,
+        )
+        .await;
+    }
+    let cleared = app
+        .write(
+            "PATCH",
+            &admin_path,
+            &admin,
+            json!({"expectedVersion":3,"backdropUrl":null}),
+            200,
+        )
+        .await;
+    assert_eq!(cleared["backdropUrl"], Value::Null);
+    assert_eq!(
+        app.read(&public_path, None, 200).await["backdropUrl"],
+        Value::Null
+    );
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
 async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;

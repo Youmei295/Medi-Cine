@@ -191,6 +191,7 @@ paths:
                   supportedFormats:
                   - 2D
                   posterUrl: null
+                  backdropUrl: /backdrops/night-runner.jpg
                   trailerUrl: null
                   ageRating: T13
                   status: NOW_SHOWING
@@ -285,6 +286,7 @@ paths:
                 supportedFormats:
                 - 2D
                 posterUrl: null
+                backdropUrl: /backdrops/night-runner.jpg
                 trailerUrl: null
                 ageRating: T13
                 status: NOW_SHOWING
@@ -5061,6 +5063,7 @@ paths:
               supportedFormats:
               - 2D
               posterUrl: null
+              backdropUrl: /backdrops/night-runner.jpg
               trailerUrl: null
               ageRating: T13
               status: NOW_SHOWING
@@ -11206,6 +11209,17 @@ components:
             maxLength: 2048
             pattern: ^https://
           - type: 'null'
+        backdropUrl:
+          description: Optional widescreen artwork. Use HTTPS or a bundled /backdrops/ image.
+          anyOf:
+          - type: string
+            format: uri
+            maxLength: 2048
+            pattern: ^https://
+          - type: string
+            maxLength: 2048
+            pattern: '^/backdrops/[A-Za-z0-9][A-Za-z0-9_-]*[.](avif|jpe?g|png|webp)$'
+          - type: 'null'
         trailerUrl:
           anyOf:
           - type: string
@@ -11290,6 +11304,17 @@ components:
             maxLength: 2048
             pattern: ^https://
           - type: 'null'
+        backdropUrl:
+          description: Optional widescreen artwork. Use HTTPS or a bundled /backdrops/ image.
+          anyOf:
+          - type: string
+            format: uri
+            maxLength: 2048
+            pattern: ^https://
+          - type: string
+            maxLength: 2048
+            pattern: '^/backdrops/[A-Za-z0-9][A-Za-z0-9_-]*[.](avif|jpe?g|png|webp)$'
+          - type: 'null'
         trailerUrl:
           anyOf:
           - type: string
@@ -11367,6 +11392,17 @@ components:
             format: uri
             maxLength: 2048
             pattern: ^https://
+          - type: 'null'
+        backdropUrl:
+          description: Optional widescreen artwork. Use HTTPS or a bundled /backdrops/ image. On update, omit to keep the current value, or send null to clear it.
+          anyOf:
+          - type: string
+            format: uri
+            maxLength: 2048
+            pattern: ^https://
+          - type: string
+            maxLength: 2048
+            pattern: '^/backdrops/[A-Za-z0-9][A-Za-z0-9_-]*[.](avif|jpe?g|png|webp)$'
           - type: 'null'
         trailerUrl:
           anyOf:

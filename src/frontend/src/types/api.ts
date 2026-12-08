@@ -83,6 +83,7 @@ export interface Movie {
   durationMinutes: number
   supportedFormats: ScreenFormat[]
   posterUrl: string | null
+  backdropUrl?: string | null
   trailerUrl: string | null
   /** Vietnamese rating label, e.g. P, K, T13, T16, T18. */
   ageRating: string
@@ -96,6 +97,7 @@ export interface MovieInput {
   durationMinutes: number
   supportedFormats: ScreenFormat[]
   posterUrl: string | null
+  backdropUrl?: string | null
   trailerUrl: string | null
   ageRating: string
   status: MovieStatus
@@ -108,20 +110,19 @@ export interface MovieUpdate {
   durationMinutes?: number
   supportedFormats?: ScreenFormat[]
   posterUrl?: string | null
+  backdropUrl?: string | null
   trailerUrl?: string | null
   ageRating?: string
   status?: MovieStatus
 }
 
 /**
- * UI-only extension. The contract's Movie has no synopsis, backdrop image or
+ * UI-only extension. The contract's Movie has no synopsis or
  * release date yet, but the details screen (UCS UC01) shows "movie details"
  * and coming-soon movies need a date. Raised as HANDOVER OQ-02.
  */
 export interface MovieDetails extends Movie {
   synopsis?: string
-  /** Landscape still (https), used as page background. */
-  backdropUrl?: string | null
   /** YYYY-MM-DD, local release date. */
   releaseDate?: string
 }
