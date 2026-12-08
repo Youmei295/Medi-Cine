@@ -23,6 +23,10 @@ function Results({ report, catalog }: { report: Report; catalog: Catalog }) {
     ...row, label: report.groupBy === 'DAY' ? formatDate(row.groupId + 'T00:00:00+07:00') :
       catalog[report.groupBy].get(row.groupId) ?? groups[report.groupBy] + ' chưa xác định',
   }))
+  // Days read in calendar order; movies, rooms and showtimes rank by revenue so the top earners lead.
+  rows.sort((a, b) => report.groupBy === 'DAY'
+    ? a.groupId.localeCompare(b.groupId)
+    : b.revenue - a.revenue || a.label.localeCompare(b.label, 'vi'))
   return <Panel compact>
     <h2 className="display-wide text-step-2 font-bold">Kết quả theo {groups[report.groupBy].toLowerCase()}</h2>
     <p className="my-3 text-dust">{formatDate(report.from)} đến {formatDate(new Date(Date.parse(report.to) - 1).toISOString())}. Số liệu lúc {formatTime(report.asOf)}.</p>

@@ -40,6 +40,8 @@ export interface AdminPayment {
   reconciliationStatus: 'NONE' | 'REQUIRED' | 'IN_PROGRESS' | 'RESOLVED'
   refundStatus?: 'NONE' | 'AWAITING_APPROVAL' | 'PENDING' | 'REFUNDED' | 'FAILED'
   refundedAmount?: number
+  /** Why reconciliation was resolved; null until an admin or the system records one. */
+  resolutionReason: string | null
 }
 
 export function getAdminPayment(id: Id, signal?: AbortSignal) {

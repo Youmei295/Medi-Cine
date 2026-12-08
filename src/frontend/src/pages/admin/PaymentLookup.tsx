@@ -53,6 +53,7 @@ export default function PaymentLookup() {
         'Xác minh': verification[payment.verificationStatus], 'Đối soát': reconciliation[payment.reconciliationStatus],
         'Hoàn tiền': payment.refundStatus ? refund[payment.refundStatus] : 'Chưa có thông tin',
         ...(payment.refundedAmount !== undefined && { 'Số tiền đã hoàn': formatVnd(payment.refundedAmount) }),
+        ...(payment.resolutionReason && { 'Lý do xử lý đối soát': payment.resolutionReason }),
       }).map(([label, value]) => <div key={label}><dt className="text-dust">{label}</dt><dd className="break-all font-semibold">{value}</dd></div>)}
     </dl>}
   </Panel>
