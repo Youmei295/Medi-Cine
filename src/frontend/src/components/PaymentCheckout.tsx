@@ -34,6 +34,9 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
   const requestRef = useRef<AbortController | null>(null)
   const busy = useRef(false)
   const checkoutWindow = useRef<Window | null>(null)
+  const expiredRef = useRef(expired)
+  // Bumped by "Cập nhật trạng thái" so a payment read that stopped (403/404) runs again.
+  const [readAttempt, setReadAttempt] = useState(0)
   const paymentId = payment?.id ?? booking.paymentId
 
   useEffect(() => () => {
@@ -41,6 +44,16 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
     // Close only the loading placeholder; an already-open checkout belongs to the customer.
     if (busy.current) checkoutWindow.current?.close()
   }, [])
+
+  // The hold ran out while the session was being prepared (D26, UCS 4.2.2.5): drop the
+  // late answer so the customer is never sent to checkout after the deadline.
+  useEffect(() => {
+    expiredRef.current = expired
+    if (expired && busy.current) {
+      requestRef.current?.abort()
+      checkoutWindow.current?.close()
+    }
+  }, [expired])
 
   useEffect(() => {
     if (!paymentId) return
@@ -58,10 +71,13 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
         if (controller.signal.aborted) return
         if (e instanceof ApiHttpError && e.status === 401) {
           void verifySession(true)
+        } else if (e instanceof ApiHttpError && e.status === 403) {
+          setReadError('Tài khoản hiện tại không có quyền xem giao dịch thanh toán của đơn này.')
+        } else if (e instanceof ApiHttpError && e.status === 404) {
+          setReadError('Chưa tìm thấy giao dịch thanh toán của đơn này. Bấm "Cập nhật trạng thái" để kiểm tra lại.')
         } else {
           setReadError('Chưa tải được kết quả thanh toán. Bạn có thể cập nhật trạng thái; đơn vẫn được kiểm tra từ máy chủ.')
-          if (!(e instanceof ApiHttpError && (e.status === 403 || e.status === 404)) && !expired)
-            timer = window.setTimeout(() => void check(), 5000)
+          if (!expired) timer = window.setTimeout(() => void check(), 5000)
         }
       } finally {
         if (!controller.signal.aborted) setLoadingExisting(false)
@@ -69,7 +85,7 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
     }
     void check()
     return () => { controller.abort(); window.clearTimeout(timer) }
-  }, [paymentId, expired, onRefresh, verifySession])
+  }, [paymentId, expired, onRefresh, verifySession, readAttempt])
 
   async function startPayment() {
     if (busy.current || expired) return
@@ -94,10 +110,15 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
       // A 202 response is a completed attempt. Use a new request key to retry session
       // preparation; the backend reuses the same durable logical payment/reference.
       retryKey.current = null
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) {
+        if (expiredRef.current) lateAnswer(tab)
+        return
+      }
       setPayment(current)
       const address = checkoutAddress(current)
-      if (address) {
+      if (expiredRef.current) {
+        lateAnswer(tab)
+      } else if (address) {
         if (tab && !tab.closed) {
           connectCheckoutReturn(tab, address, booking.id)
           tab.location.replace(checkoutWithReturn(address, booking.id))
@@ -114,11 +135,14 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
       onRefresh()
     } catch (e) {
       tab?.close()
-      if (e instanceof ApiHttpError && e.status === 401) void verifySession(true)
+      if (expiredRef.current) lateAnswer(tab)
+      else if (e instanceof ApiHttpError && e.status === 401) void verifySession(true)
       else if (e instanceof ApiHttpError && (e.status === 403 || e.status === 404))
         setError('Không thể thanh toán đơn này bằng tài khoản hiện tại. Vui lòng kiểm tra lại đơn đặt vé.')
       else if (e instanceof ApiHttpError && (e.body.code === 'HOLD_EXPIRED' || e.body.code === 'BOOKING_NOT_PENDING'))
         setError('Đơn không còn ở trạng thái có thể thanh toán. Đang cập nhật trạng thái mới nhất…')
+      else if (e instanceof ApiHttpError && e.status === 503)
+        setError('Cổng thanh toán đang tạm ngưng. Thử lại sau ít phút trên cùng đơn; ghế vẫn được giữ đến hết thời hạn thanh toán.')
       else
         setError('Chưa xác định được kết quả mở thanh toán. Hãy cập nhật trạng thái hoặc thử lại trên cùng đơn; đừng tạo đơn khác chỉ vì lỗi kết nối.')
       onRefresh()
@@ -128,6 +152,18 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
       checkoutWindow.current = null
       setCreating(false)
     }
+  }
+
+  function lateAnswer(tab: Window | null) {
+    tab?.close()
+    setNotice('')
+    setError('Đã hết thời hạn thanh toán nên trang thanh toán không được mở. Đang cập nhật trạng thái đơn…')
+    onRefresh()
+  }
+
+  function refreshAll() {
+    setReadAttempt((n) => n + 1)
+    onRefresh()
   }
 
   const address = checkoutAddress(payment)
@@ -157,7 +193,7 @@ export default function PaymentCheckout({ booking, expired, onRefresh }: {
               : expired ? 'Đã hết thời hạn thanh toán' : 'Thanh toán giả lập'}
           </button>
         )}
-        <button type="button" onClick={onRefresh} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+        <button type="button" onClick={refreshAll} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
           Cập nhật trạng thái
         </button>
       </div>
