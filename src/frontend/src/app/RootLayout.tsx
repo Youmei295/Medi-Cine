@@ -24,9 +24,9 @@ export default function RootLayout() {
         Bỏ qua điều hướng
       </a>
       <header className="border-b border-aisle">
-        <nav aria-label="Điều hướng chính" className="mx-auto flex h-18 max-w-content items-center gap-5 whitespace-nowrap px-4 sm:gap-8 sm:px-6">
+        <nav aria-label="Điều hướng chính" className="mx-auto flex h-18 max-w-content items-center gap-4 whitespace-nowrap px-4 sm:gap-8 sm:px-6">
           {/* py-3: the wordmark is 18 px tall; the padding gives it a 42 px tap target. */}
-          <Link to="/" className="display-wide inline-block py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
+          <Link to="/" className="display-wide inline-block shrink-0 py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
             MEDI-CINE
           </Link>
           <Link to="/movies" aria-current={onCatalogue ? 'page' : undefined} className={`sm:hidden ${link(onCatalogue)}`}>
@@ -46,32 +46,43 @@ export default function RootLayout() {
           >
             Sắp chiếu
           </Link>
-          <span className="ml-auto" />
-          {!onCatalogue && <HeaderSearch />}
-          {session ? (
-            <span className="flex items-center gap-4 text-dust">
-              {session.user.role === 'ADMIN' && (
-                <Link to="/admin" className={link(pathname.startsWith('/admin'))}>
-                  Quản trị
-                </Link>
-              )}
-              {session.user.role === 'STAFF' && (
-                <Link to="/staff/check-in" className={link(pathname.startsWith('/staff'))}>
-                  Soát vé
-                </Link>
-              )}
-              <span title={session.user.displayName} className="hidden max-w-44 truncate lg:inline">
-                {session.user.displayName}
+          {/* One right-hand group: a separate spacer element would add one more gap on phones. */}
+          <div className="ml-auto flex items-center gap-4 sm:gap-8">
+            {!onCatalogue && <HeaderSearch />}
+            {session ? (
+              <span className="flex items-center gap-3 text-dust sm:gap-4">
+                {session.user.role === 'ADMIN' && (
+                  <Link to="/admin" className={link(pathname.startsWith('/admin'))}>
+                    Quản trị
+                  </Link>
+                )}
+                {session.user.role === 'CUSTOMER' && (
+                  <Link
+                    to="/bookings"
+                    aria-current={pathname === '/bookings' ? 'page' : undefined}
+                    className={link(pathname === '/bookings')}
+                  >
+                    Vé của tôi
+                  </Link>
+                )}
+                {session.user.role === 'STAFF' && (
+                  <Link to="/staff/check-in" className={link(pathname.startsWith('/staff'))}>
+                    Soát vé
+                  </Link>
+                )}
+                <span title={session.user.displayName} className="hidden max-w-44 truncate lg:inline">
+                  {session.user.displayName}
+                </span>
+                <button type="button" onClick={() => void signOut()} className="hover:text-screen">
+                  Đăng xuất
+                </button>
               </span>
-              <button type="button" onClick={() => void signOut()} className="hover:text-screen">
-                Đăng xuất
-              </button>
-            </span>
-          ) : (
-            <Link to="/login" aria-current={pathname === '/login' ? 'page' : undefined} className={link(pathname === '/login')}>
-              Đăng nhập
-            </Link>
-          )}
+            ) : (
+              <Link to="/login" aria-current={pathname === '/login' ? 'page' : undefined} className={link(pathname === '/login')}>
+                Đăng nhập
+              </Link>
+            )}
+          </div>
         </nav>
       </header>
       {/* tabIndex -1: focus lands here after a page change; no ring on the whole page. */}

@@ -3,6 +3,7 @@ import RootLayout from './RootLayout'
 import { adminRoutes } from './AdminRouter'
 import HomePage from '../pages/HomePage'
 import {
+  BookingHistoryPage,
   BookingPendingPage,
   CheckoutPage,
   ETicketPage,
@@ -27,6 +28,7 @@ export const router = createBrowserRouter([
       { path: 'login', element: <LoginPage /> }, // 3 Login (UC06, UC02 alt 2.2.2.1)
       { path: 'showtimes/:showtimeId/seats', element: <SeatSelectionPage /> }, // 4 Seats (UC02)
       { path: 'checkout', element: <CheckoutPage /> }, // 5 Booking review (UC03)
+      { path: 'bookings', element: <BookingHistoryPage /> }, // 7 Booking history (UC11)
       { path: 'bookings/:bookingId', element: <BookingPendingPage /> }, // 5b PENDING booking (UC03)
       { path: 'bookings/:bookingId/tickets', element: <ETicketPage /> }, // 6 E-Tickets by booking (UC05)
       { path: 'tickets/:ticketId', element: <ETicketPage /> }, // 6b Single E-Ticket (UC05)
