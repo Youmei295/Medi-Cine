@@ -99,10 +99,12 @@ export default function DashboardPage() {
     return () => controller.abort()
   }, [range])
 
+  const displayedRange = state.status === 'ready' ? { from: new Date(state.report.from), to: new Date(state.report.to) } : range
+  const displayedDays = Math.round((displayedRange.to.getTime() - displayedRange.from.getTime()) / DAY_MS)
   const rangeLabel =
-    days === 1
-      ? `ngày ${fullDay.format(range.from)}`
-      : `${fullDay.format(range.from)} đến ${fullDay.format(new Date(range.to.getTime() - DAY_MS))}`
+    displayedDays === 1
+      ? `ngày ${fullDay.format(displayedRange.from)}`
+      : `${fullDay.format(displayedRange.from)} đến ${fullDay.format(new Date(displayedRange.to.getTime() - DAY_MS))}`
 
   return (
     <section className="min-w-0 space-y-6">
@@ -149,7 +151,7 @@ export default function DashboardPage() {
       ) : state.status === 'loading' ? (
         <DashboardSkeleton />
       ) : (
-        <DashboardBody report={state.report} days={days} from={range.from} refreshing={state.refreshing}
+        <DashboardBody report={state.report} days={displayedDays} from={displayedRange.from} refreshing={state.refreshing}
           refreshError={state.refreshError} />
       )}
 
@@ -170,7 +172,7 @@ function DashboardBody({ report, days, from, refreshing, refreshError }: {
   refreshing: boolean
   refreshError: string
 }) {
-  const empty = report.ticketsSold === 0 && report.activeShowtimes === 0 && report.revenue === 0
+  const empty = report.rows.length === 0
 
   return (
     <div aria-busy={refreshing} className={`space-y-6 ${refreshing ? 'opacity-70' : ''}`}>
