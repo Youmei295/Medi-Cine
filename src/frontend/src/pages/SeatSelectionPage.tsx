@@ -14,6 +14,7 @@ import SeatLegend from '../components/seat-map/SeatLegend'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { usePageTitle } from '../lib/pageTitle'
 import type { SeatPageState } from '../lib/seatPageState'
+import { holdLive } from '../lib/holdStatus'
 import { newerSnapshot, useRealtimeSeats, type LiveSeatsStatus } from '../lib/realtimeSeats'
 
 const pendingKey = (showtimeId: Id) => `medicine.pendingSeats.${showtimeId}`
@@ -142,7 +143,8 @@ export default function SeatSelectionPage() {
             return
           }
           const stored = check.kind === 'found' ? check.hold : null
-          if (stored && stored.status === 'ACTIVE' && !stored.bookingId && stored.showtimeId === showtimeId && stored.remainingSeconds > 0) {
+          // remainingSeconds is truncated (0 in the last second): compare the exact server timestamps.
+          if (stored && stored.status === 'ACTIVE' && !stored.bookingId && stored.showtimeId === showtimeId && holdLive(stored)) {
             setHold(stored)
             setSelected(new Set(stored.seatIds))
             setNotice({ tone: 'info', text: `Ghế ${label(stored.seatIds)} vẫn đang được giữ cho bạn.` })
