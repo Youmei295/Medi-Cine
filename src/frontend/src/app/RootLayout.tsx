@@ -71,10 +71,36 @@ export default function RootLayout() {
                     Soát vé
                   </Link>
                 )}
-                <span title={session.user.displayName} className="hidden max-w-44 truncate lg:inline">
-                  {session.user.displayName}
-                </span>
-                <button type="button" onClick={() => void signOut()} className="hover:text-screen">
+                {session.user.role === 'CUSTOMER' ? (
+                  <>
+                    {/* Wide screens: the name opens the account page (UC06). Narrower ones have no
+                        room for the name and "Đăng xuất": "Tài khoản" opens the page, which signs out. */}
+                    <Link
+                      to="/profile"
+                      title={`Tài khoản: ${session.user.displayName}`}
+                      aria-current={pathname === '/profile' ? 'page' : undefined}
+                      className={`hidden max-w-44 truncate lg:inline ${link(pathname === '/profile')}`}
+                    >
+                      {session.user.displayName}
+                    </Link>
+                    <Link
+                      to="/profile"
+                      aria-current={pathname === '/profile' ? 'page' : undefined}
+                      className={`lg:hidden ${link(pathname === '/profile')}`}
+                    >
+                      Tài khoản
+                    </Link>
+                  </>
+                ) : (
+                  <span title={session.user.displayName} className="hidden max-w-44 truncate lg:inline">
+                    {session.user.displayName}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className={`hover:text-screen ${session.user.role === 'CUSTOMER' ? 'hidden lg:inline' : ''}`}
+                >
                   Đăng xuất
                 </button>
               </span>
