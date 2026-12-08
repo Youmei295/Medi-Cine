@@ -28,6 +28,7 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
   if (options.clock) await page.clock.install()
   const posts: { key: string | undefined; body: unknown }[] = []
   let bookingOffline = false
+  let bookingStalled = false
   let nextResult = options.result ?? 'ready'
   await page.addInitScript(() => sessionStorage.setItem('medi-cine.access-token', 'ui-test-session'))
   let checkoutLoads = 0
@@ -55,6 +56,8 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
     if (path === `/api/v1/bookings/${bookingId}`) {
       if (options.foreign) return fulfill({ code: 'RESOURCE_NOT_FOUND', message: 'Not found', requestId: 'req_ui_01', details: [] }, 404)
       if (bookingOffline) return fulfill({ code: 'SERVICE_UNAVAILABLE', message: 'offline', requestId: 'req_ui_02', details: [] }, 503)
+      // Follow-up reads that never come back: the page must not rely on them to hide checkout.
+      if (bookingStalled) return new Promise<void>(() => {})
       const stamped = { ...booking, serverTime: new Date().toISOString() }
       // A slow read: the server's clock sample is already old when the page receives it.
       if (options.bookingDelayMs) await new Promise(r => setTimeout(r, options.bookingDelayMs))
@@ -101,7 +104,7 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
   })
   await page.goto(`/bookings/${bookingId}`)
   await expect(page.getByRole('heading', { level: 1 })).toContainText(options.foreign ? 'Không tìm thấy đơn đặt vé' : bookingId)
-  return { booking, payment, posts, checkoutLoads: () => checkoutLoads, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' }, next: (r: Result) => { nextResult = r } }
+  return { booking, payment, posts, checkoutLoads: () => checkoutLoads, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' }, stallBooking: () => { bookingStalled = true }, next: (r: Result) => { nextResult = r } }
 }
 
 test('opens checkout once with authentication and idempotency, then trusts backend success only', async ({ page, context }) => {
@@ -213,8 +216,21 @@ for (const result of ['lateStamp', 'lateClock'] as const) {
 
 test('a slow booking read and a READY delivered just after the deadline never open checkout', async ({ page, context }) => {
   const f = await fixture(page, { result: 'lateTransit', expiresInMs: 6000, bookingDelayMs: 1500 })
+  f.stallBooking()
   const popup = context.waitForEvent('page')
+  const answered = page.waitForResponse(r => r.url().endsWith(`/bookings/${bookingId}/payments`) && r.request().method() === 'POST')
   await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  await answered
+  // Sample right after the late READY lands, while the booking read is still pending.
+  const seen = await page.evaluate(async () => {
+    let links = 0
+    for (let i = 0; i < 30; i++) {
+      links += document.querySelectorAll('a[href*="checkout.example.test"]').length
+      await new Promise(r => setTimeout(r, 50))
+    }
+    return links
+  })
+  expect(seen).toBe(0)
   const tab = await popup
   await expect.poll(() => tab.isClosed(), { timeout: 10000 }).toBe(true)
   expect(f.checkoutLoads()).toBe(0)

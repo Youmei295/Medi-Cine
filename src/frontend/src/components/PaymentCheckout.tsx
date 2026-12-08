@@ -37,6 +37,9 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
   const [loadingExisting, setLoadingExisting] = useState(Boolean(booking.paymentId))
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  // Set once the deadline is known to have passed here: no checkout link is shown again, even
+  // while the booking read that confirms the expiry is still on its way (D26).
+  const [lateLatched, setLateLatched] = useState(false)
   const [readError, setReadError] = useState('')
   const retryKey = useRef<string | null>(null)
   const requestRef = useRef<AbortController | null>(null)
@@ -144,11 +147,15 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
         if (pastDeadline()) lateAnswer(tab)
         return
       }
-      setPayment(current)
-      const address = checkoutAddress(current)
+      // A READY that arrives after the deadline is dropped, never stored: its checkout URL must
+      // not reach the page, not even as a link for a moment.
       if (pastDeadline({ serverTime: current.serverTime, sentAt })) {
         lateAnswer(tab)
-      } else if (address) {
+        return
+      }
+      setPayment(current)
+      const address = checkoutAddress(current)
+      if (address) {
         if (tab && !tab.closed) {
           connectCheckoutReturn(tab, address, booking.id)
           tab.location.replace(checkoutWithReturn(address, booking.id))
@@ -199,6 +206,7 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
 
   function lateAnswer(tab: Window | null) {
     tab?.close()
+    setLateLatched(true)
     setNotice('')
     setError('Đã hết thời hạn thanh toán nên trang thanh toán không được mở. Đang cập nhật trạng thái đơn…')
     onRefresh()
@@ -210,11 +218,11 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
   }
 
   const address = checkoutAddress(payment)
-  const disabled = expired || creating || loadingExisting || Boolean(payment && payment.status !== 'PENDING')
+  const disabled = expired || lateLatched || creating || loadingExisting || Boolean(payment && payment.status !== 'PENDING')
   return (
     <section aria-label="Thanh toán đơn đặt vé" className="mt-8">
       <div className="flex flex-wrap items-center gap-4">
-        {address && !expired ? (
+        {address && !expired && !lateLatched ? (
           <a href={checkoutWithReturn(address, booking.id)} target="_blank" rel="noopener noreferrer" aria-describedby="pay-note"
             onClick={event => {
               if (pastDeadline()) {
@@ -238,7 +246,7 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
             aria-busy={creating || loadingExisting || undefined} aria-describedby="pay-note"
             className="rounded-control bg-lamp px-5 py-3 font-semibold text-house disabled:cursor-not-allowed disabled:opacity-60">
             {creating ? 'Đang mở thanh toán…' : loadingExisting ? 'Đang kiểm tra thanh toán…'
-              : expired ? 'Đã hết thời hạn thanh toán' : 'Thanh toán giả lập'}
+              : expired || lateLatched ? 'Đã hết thời hạn thanh toán' : 'Thanh toán giả lập'}
           </button>
         )}
         <button type="button" onClick={refreshAll} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
