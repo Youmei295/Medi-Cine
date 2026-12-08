@@ -3,7 +3,7 @@ import { RequireRole } from './RoleGuard'
 import {
   AdminLayout,
   AdminNotFoundPage,
-  AdminWorkspacePlaceholder,
+  ReportsPage,
   CheckInPage,
   DashboardPage,
   MovieManagementPage,
@@ -24,10 +24,6 @@ import {
  * AdminLayout (sidebar + header). The screens are placeholders until their
  * tasks land: replace the element of a route, keep its path.
  */
-
-const screen = (title: string, uc: string, owner: string, description: string) => (
-  <AdminWorkspacePlaceholder title={title} uc={uc} owner={owner} description={description} />
-)
 
 export const adminRoutes: RouteObject[] = [
   {
@@ -80,12 +76,7 @@ export const adminRoutes: RouteObject[] = [
           },
           {
             path: 'reports',
-            element: screen(
-              'Báo cáo doanh thu và vận hành',
-              'UC13',
-              'Vân Hoàng Nhật (FE)',
-              'Lọc báo cáo theo thời gian, phim, suất chiếu và tra cứu giao dịch.',
-            ),
+            element: <ReportsPage />,
           },
           { path: '*', element: <AdminNotFoundPage /> },
         ],

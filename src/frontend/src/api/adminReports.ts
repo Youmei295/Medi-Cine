@@ -1,4 +1,4 @@
-import type { Id, Report, ReportGroupBy } from '../types/api'
+import type { Id, PaymentStatus, Report, ReportGroupBy } from '../types/api'
 import { apiRequest } from './client'
 
 // UC13: getDashboard and getReport share one query shape and one formula on the backend.
@@ -29,4 +29,19 @@ export function getDashboard(query: ReportQuery, signal?: AbortSignal): Promise<
 
 export function getReport(query: ReportQuery, signal?: AbortSignal): Promise<Report> {
   return apiRequest<Report>('/admin/reports', { query: reportQuery(query), signal })
+}
+
+export interface AdminPayment {
+  id: Id
+  bookingId: Id
+  status: PaymentStatus
+  amount: number
+  verificationStatus: 'UNVERIFIED' | 'VERIFIED' | 'CONFLICT'
+  reconciliationStatus: 'NONE' | 'REQUIRED' | 'IN_PROGRESS' | 'RESOLVED'
+  refundStatus?: 'NONE' | 'AWAITING_APPROVAL' | 'PENDING' | 'REFUNDED' | 'FAILED'
+  refundedAmount?: number
+}
+
+export function getAdminPayment(id: Id, signal?: AbortSignal) {
+  return apiRequest<AdminPayment>(`/admin/payments/${encodeURIComponent(id)}`, { signal })
 }

@@ -13,7 +13,7 @@ export const BookingPendingPage = lazy(() => import('../pages/BookingPendingPage
 export const ETicketPage = lazy(() => import('../pages/ETicketPage'))
 export const NotFoundPage = lazy(() => import('../pages/NotFoundPage'))
 export const AdminLayout = lazy(() => import('./AdminLayout'))
-export const AdminWorkspacePlaceholder = lazy(() => import('../pages/admin/AdminWorkspacePlaceholder'))
+export const ReportsPage = lazy(() => import('../pages/admin/ReportsPage'))
 export const AdminNotFoundPage = lazy(() => import('../pages/admin/AdminNotFoundPage'))
 export const DashboardPage = lazy(() => import('../pages/admin/DashboardPage'))
 export const MovieManagementPage = lazy(() => import('../pages/admin/MovieManagementPage'))
