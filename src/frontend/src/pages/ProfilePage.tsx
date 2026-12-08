@@ -195,6 +195,17 @@ function NameForm({ user, onSaved }: { user: User; onSaved: (user: User) => void
 
 type PasswordField = 'currentPassword' | 'newPassword' | 'confirmPassword'
 
+/** Server field errors (422 details[].field, e.g. "newPassword" or "/newPassword") in Vietnamese. */
+function passwordFieldErrors(details: { field: string; reason: string }[]): Partial<Record<PasswordField, string>> {
+  const found: Partial<Record<PasswordField, string>> = {}
+  for (const d of details) {
+    const field = d.field.split(/[./]/).filter(Boolean).pop()
+    if (field === 'currentPassword') found.currentPassword ??= `Mật khẩu hiện tại cần từ 1 đến ${MAX_PASSWORD} ký tự.`
+    else if (field === 'newPassword') found.newPassword ??= `Mật khẩu mới cần từ ${MIN_PASSWORD} đến ${MAX_PASSWORD} ký tự.`
+  }
+  return found
+}
+
 function PasswordForm() {
   const navigate = useNavigate()
   const { verifySession } = useSession()
@@ -253,18 +264,25 @@ function PasswordForm() {
     } catch (e) {
       const err = e instanceof ApiHttpError ? e : null
       if (err && err.status >= 400 && err.status < 500) retry.current = null
-      if (err?.body.code === 'INVALID_CREDENTIALS') {
-        // Wrong current password (UCS 6.2.2.1): nothing changed, the session stays.
+      if (err && !err.network && (err.body.code === 'INVALID_CREDENTIALS' || err.body.code === 'CURRENT_PASSWORD_INVALID')) {
+        // Wrong current password (UCS 6.2.2.1): the backend answers 401 INVALID_CREDENTIALS, the
+        // contract 403 CURRENT_PASSWORD_INVALID. Nothing changed and the session stays.
         showErrors({ currentPassword: 'Mật khẩu hiện tại không đúng.' })
-      } else if (err?.status === 401) {
+      } else if (err && !err.network && err.status === 401) {
         void verifySession(true)
         setFormError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.')
-      } else if (err?.status === 422 || err?.body.code === 'VALIDATION_ERROR') {
-        showErrors({ newPassword: `Mật khẩu mới cần từ ${MIN_PASSWORD} đến ${MAX_PASSWORD} ký tự.` })
-      } else if (err?.status === 403) {
+      } else if (err && !err.network && (err.status === 422 || err.body.code === 'VALIDATION_ERROR')) {
+        const found = passwordFieldErrors(err.body.details)
+        if (Object.keys(found).length > 0) showErrors(found)
+        else setFormError('Thông tin mật khẩu chưa hợp lệ. Kiểm tra lại các ô rồi thử lại.')
+      } else if (err && !err.network && err.status === 403) {
         setFormError('Chỉ tài khoản khách hàng mới đổi được mật khẩu ở đây.')
       } else {
-        setFormError('Chưa đổi được mật khẩu. Kiểm tra kết nối rồi thử lại; mật khẩu cũ vẫn dùng được.')
+        // No answer (or a server error): the change may have been saved and every session
+        // revoked. Retrying sends the same request key, so it is never applied twice.
+        setFormError(
+          'Chưa nhận được kết quả nên chưa biết mật khẩu đã được đổi hay chưa. Bấm "Đổi mật khẩu" để thử lại; nếu trang yêu cầu đăng nhập lại, hãy dùng mật khẩu mới.',
+        )
       }
     } finally {
       setBusy(false)
