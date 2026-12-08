@@ -1,5 +1,13 @@
 # MEDI-CINE - Traceability
 
+UC04 deployment context: QR-only checkout runs on Cloudflare Workers; ngrok forwards
+its signed webhook to the local backend. Scenario IDs and domain expectations below
+are unchanged. Deployment probes and remaining acceptance evidence are tracked in
+the [Worker + ngrok runbook](../test/payment-worker-ngrok.md). Seven phone-page
+simulation presets exercise these existing mappings; UI actions, expected backend
+results and evidence are listed in the
+[simulation checklist](../test/payment-simulation-checklist.md).
+
 UCS denotes `pa/pa3/Use_Case_Specification_v1.1.pdf`. Page references count physical PDF pages from 1. Basic step ranges follow the body text, including lettered account and administration subflows. Alternative IDs retain the original numbering, including the mislabeled §4.2.2.1 heading. Each row links to a scenario. The matrix covers the proposed design, with UC17 and UC20 marked OPTIONAL. Backend implementation remains pending.
 
 CLIENT-* IDs identify browser actions. JOB-* and EVT-* identify the jobs and events in STATE_AND_EVENTS.md. Display, form, and navigation actions run in the client where applicable. The guide, state tables, and scenarios retain the source rules, preconditions, and postconditions. UC16 basic step 5 uses a read-only GET for current details followed by an explicit PUT to mark the selected notification as read.
@@ -58,13 +66,13 @@ UCS §§4.1-4.6, PDF pp20-22. Actor: Customer (public reads where allowed).
 | --- | --- | --- | --- | --- |
 | §4.2.1 steps 1-3, pp20-22 | initiatePayment | Customer (public reads where allowed) | 201 pay_demo_01 PENDING, server checkout URL; unique logical transaction. | SC-U04-B01 |
 | §4.2.1 steps 4, pp20-22 | CLIENT-PAYMENT-RETURN | Customer (public reads where allowed) | Browser navigation only, polls getPayment/getBooking; no browser success authority. | SC-U04-B02 |
-| §4.2.1 steps 5-7, pp20-22 | receivePaymentWebhook + getPayment + JOB-PAYMENT-RECONCILE | Customer (public reads where allowed) | VNPAY IPN 00 after durable recording (02 for duplicate); if verified timely SUCCESS; unknown PENDING+reconcile. | SC-U04-B03 |
+| §4.2.1 steps 5-7, pp20-22 | receivePaymentWebhook + getPayment + JOB-PAYMENT-RECONCILE | Customer (public reads where allowed) | MOCK_GATEWAY IPN 00 after durable recording (02 for duplicate); if verified timely SUCCESS; unknown PENDING+reconcile. | SC-U04-B03 |
 | §4.2.1 steps 8-9, pp20-22 | EVT-SEAT + JOB-TICKET-ISSUE + JOB-NOTIFICATION + getBooking | Customer (public reads where allowed) | SOLD, booking/payment SUCCESS; issuance PENDING->READY, notification independent. | SC-U04-B04 |
 | §4.2.2.1 — Alternative Flows, p20 | receivePaymentWebhook + EVT-PAYMENT-FAILED | Customer (public reads where allowed) | IPN 00 after recording, getPayment200 FAILED; Booking FAILED, conditional release HELD->AVAILABLE, no ticket. | SC-U04-A01 |
 | §4.2.2.2 — Payment Timeout or Temporary Seat Hold Expires (Payment Expired), p20 | JOB-HOLD-EXPIRY + getPayment | Customer (public reads where allowed) | getPayment200 EXPIRED, booking EXPIRED; Release allocations, no ticket; start new seats. | SC-U04-A02 |
 | §4.2.2.3 — Duplicate Payment Callback or Duplicate Request, p21 | initiatePayment + receivePaymentWebhook | Customer (public reads where allowed) | 200 existing payment / IPN 02 for duplicate; No new charge/booking/ticket/event side effect. | SC-U04-A03 |
 | §4.2.2.4 — External Payment Provider Unreachable or Callback Error, p21 | initiatePayment + receivePaymentWebhook + JOB-PAYMENT-RECONCILE | Customer (public reads where allowed) | 503 before persist;202 pending if persisted uncertain;IPN 97 for invalid signature; PENDING unknown until verified/expiry; do not release due solely invalid callback. | SC-U04-A04 |
-| §4.2.2.5 — Late Successful Payment After Booking Expiration, p21 | receivePaymentWebhook + JOB-PAYMENT-RECONCILE | Customer (public reads where allowed) | VNPAY IPN 00 after durable recording; getPayment200 EXPIRED/providerOutcome SUCCESS; No SUCCESS booking/SOLD/ticket; money exception REQUIRED and notify. | SC-U04-A05 |
+| §4.2.2.5 — Late Successful Payment After Booking Expiration, p21 | receivePaymentWebhook + JOB-PAYMENT-RECONCILE | Customer (public reads where allowed) | MOCK_GATEWAY IPN 00 after durable recording; getPayment200 EXPIRED/providerOutcome SUCCESS; No SUCCESS booking/SOLD/ticket; money exception REQUIRED and notify. | SC-U04-A05 |
 
 ### UC05 — View and Retrieve E-Ticket (PROPOSED)
 
@@ -410,4 +418,4 @@ Every check below is **NOT RUN**. The cinema API and UI are pending. Use the pro
 | initiatePayment/listBookingTickets/getReport, UCS §§4.2.2.4 p21,5.3.1 p24,13.3.1 p48 | SC-X-EXAMPLE-SEMANTICS | Semantic fixture invariants beyond schema validity |
 
 
-Policy regression mappings: UC04 → receivePaymentWebhook, initiatePayment, getAdminPayment (SC-X-VNPAY-VERIFY, SC-X-AUTHORIZED-REFUND). UC09 → getCancellationImpact, cancelShowtime (SC-X-CANCEL-PERMISSION). UC13 → getReport, getDashboard (SC-X-FINANCE-LEDGER). UC03/18 → createQuote, createBooking (SC-X-ROUNDING). UC07 → createMovie, updateMovie (SC-X-MOVIE-TITLE). UC12 → previewAdmission, confirmAdmission (SC-X-WINDOW).
+Policy regression mappings: UC04 → receivePaymentWebhook, initiatePayment, getAdminPayment (SC-X-GATEWAY-VERIFY, SC-X-AUTHORIZED-REFUND). UC09 → getCancellationImpact, cancelShowtime (SC-X-CANCEL-PERMISSION). UC13 → getReport, getDashboard (SC-X-FINANCE-LEDGER). UC03/18 → createQuote, createBooking (SC-X-ROUNDING). UC07 → createMovie, updateMovie (SC-X-MOVIE-TITLE). UC12 → previewAdmission, confirmAdmission (SC-X-WINDOW).

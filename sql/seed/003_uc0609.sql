@@ -69,7 +69,7 @@ AND NOT EXISTS(SELECT 1 FROM booking_items WHERE booking_id=b.id) ON CONFLICT DO
 UPDATE showtime_seats ss SET status='SOLD' FROM booking_items bi JOIN bookings b ON b.id=bi.booking_id
 WHERE bi.showtime_seat_id=ss.id AND b.public_id=md5('uc0609/booking/history')::uuid AND ss.status='AVAILABLE';
 INSERT INTO payments(public_id,booking_id,gateway,transaction_ref,amount,status,provider_outcome,verification_status,session_status,expires_at,paid_at)
-SELECT md5('uc0609/payment/history')::uuid,b.id,'VNPAY','UC0609-HISTORY',100000,'SUCCESS','SUCCESS','VERIFIED','READY',b.expires_at,b.created_at
+SELECT md5('uc0609/payment/history')::uuid,b.id,'MOCK_GATEWAY','UC0609-HISTORY',100000,'SUCCESS','SUCCESS','VERIFIED','READY',b.expires_at,b.created_at
 FROM bookings b WHERE b.public_id=md5('uc0609/booking/history')::uuid ON CONFLICT DO NOTHING;
 INSERT INTO tickets(public_id,booking_item_id,qr_code,status,used_at)
 SELECT md5('uc0609/ticket/history')::uuid,bi.id,'UC0609-TEST-ONLY-HISTORICAL-QR','USED',sh.start_time

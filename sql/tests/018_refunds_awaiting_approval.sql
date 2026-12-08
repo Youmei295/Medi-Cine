@@ -27,7 +27,7 @@ BEGIN
   RETURNING id INTO bid;
 
   INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, expires_at)
-  VALUES (bid, 'VNPAY', 'TX-REFUND-001', 80000, 'SUCCESS', now() + interval '10 minutes')
+  VALUES (bid, 'MOCK_GATEWAY', 'TX-REFUND-001', 80000, 'SUCCESS', now() + interval '10 minutes')
   RETURNING id INTO pid;
 
   -- AWAITING_APPROVAL with NULL processed_by is allowed

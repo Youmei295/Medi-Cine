@@ -8,12 +8,13 @@ import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
+import PaymentCheckout from '../components/PaymentCheckout'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { LinkButton } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 
 /*
- * Screen 5b: Booking created, status PENDING (UC03 end).
+ * Booking/payment follow-up (UC03–UC04), with server-authoritative results.
  * Shows the booking reference, "Chờ thanh toán", the payable amount and the
  * time left to pay. It never shows "Đã thanh toán", a QR ticket or SOLD seats
  * for PENDING bookings (P1, P2): payment is UC04.
@@ -82,6 +83,8 @@ function PendingBooking() {
   const [attempt, setAttempt] = useState(0)
   const [autoRecheckCount, setAutoRecheckCount] = useState(0)
   const [rechecking, setRechecking] = useState(false)
+  const [syncWarning, setSyncWarning] = useState('')
+  const reload = useCallback(() => setAttempt((n) => n + 1), [])
   const recheckTimerRef = useRef<number | null>(null)
   const key = `${bookingId}#${attempt}`
 
@@ -96,10 +99,14 @@ function PendingBooking() {
   useEffect(() => {
     if (!bookingId) return
     const controller = new AbortController()
+    let pollTimer: number | undefined
+    let shouldPoll = false
     getBooking(bookingId, controller.signal)
       .then((booking) => {
         if (controller.signal.aborted) return
         setRechecking(false)
+        setSyncWarning('')
+        shouldPoll = booking.status === 'PENDING'
         setResult({ key, state: { status: 'ready', booking } })
       })
       .catch((e: unknown) => {
@@ -119,14 +126,32 @@ function PendingBooking() {
             return
           }
         }
-        setResult({ key, state: { status: 'error', kind: 'failed' } })
+        shouldPoll = true
+        setSyncWarning('Chưa cập nhật được trạng thái mới nhất. Kiểm tra kết nối rồi thử lại; kết quả thanh toán chưa được xác nhận.')
+        setResult((previous) => previous?.state.status === 'ready'
+          ? previous : { key, state: { status: 'error', kind: 'failed' } })
+      })
+      .finally(() => {
+        if (!controller.signal.aborted && shouldPoll)
+          pollTimer = window.setTimeout(() => { if (!document.hidden) reload() }, 3000)
       })
     return () => {
       controller.abort()
+      window.clearTimeout(pollTimer)
     }
-  }, [bookingId, key, verifySession])
+  }, [bookingId, key, verifySession, reload])
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), [])
+  useEffect(() => {
+    const onReturn = () => { if (!document.hidden) reload() }
+    window.addEventListener('focus', onReturn)
+    window.addEventListener('medi-cine-payment-return', reload)
+    document.addEventListener('visibilitychange', onReturn)
+    return () => {
+      window.removeEventListener('focus', onReturn)
+      window.removeEventListener('medi-cine-payment-return', reload)
+      document.removeEventListener('visibilitychange', onReturn)
+    }
+  }, [reload])
 
   const onExpire = useCallback(() => {
     if (autoRecheckCount >= MAX_AUTO_RECHECKS) {
@@ -244,7 +269,9 @@ function PendingBooking() {
           <>
             <h1 className="display-wide text-step-3 font-bold sm:text-step-4">Đơn {b.id} đã hết hạn thanh toán</h1>
             <p className="mt-3 max-w-prose text-dust">
-              Đơn chưa được thanh toán trước thời hạn nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.
+              {b.paymentProviderOutcome === 'SUCCESS'
+                ? 'Khoản thanh toán được ghi nhận sau thời hạn của đơn. Ghế đã được trả lại; khoản thu đang được đối soát. Vui lòng liên hệ rạp để được hỗ trợ.'
+                : 'Đơn đã hết thời hạn thanh toán nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'}
             </p>
             <Link to={retryPath} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               {retryLabel}
@@ -349,23 +376,9 @@ function PendingBooking() {
           </dl>
         </section>
 
-        {pending && (
-          <div className="mt-8">
-            {/* UC04 Make Payment is a later sprint: shown so the flow is clear, not active. */}
-            <button
-              type="button"
-              disabled
-              aria-describedby="pay-note"
-              className="rounded-control bg-aisle px-5 py-3 font-semibold text-dust disabled:cursor-not-allowed"
-            >
-              Thanh toán qua VNPAY
-            </button>
-            <p id="pay-note" className="mt-3 max-w-prose text-pretty text-caption text-dust">
-              Thanh toán qua VNPAY chưa mở trong bản thử nghiệm này. Đơn đang chờ thanh toán: chưa có vé, ghế vẫn được giữ
-              cho bạn đến hết thời hạn ở trên.
-            </p>
-          </div>
-        )}
+        {syncWarning && <p role="alert" className="mt-5 max-w-prose text-caption text-velvet">{syncWarning}</p>}
+
+        {pending && <PaymentCheckout booking={b} expired={remaining === 0} onRefresh={reload} />}
 
         {b.status === 'SUCCESS' && (
           <div className="mt-8 flex flex-col items-start gap-3">

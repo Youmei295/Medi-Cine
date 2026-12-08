@@ -1,12 +1,21 @@
 # MEDI-CINE - API guide
 
+Payment deployment: the current demo uses QR-only checkout on Cloudflare Workers
+and signed POST webhooks through ngrok to the local Rust backend. See the
+[Worker + ngrok runbook](../test/payment-worker-ngrok.md). The tunnel changes transport
+configuration; operation IDs, HMAC validation, ownership and expiry rules below still apply.
+The phone confirmation page exposes seven simulation presets (success by default);
+only an explicit confirmation submits the selected preset. See the
+[acceptance checklist](../test/payment-simulation-checklist.md) for expected backend
+results. Simulation selection is internal to the gateway, not an extra /api/v1 operation.
+
 This guide describes the proposed API. UC17 and UC20 are optional. OpenAPI is the authoritative source for machine-readable schemas and HTTP examples. Operation IDs connect the guide, traceability, and scenarios. The decision log records source precedence and open policies. See [openapi.yaml](openapi.yaml), [DECISIONS.md](DECISIONS.md), and [STATE_AND_EVENTS.md](STATE_AND_EVENTS.md).
 
 ## Transport, values, and validation
 
 The base path is /api/v1 over HTTPS with UTF-8 JSON. Strict schemas reject unknown body fields with 422. Malformed JSON or header syntax returns 400. IDs are opaque and case-sensitive and follow `[A-Za-z0-9][A-Za-z0-9_-]{2,63}`. Do not infer ordering or personal data from an ID. Only explicitly nullable fields accept null. In PATCH requests, omitting an optional field preserves its current value. The versioned Admin PATCH operations (MovieUpdate, RoomUpdate, ShowtimeUpdate, PriceRuleUpdate, and PromotionUpdate) require expectedVersion and at least one other field. A stale version returns 409 VERSION_CONFLICT and commits no partial update. Providing the current value may be a no-op under the relevant operation rules. ProfileInput has its own unversioned policy below. Request schemas specify types, bounds, and required fields. Core operations accept no arbitrary status, role, or customerId assignments. ADR-11 and Q-06 describe the proposed limits. Configured limits may be lower than schema maxima. An input above a configured limit returns 422 LIMIT_EXCEEDED without truncation.
 
-Use integer VND. For a percentage discount in basis points calculate floor((subtotal*bps + 5000)/10000) once for the booking, then cap it at maxDiscount and subtotal. Allocate the rounded amount proportionally by largest remainder, with seatId ascending to break ties. Use one code per booking and revalidate before confirmation. Preserve the finalized amount. Zero returns 422 ZERO_PAYABLE_UNSUPPORTED. A positive amount below the active gateway minimum returns 422 PAYMENT_BELOW_GATEWAY_MINIMUM. The published VNPAY minimum is 5,000 VND. Check for a merchant-specific limit before enabling payment.
+Use integer VND. For a percentage discount in basis points calculate floor((subtotal*bps + 5000)/10000) once for the booking, then cap it at maxDiscount and subtotal. Allocate the rounded amount proportionally by largest remainder, with seatId ascending to break ties. Use one code per booking and revalidate before confirmation. Preserve the finalized amount. Zero returns 422 ZERO_PAYABLE_UNSUPPORTED. A positive amount below the active gateway minimum returns 422 PAYMENT_BELOW_GATEWAY_MINIMUM. The published MOCK_GATEWAY minimum is 5,000 VND. Check for a merchant-specific limit before enabling payment.
 
 Timestamps use RFC 3339 with an offset. Responses use UTC with the Z suffix. The cinema UI uses Asia/Ho_Chi_Minh and the date filter uses that local calendar date. Report intervals are half-open [from,to) instant ranges. The server clock determines expiry. A hold expires when now >= expiresAt. Responses give serverTime, expiresAt, and remainingSeconds=max(0,floor((expiresAt-now)/1s)). The client countdown is informational. The configurable hold TTL defaults to 600 seconds. Quoting, booking creation, payment, and retries never extend it. Quote expiry cannot exceed the hold expiry or the configured quote TTL. A change in current price or pricing version can invalidate a quote before expiresAt.
 
@@ -588,7 +597,14 @@ Sources: pa/pa3/Use_Case_Specification_v1.1.pdf §4.2-4.5; PDF pp20-22.
 
 Access: CUSTOMER. Ownership: SELF.
 
-Requires a PENDING booking and a live hold owned by the caller. Each booking has one logical payment even across different keys. The server configures the return URL and accepts no return URL from the client. Requires verified merchant sandbox setup. Use the finalized amount in integer VND and validate the active gateway minimum. The browser return only displays status. Confirm through verified IPN or QueryDr. Persist PENDING before calling the provider. Return 201 for a READY session or 202 with CREATING or UNAVAILABLE when session creation is uncertain. Reuse providerReference on retry. Each request requires Idempotency-Key. Reuse it for exact retries.
+Requires a PENDING booking and a live hold owned by the caller. Each booking has one logical payment even across different keys. The server configures the return URL and accepts no return URL from the client. Requires MOCK_GATEWAY_BASE_URL and MOCK_GATEWAY_WEBHOOK_SECRET; see [gateway setup](../../mock-payment-gateway/README.md). Use the finalized amount in integer VND and validate the active gateway minimum. The browser return only displays status. Confirm through verified IPN or gateway status query. Persist PENDING before calling the provider. Return 201 for a READY session or 202 with CREATING or UNAVAILABLE when session creation is uncertain. Reuse providerReference on retry. Each request requires Idempotency-Key. Reuse it for exact retries.
+
+The customer booking screen now calls this operation with an empty JSON body and
+Idempotency-Key. It opens checkout in another tab and keeps the booking screen for
+server-status updates. An uncertain network request retains its exact request key.
+After a completed 202 response, a later user retry uses a new HTTP key while reusing
+the same logical payment/reference. Existing READY sessions reopen their checkout
+without another initiation. See [frontend verification](../test/frontend-payment-handoff.md).
 
 See [OpenAPI](openapi.yaml) for request fields and examples.
 
@@ -629,19 +645,19 @@ Find the applicable examples under `paths./payments/{paymentId}.get` in `openapi
 
 ### receivePaymentWebhook
 
-Method and path: `GET /api/v1/integrations/payments/vnpay/ipn`. Use cases: UC04.
+Method and path: `POST /api/v1/integrations/payments/gateway/webhook`. Use cases: UC04.
 
-Sources: pa/pa3/Use_Case_Specification_v1.1.pdf §4.2-4.5; PDF pp20-22 | https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html.
+Sources: pa/pa3/Use_Case_Specification_v1.1.pdf §4.2-4.5; PDF pp20-22 | ../../mock-payment-gateway/README.md.
 
 Access: PROVIDER. Ownership: NONE.
 
-Provider only. VNPAY Sandbox 2.1.0 signed query callback. Verify the full signed parameter set using the provider canonicalization. Validate vnp_TmnCode, vnp_TxnRef, and vnp_Amount against the stored attempt. The wire amount equals VND times 100. A successful payment requires both vnp_ResponseCode and vnp_TransactionStatus to be 00. Activation awaits project sandbox access evidence. Verify signature, merchant, reference, and amount before deduplication. Identify the attempt by vnp_TmnCode and vnp_TxnRef and associate vnp_TransactionNo with the evidence. Hash the UTF-8 VNPAY 2.1.0 canonical signed parameter string, excluding signature fields, with SHA-256. An already accepted fingerprint for that transaction is an exact replay. A new fingerprint is new evidence even if the booking is terminal. If it conflicts with a recorded result or provider transaction number, durably store it and queue signed QueryDr before acknowledging with 00. Set verificationStatus=CONFLICT and keep reconciliation pending without changing booking, seat, or ticket state. Return 99 if durable acceptance fails. A browser return cannot confirm payment. This provider callback is non-cacheable and must not be prefetched.
+Provider-only POST JSON webhook. Verify HMAC-SHA256 with `MOCK_GATEWAY_WEBHOOK_SECRET` before changing state. Required fields are `accountId`, `providerRef`, integer VND `amount`, `responseCode`, `statusCode`, `transactionId`, and 64-hex `signature`; `paidAt` is optional. Reject duplicate keys and unknown fields. Sort all supplied scalar fields except `signature`, encode as form URL pairs (space `+`, star `%2A`, tilde unescaped), join with `&`, and verify the HMAC. Match account, reference and exact unscaled amount against the saved payment. Hash that canonical string with SHA-256 for deduplication. A valid matching success is applied once. Exact replay returns ACK `02`. Distinct conflicts are durably stored and enqueue `JOB-PAYMENT-RECONCILE` before ACK `00`; booking, seat and ticket terminal states never regress. Invalid signature returns `97`, unknown reference `01`, amount mismatch `04`, and persistence failure `99`. Responses are non-cacheable. See [mock provider protocol and replay](../../mock-payment-gateway/README.md).
 
 See [OpenAPI](openapi.yaml) for request fields and examples.
 
 | Status | Result |
 | --- | --- |
-| 200 | VNPAY acknowledgment: 00 for newly accepted evidence after durable recording and, for conflicts, durable QueryDr scheduling. 02 only for a fingerprint already recorded under the same transaction identity. 01 unknown reference, 04 amount mismatch, 97 invalid signature, 99 other error or temporary inability to durably accept. Acceptance of conflicting evidence does not confirm payment or regress fulfillment. |
+| 200 | MOCK_GATEWAY acknowledgment: 00 for newly accepted evidence after durable recording and, for conflicts, durable gateway status query scheduling. 02 only for a fingerprint already recorded under the same transaction identity. 01 unknown reference, 04 amount mismatch, 97 invalid signature, 99 other error or temporary inability to durably accept. Acceptance of conflicting evidence does not confirm payment or regress fulfillment. |
 
 ### listBookingTickets
 

@@ -35,4 +35,4 @@ npm --prefix src/frontend run lint
 
 Để kiểm tra trên trình duyệt, chạy backend và Vite, dùng `VITE_USE_MOCK_AUTH=false`, đăng nhập với tài khoản khách, chọn suất tương lai có bảng giá và hoàn thành Checkout. Tải lại URL booking để xác minh ID và snapshot. [Hướng dẫn frontend](../../src/frontend/README.md#verify-booking-against-the-backend)
 
-UC03 kết thúc ở trạng thái chờ thanh toán. Tích hợp nút VNPAY và xác nhận thanh toán thuộc UC04.
+UC03 kết thúc ở trạng thái chờ thanh toán. Tích hợp nút MOCK_GATEWAY và xác nhận thanh toán thuộc UC04.

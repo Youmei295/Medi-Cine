@@ -16,7 +16,7 @@ use medi_cine_backend::{
     state::AppState,
 };
 use serde_json::{Value, json};
-use sha2::Sha512;
+use sha2::Sha256;
 use sqlx::{Connection, PgConnection, PgPool};
 use tower::ServiceExt;
 
@@ -155,18 +155,22 @@ impl Fixture {
         .await
     }
 
-    async fn callback(&self, query: &str) -> Value {
-        let (status, body) = self
-            .request(
-                Method::GET,
-                &format!("/integrations/payments/vnpay/ipn?{query}"),
-                None,
-                None,
-                Value::Null,
+    async fn callback(&self, payload: &str) -> Value {
+        let result = self
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/v1/integrations/payments/gateway/webhook")
+                    .header("content-type", "application/json")
+                    .body(Body::from(payload.to_owned()))
+                    .unwrap(),
             )
-            .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        body
+            .await
+            .unwrap();
+        assert_eq!(result.status(), StatusCode::OK);
+        serde_json::from_slice(&result.into_body().collect().await.unwrap().to_bytes()).unwrap()
     }
 
     async fn quoted_hold(&self, promotion: Option<&str>) -> (Value, Value) {
@@ -219,7 +223,7 @@ fn approve_refund_cli(pool: &PgPool, refund: uuid::Uuid, token: &str) -> std::pr
     let mut child = Command::new(env!("CARGO_BIN_EXE_medi-cine-backend"))
         .args(["approve-refund", &refund.to_string()])
         .env("DATABASE_URL", test_database_url(pool).as_str())
-        .env_remove("VNPAY_SANDBOX_VERIFIED")
+        .env_remove("MOCK_GATEWAY_BASE_URL")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -246,13 +250,23 @@ fn signed_callback(
     response: &str,
     status: &str,
 ) -> String {
-    let content = format!(
-        "vnp_Amount={amount}&vnp_ResponseCode={response}&vnp_TmnCode={merchant}&vnp_TransactionNo=42&vnp_TransactionStatus={status}&vnp_TxnRef={reference}"
-    );
-    let mut mac = Hmac::<Sha512>::new_from_slice(SECRET.as_bytes()).unwrap();
+    let mut fields = std::collections::BTreeMap::from([
+        ("accountId", merchant.to_owned()),
+        ("amount", amount.to_string()),
+        ("providerRef", reference.to_owned()),
+        ("responseCode", response.to_owned()),
+        ("statusCode", status.to_owned()),
+        ("transactionId", "42".to_owned()),
+    ]);
+    let content = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(&fields)
+        .finish();
+    let mut mac = Hmac::<Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();
     mac.update(content.as_bytes());
-    let signature = hex::encode(mac.finalize().into_bytes());
-    format!("{content}&vnp_SecureHash={signature}")
+    fields.insert("signature", hex::encode(mac.finalize().into_bytes()));
+    let mut body = serde_json::to_value(fields).unwrap();
+    body["amount"] = amount.into();
+    body.to_string()
 }
 
 async fn history_booking(fixture: &Fixture, seat: &str, name: &str) -> Value {
@@ -296,7 +310,7 @@ async fn uc11_history_pages_current_states_and_immutable_snapshots(pool: PgPool)
         .await;
     assert_eq!(status, StatusCode::CREATED, "{paid}");
     let payment_ref = reference(&pool, &paid).await;
-    let amount = confirmed["quoteSnapshot"]["total"].as_i64().unwrap() * 100;
+    let amount = confirmed["quoteSnapshot"]["total"].as_i64().unwrap();
     assert_eq!(
         fixture
             .callback(&signed_callback(MERCHANT, &payment_ref, amount, "00", "00"))
@@ -575,7 +589,7 @@ async fn assert_late_ipn_keeps_booking_closed(pool: &PgPool, booking: &Value, ca
              AND EXISTS (SELECT FROM refunds r WHERE r.payment_id=p.id
                            AND r.status='AWAITING_APPROVAL' AND r.amount=p.amount)
              AND EXISTS (SELECT FROM payment_events e
-                         WHERE e.payment_id=p.id AND e.raw_payload->>'rawQuery'=$2)
+                         WHERE e.payment_id=p.id AND e.raw_payload->>'rawBody'=$2)
              AND (SELECT count(*) FROM outbox_events o
                   WHERE o.aggregate_id=p.id AND o.event_type='JOB-PAYMENT-RECONCILE')=1
              AND NOT EXISTS (SELECT FROM payment_domain_events e
@@ -600,7 +614,7 @@ async fn expiry_worker_and_ipn_compete_at_the_deadline(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, booking, payment) = fixture.pending().await;
     let reference = reference(&pool, &payment).await;
-    let callback = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
+    let callback = signed_callback(MERCHANT, &reference, 190_000, "00", "00");
     let deadline = hold["expiresAt"].as_str().unwrap().parse().unwrap();
     fixture.clock.set(deadline);
 
@@ -636,6 +650,42 @@ async fn expiry_worker_and_ipn_compete_at_the_deadline(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+async fn gateway_post_contract_and_timeout_without_callback_preserve_expiry(pool: PgPool) {
+    let fixture = Fixture::new(&pool).await;
+    let (hold, booking, payment) = fixture.pending().await;
+    let get = fixture
+        .request(
+            Method::GET,
+            "/integrations/payments/gateway/webhook",
+            None,
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(get.0, StatusCode::METHOD_NOT_ALLOWED);
+    let deadline = hold["expiresAt"].as_str().unwrap().parse().unwrap();
+    fixture.clock.set(deadline);
+    assert!(hold_expiry::run_once(&pool, deadline).await.unwrap());
+    let result = fixture
+        .request(
+            Method::GET,
+            &format!("/payments/{}", id(&payment)),
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(result.1["status"], "EXPIRED");
+    assert_eq!(result.1["providerOutcome"], "UNKNOWN");
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM payment_events e JOIN payments p ON p.id=e.payment_id WHERE p.public_id::text=$1")
+        .bind(id(&payment)).fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 0);
+    let tickets: i64 = sqlx::query_scalar("SELECT count(*) FROM tickets t JOIN booking_items bi ON bi.id=t.booking_item_id JOIN bookings b ON b.id=bi.booking_id WHERE b.public_id::text=$1")
+        .bind(id(&booking)).fetch_one(&pool).await.unwrap();
+    assert_eq!(tickets, 0);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
 async fn cancellation_http_fences_concurrent_signed_ipn(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     // Scheduling uses the production router's clock. Place the fixture in its live window.
@@ -652,7 +702,7 @@ async fn cancellation_http_fences_concurrent_signed_ipn(pool: PgPool) {
     .unwrap();
     let (_, booking, payment) = fixture.pending().await;
     let reference = reference(&pool, &payment).await;
-    let callback = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
+    let callback = signed_callback(MERCHANT, &reference, 190_000, "00", "00");
     sqlx::query(
         "INSERT INTO user_permissions(user_id,permission)
          SELECT id,'SHOWTIME_CANCEL' FROM users WHERE public_id=be02_demo.id('adm_user_01')",
@@ -752,7 +802,7 @@ async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPoo
     assert_eq!(same_payment.0, StatusCode::OK, "{}", same_payment.1);
     assert_eq!(id(&same_payment.1), id(&payment));
     let reference = reference(&pool, &payment).await;
-    let amount = 19_000_000;
+    let amount = 190_000;
     let signed = signed_callback(MERCHANT, &reference, amount, "00", "00");
     assert_eq!(
         fixture
@@ -784,7 +834,7 @@ async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPoo
     );
     assert_eq!(fixture.callback(&signed).await["RspCode"], "00");
     let stored_raw: String = sqlx::query_scalar(
-        "SELECT raw_payload->>'rawQuery' FROM payment_events WHERE payment_id=(SELECT id FROM payments WHERE public_id::text=$1)",
+        "SELECT raw_payload->>'rawBody' FROM payment_events WHERE payment_id=(SELECT id FROM payments WHERE public_id::text=$1)",
     )
     .bind(id(&payment))
     .fetch_one(&pool)
@@ -947,7 +997,7 @@ async fn backend_process_issues_tickets_after_simulated_ipn(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (_, booking, payment) = fixture.pending().await;
     let reference = reference(&pool, &payment).await;
-    let callback = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
+    let callback = signed_callback(MERCHANT, &reference, 190_000, "00", "00");
     assert_eq!(fixture.callback(&callback).await["RspCode"], "00");
 
     let socket = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -958,7 +1008,7 @@ async fn backend_process_issues_tickets_after_simulated_ipn(pool: PgPool) {
         Command::new(env!("CARGO_BIN_EXE_medi-cine-backend"))
             .env("BIND_ADDR", bind_addr.to_string())
             .env("DATABASE_URL", database_url.as_str())
-            .env_remove("VNPAY_SANDBOX_VERIFIED")
+            .env_remove("MOCK_GATEWAY_BASE_URL")
             .stdout(Stdio::null())
             .spawn()
             .unwrap(),
@@ -1401,7 +1451,7 @@ async fn late_success_cannot_resell_or_issue_tickets(pool: PgPool) {
     let (_, _, payment) = fixture.pending().await;
     let reference = reference(&pool, &payment).await;
     fixture.clock.set(fixture.initial + TimeDelta::minutes(10));
-    let callback = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
+    let callback = signed_callback(MERCHANT, &reference, 190_000, "00", "00");
     let competing_hold = fixture.hold(OTHER, "next_hold_after_expiry", &fixture.seats);
     let callback = fixture.callback(&callback);
     let (result, callback) = tokio::join!(competing_hold, callback);
@@ -1486,7 +1536,7 @@ async fn late_success_after_resale_waits_for_authorized_refund(pool: PgPool) {
             .callback(&signed_callback(
                 MERCHANT,
                 &next_reference,
-                next_payment["amount"].as_i64().unwrap() * 100,
+                next_payment["amount"].as_i64().unwrap(),
                 "00",
                 "00"
             ))
@@ -1499,7 +1549,7 @@ async fn late_success_after_resale_waits_for_authorized_refund(pool: PgPool) {
             .callback(&signed_callback(
                 MERCHANT,
                 &original_reference,
-                19_000_000,
+                190_000,
                 "00",
                 "00"
             ))
@@ -1595,8 +1645,8 @@ async fn ipn_retries_when_raw_evidence_or_reconciliation_job_cannot_commit(pool:
     let fixture = Fixture::new(&pool).await;
     let (_, _, payment) = fixture.pending().await;
     let reference = reference(&pool, &payment).await;
-    let success = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
-    let conflict = signed_callback(MERCHANT, &reference, 19_000_000, "24", "02");
+    let success = signed_callback(MERCHANT, &reference, 190_000, "00", "00");
+    let conflict = signed_callback(MERCHANT, &reference, 190_000, "24", "02");
     sqlx::raw_sql(
         "CREATE FUNCTION reject_test_ipn_write() RETURNS trigger LANGUAGE plpgsql AS
             $$ BEGIN RAISE EXCEPTION 'simulated IPN persistence failure'; END; $$;
@@ -1652,7 +1702,7 @@ async fn ipn_retries_when_raw_evidence_or_reconciliation_job_cannot_commit(pool:
                 (SELECT count(*) FROM payment_events),
                 (SELECT count(*) FROM outbox_events o JOIN payment_events e
                    ON o.payload->>'evidenceId'=e.public_id::text
-                 WHERE o.event_type='JOB-PAYMENT-RECONCILE' AND e.raw_payload->>'rawQuery'=$2),
+                 WHERE o.event_type='JOB-PAYMENT-RECONCILE' AND e.raw_payload->>'rawBody'=$2),
                 (SELECT count(*) FROM showtime_seats WHERE status='SOLD')
          FROM payments WHERE public_id::text=$1",
     )
@@ -1669,7 +1719,7 @@ async fn callback_retries_after_transaction_rollback(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (_, _, payment) = fixture.pending().await;
     let reference = reference(&pool, &payment).await;
-    let signed = signed_callback(MERCHANT, &reference, 19_000_000, "00", "00");
+    let signed = signed_callback(MERCHANT, &reference, 190_000, "00", "00");
     sqlx::raw_sql(
         "CREATE FUNCTION test_reject_event() RETURNS trigger LANGUAGE plpgsql AS
             $$ BEGIN RAISE EXCEPTION 'test event sink failed'; END; $$;
@@ -1701,7 +1751,7 @@ async fn verified_decline_releases_seats_and_records_the_failure(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, booking, payment) = fixture.pending().await;
     let reference = reference(&pool, &payment).await;
-    let signed = signed_callback(MERCHANT, &reference, 19_000_000, "24", "02");
+    let signed = signed_callback(MERCHANT, &reference, 190_000, "24", "02");
     assert_eq!(fixture.callback(&signed).await["RspCode"], "00");
     let (booking_state, payment_state, hold_state, event, reason, seats): (String, String, String, String, String, i64) =
         sqlx::query_as(

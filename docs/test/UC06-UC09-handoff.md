@@ -92,7 +92,7 @@ Fulfillment nhận đầu vào mô phỏng đã xác minh ở ranh giới dịch
 | OpenAPI/traceability validator | PASS | 66 operation, 82 schema, 504 ví dụ, 20 UC/90 nhánh thay thế/199 scenario; sửa link BE-02 hỏng |
 | Full Cargo/fmt/build/clippy và hai test PostgreSQL từng ignored | PASS | 51 test qua, 0 lỗi, 0 ignored khi chạy `--include-ignored`; rustfmt, build và clippy `-D warnings` qua |
 | Main process `/health`, `/ready` khi DB tốt/lỗi | PASS | Khởi động binary thực ở cổng tạm: health 200 cả hai trường hợp; ready 200 với PostgreSQL và 503 với kết nối lỗi |
-| UI, load/latency NFR, provider IPN/QueryDr/refund thực tế, WSS transport | NOT RUN | Ngoài đợt backend UC06–UC09; không suy diễn từ test giao dịch cục bộ |
+| UI, load/latency NFR, provider IPN/gateway status query/refund thực tế, WSS transport | NOT RUN | Ngoài đợt backend UC06–UC09; không suy diễn từ test giao dịch cục bộ |
 
 ## Tái lập và phần tích hợp tiếp theo
 
@@ -119,7 +119,7 @@ snapshot bằng `export_uc0609_schemas.py --check` khi sửa OpenAPI; chạy kh�
 
 Các HTTP endpoint booking/payment và provider adapter vẫn cần tích hợp với dịch
 vụ giao dịch `acquire_hold`/`apply_verified_success`; hàm fulfillment nội bộ không
-thay thế xác minh chữ ký, merchant, reference và amount của VNPAY. Không đưa hàm
+thay thế xác minh chữ ký, merchant, reference và amount của MOCK_GATEWAY. Không đưa hàm
 này lên endpoint công khai nhận kết quả từ trình duyệt. Q-01/Q-03 vẫn giữ trạng
 thái bằng chứng Sandbox riêng trong báo cáo BE-02. Worker lưu intent WSS nhưng
 chưa có transport phát sự kiện; notification in-app là dữ liệu bền vững cục bộ.

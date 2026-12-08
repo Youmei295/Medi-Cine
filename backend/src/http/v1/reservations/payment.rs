@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use axum::{
     Extension, Json,
-    extract::{ConnectInfo, Path, RawQuery, State},
+    extract::{ConnectInfo, Path, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -18,7 +18,7 @@ use crate::{
         request_id::current_request_id,
         v1_error::ApiError,
     },
-    infrastructure::payment::ProviderResult,
+    infrastructure::payment::{PaymentGatewayClient, ProviderResult},
     jobs::cancellation::queue_refund,
     state::AppState,
 };
@@ -133,13 +133,15 @@ pub(super) async fn initiate(
         && pending.provider_merchant_code.as_deref() == Some(provider.merchant())
     {
         let ip = connect_info.map(|Extension(ConnectInfo(addr))| addr.ip());
-        provider.checkout(
-            &pending.transaction_ref,
-            amount,
-            pending.provider_created_at,
-            pending.expires_at,
-            ip,
-        )
+        provider
+            .initiate_payment(
+                &pending.transaction_ref,
+                amount,
+                pending.provider_created_at,
+                pending.expires_at,
+                ip,
+            )
+            .await
     } else {
         None
     };
@@ -249,9 +251,10 @@ pub(super) async fn read_admin(
     Ok(Json(view(&mut db, &id, None, state.clock.now()).await?))
 }
 
-pub(super) async fn ipn(State(state): State<AppState>, RawQuery(query): RawQuery) -> Response {
+pub(super) async fn webhook(State(state): State<AppState>, body: axum::body::Bytes) -> Response {
+    let query = std::str::from_utf8(&body).unwrap_or_default();
     let result = match state.payment_provider.as_ref() {
-        Some(provider) => match provider.verify(query.as_deref().unwrap_or_default()) {
+        Some(provider) => match provider.verify_webhook_signature(query) {
             Ok(evidence) => apply_ipn(&state, provider.gateway(), provider.merchant(), evidence)
                 .await
                 .unwrap_or("99"),
@@ -298,7 +301,7 @@ async fn apply_ipn(
     apply_evidence(state, gateway, merchant, evidence, false).await
 }
 
-pub(crate) async fn apply_querydr(
+pub(crate) async fn apply_gateway_status(
     state: &AppState,
     gateway: &str,
     merchant: &str,
@@ -307,7 +310,7 @@ pub(crate) async fn apply_querydr(
     match apply_evidence(state, gateway, merchant, evidence, true).await? {
         "00" | "02" => Ok(()),
         _ => Err(ApiError::service_unavailable(
-            "QueryDr no longer matches the stored payment",
+            "gateway status query no longer matches the stored payment",
         )),
     }
 }
@@ -351,7 +354,7 @@ async fn apply_evidence(
          JOIN showtimes st ON st.id=h.showtime_id
          WHERE p.gateway=$1 AND p.transaction_ref=$2 AND p.provider_merchant_code=$3 FOR UPDATE OF p,b,h",
     ).bind(gateway).bind(&evidence.reference).bind(merchant).fetch_one(&mut *tx).await.map_err(database_error)?;
-    if current.amount.checked_mul(100) != Some(evidence.amount_hundredths) {
+    if current.amount != evidence.amount_vnd {
         return Ok("04");
     }
     let now = state.clock.now();
@@ -366,7 +369,7 @@ async fn apply_evidence(
     .bind(&evidence.fingerprint)
     .bind(evidence.outcome)
     .bind(current.amount)
-    .bind(json!({"rawQuery": evidence.raw_query, "fields": evidence.fields}))
+    .bind(json!({"rawBody": evidence.raw_body, "fields": evidence.fields}))
     .bind(now)
     .fetch_optional(&mut *tx)
     .await
@@ -384,11 +387,11 @@ async fn apply_evidence(
     if conflict {
         queue_reconciliation(&mut tx, &current, event_id, now, "PROVIDER_CONFLICT", true).await?;
     } else if authoritative && provider_conflict && current.booking_status == "SUCCESS" {
-        // QueryDr cannot reverse tickets already issued after an earlier verified success.
+        // gateway status query cannot reverse tickets already issued after an earlier verified success.
         // Preserve fulfillment and leave the financial contradiction for manual resolution.
         sqlx::query(
             "UPDATE payments SET verification_status='CONFLICT',reconciliation_status='REQUIRED',
-                resolution_reason='QUERYDR_CONFLICT_AFTER_FULFILLMENT' WHERE id=$1",
+                resolution_reason='GATEWAY_CONFLICT_AFTER_FULFILLMENT' WHERE id=$1",
         )
         .bind(current.payment_id)
         .execute(&mut *tx)
@@ -435,7 +438,7 @@ async fn apply_evidence(
                 }
                 // A verified collection that cannot produce tickets stays attached to the
                 // closed booking. Create a refund intent for separate authorization; this
-                // only queues approval and never calls VNPAY's refund operation.
+                // only queues approval and never calls MOCK_GATEWAY's refund operation.
                 if authoritative || current.verification_status != "CONFLICT" {
                     queue_refund(
                         &mut tx,

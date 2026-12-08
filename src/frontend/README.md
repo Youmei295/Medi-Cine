@@ -39,7 +39,15 @@ from a seat page it shows the movie, showtime and picked seats, then returns the
 Booking review (`/checkout?holdId=…&showtimeId=…`: server quote, discount code,
 confirm dialog before releasing the hold) and the PENDING booking
 (`/bookings/:bookingId`: reference, "Chờ thanh toán", time left to pay; payment
-button shown but inactive, UC04 comes later) complete the UC01 → UC03 flow.
+active **Thanh toán giả lập** button opening the Cloudflare Worker QR checkout)
+complete the booking flow. The Worker posts signed results through ngrok to the
+local backend; the booking page reads authoritative status and tickets from the
+backend. Card entry has been removed. See the
+[Worker + ngrok runbook](../../docs/test/payment-worker-ngrok.md) for setup and checks.
+The phone confirmation page includes **Kịch bản mô phỏng** (7 presets, success
+by default). The desktop QR page keeps polling. Use a new booking for each
+preset and verify backend status/tickets with the
+[payment simulation checklist](../../docs/test/payment-simulation-checklist.md).
 
 ## Staff and Admin area (FE-03)
 

@@ -382,8 +382,8 @@ pub async fn start_demo_payment(pool: &PgPool) {
     sqlx::query(
         "INSERT INTO payments (public_id, booking_id, gateway, transaction_ref,
                                amount, expires_at, session_status, checkout_url)
-         SELECT be02_demo.id($1), id, 'VNPAY', 'TEST-DEMO-pay_demo_01',
-                total_amount, expires_at, 'READY', 'https://vnpay-demo.example.invalid/checkout'
+         SELECT be02_demo.id($1), id, 'MOCK_GATEWAY', 'TEST-DEMO-pay_demo_01',
+                total_amount, expires_at, 'READY', 'https://gateway-demo.example.invalid/checkout'
          FROM bookings WHERE public_id = $2",
     )
     .bind(PAYMENT)

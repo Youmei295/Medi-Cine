@@ -31,7 +31,7 @@ BEGIN
   RETURNING id INTO bid;
 
   INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, expires_at)
-  VALUES (bid, 'VNPAY', 'TX-DOM-EVT-001', 80000, 'SUCCESS', now() + interval '10 minutes')
+  VALUES (bid, 'MOCK_GATEWAY', 'TX-DOM-EVT-001', 80000, 'SUCCESS', now() + interval '10 minutes')
   RETURNING id, public_id INTO pid, p_pub;
 
   -- Valid EVT-PAYMENT-CONFIRMED succeeds

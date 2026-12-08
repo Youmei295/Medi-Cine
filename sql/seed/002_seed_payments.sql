@@ -159,30 +159,30 @@ INSERT INTO payments (
 )
 OVERRIDING SYSTEM VALUE
 VALUES
-  (1, 1, 'VNPAY', 'SEED-VNP-PENDING-001', 65000, 'VND',
+  (1, 1, 'MOCK_GATEWAY', 'SEED-VNP-PENDING-001', 65000, 'VND',
    'PENDING', 'UNKNOWN', 'UNVERIFIED', 'READY',
-   'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=SEED-VNP-PENDING-001',
+   'https://gateway.example.invalid/checkout?providerRef=SEED-VNP-PENDING-001',
    NULL, now() + interval '24 hours', 'NONE', NULL,
    NULL, 'NONE', 0, NULL),
 
-  (2, 2, 'VNPAY', 'SEED-VNP-SUCCESS-002', 58500, 'VND',
+  (2, 2, 'MOCK_GATEWAY', 'SEED-VNP-SUCCESS-002', 58500, 'VND',
    'SUCCESS', 'SUCCESS', 'VERIFIED', 'READY',
-   'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=SEED-VNP-SUCCESS-002',
+   'https://gateway.example.invalid/checkout?providerRef=SEED-VNP-SUCCESS-002',
    now() - interval '115 minutes', now() - interval '110 minutes', 'NONE', NULL,
-   '14500002', 'NONE', 0, '{"vnp_ResponseCode":"00","vnp_TransactionStatus":"00"}'::jsonb),
+   '14500002', 'NONE', 0, '{"responseCode":"00","statusCode":"00"}'::jsonb),
 
-  (3, 3, 'VNPAY', 'SEED-VNP-FAILED-003', 100000, 'VND',
+  (3, 3, 'MOCK_GATEWAY', 'SEED-VNP-FAILED-003', 100000, 'VND',
    'FAILED', 'FAILED', 'VERIFIED', 'READY',
-   'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=SEED-VNP-FAILED-003',
+   'https://gateway.example.invalid/checkout?providerRef=SEED-VNP-FAILED-003',
    NULL, now() - interval '170 minutes', 'NONE', NULL,
-   '14500003', 'NONE', 0, '{"vnp_ResponseCode":"24","vnp_TransactionStatus":"02"}'::jsonb),
+   '14500003', 'NONE', 0, '{"responseCode":"24","statusCode":"02"}'::jsonb),
 
   -- Late verified provider success after booking expiry -> EXPIRED + reconciliation REQUIRED + refund AWAITING_APPROVAL (Q-03)
-  (4, 4, 'VNPAY', 'SEED-VNP-EXPIRED-004', 100000, 'VND',
+  (4, 4, 'MOCK_GATEWAY', 'SEED-VNP-EXPIRED-004', 100000, 'VND',
    'EXPIRED', 'SUCCESS', 'VERIFIED', 'READY',
-   'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_TxnRef=SEED-VNP-EXPIRED-004',
+   'https://gateway.example.invalid/checkout?providerRef=SEED-VNP-EXPIRED-004',
    NULL, now() - interval '230 minutes', 'REQUIRED', 'LATE_SUCCESS_AFTER_EXPIRY',
-   '14500004', 'AWAITING_APPROVAL', 0, '{"vnp_ResponseCode":"00","vnp_TransactionStatus":"00"}'::jsonb)
+   '14500004', 'AWAITING_APPROVAL', 0, '{"responseCode":"00","statusCode":"00"}'::jsonb)
 ON CONFLICT (id) DO UPDATE SET
   booking_id            = EXCLUDED.booking_id,
   gateway               = EXCLUDED.gateway,
@@ -212,13 +212,13 @@ INSERT INTO payment_events (
 OVERRIDING SYSTEM VALUE
 VALUES
   (1, 2, '14500002', repeat('2', 64), 'SUCCESS', 58500,  'VND',
-   '{"vnp_TxnRef":"SEED-VNP-SUCCESS-002","vnp_ResponseCode":"00","vnp_TransactionStatus":"00"}'::jsonb,
+   '{"providerRef":"SEED-VNP-SUCCESS-002","responseCode":"00","statusCode":"00"}'::jsonb,
    now() - interval '115 minutes'),
   (2, 3, '14500003', repeat('3', 64), 'FAILED',  100000, 'VND',
-   '{"vnp_TxnRef":"SEED-VNP-FAILED-003","vnp_ResponseCode":"24","vnp_TransactionStatus":"02"}'::jsonb,
+   '{"providerRef":"SEED-VNP-FAILED-003","responseCode":"24","statusCode":"02"}'::jsonb,
    now() - interval '175 minutes'),
   (3, 4, '14500004', repeat('4', 64), 'SUCCESS', 100000, 'VND',
-   '{"vnp_TxnRef":"SEED-VNP-EXPIRED-004","vnp_ResponseCode":"00","vnp_TransactionStatus":"00"}'::jsonb,
+   '{"providerRef":"SEED-VNP-EXPIRED-004","responseCode":"00","statusCode":"00"}'::jsonb,
    now() - interval '225 minutes')
 ON CONFLICT (id) DO UPDATE SET
   payment_id          = EXCLUDED.payment_id,
@@ -249,7 +249,7 @@ SELECT setval(pg_get_serial_sequence('tickets', 'id'), GREATEST((SELECT MAX(id) 
 INSERT INTO refunds (id, payment_id, processed_by, amount, reason, status)
 OVERRIDING SYSTEM VALUE
 VALUES
-  (1, 4, NULL, 100000, 'Late VNPAY success after booking expiry (Q-03)', 'AWAITING_APPROVAL')
+  (1, 4, NULL, 100000, 'Late MOCK_GATEWAY success after booking expiry (Q-03)', 'AWAITING_APPROVAL')
 ON CONFLICT (id) DO UPDATE SET
   payment_id         = EXCLUDED.payment_id,
   processed_by       = EXCLUDED.processed_by,

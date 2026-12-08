@@ -510,7 +510,7 @@ async fn pg_uc13_reports_includes_conflict_and_reconciliation_required_in_pendin
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, reconciliation_status, expires_at) VALUES ($1, 'VNPAY', 'TX-UC13-1', 100000, 'SUCCESS', 'VERIFIED', 'SUCCESS', 'NONE', $2)",
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, reconciliation_status, expires_at) VALUES ($1, 'MOCK_GATEWAY', 'TX-UC13-1', 100000, 'SUCCESS', 'VERIFIED', 'SUCCESS', 'NONE', $2)",
     )
     .bind(b1)
     .bind(now + Duration::minutes(10))
@@ -556,7 +556,7 @@ async fn pg_uc13_reports_includes_conflict_and_reconciliation_required_in_pendin
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, reconciliation_status, expires_at) VALUES ($1, 'VNPAY', 'TX-UC13-2', 100000, 'FAILED', 'CONFLICT', 'UNKNOWN', 'REQUIRED', $2)",
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, reconciliation_status, expires_at) VALUES ($1, 'MOCK_GATEWAY', 'TX-UC13-2', 100000, 'FAILED', 'CONFLICT', 'UNKNOWN', 'REQUIRED', $2)",
     )
     .bind(b2)
     .bind(now + Duration::minutes(10))
@@ -705,7 +705,7 @@ async fn pg_uc16_notification_event_worker_and_reminder_job(pool: sqlx::PgPool) 
     .await
     .unwrap();
     let p1_pub: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, expires_at) VALUES ($1, 'VNPAY', 'TX-UC16-1', 90000, 'SUCCESS', 'VERIFIED', 'SUCCESS', $2) RETURNING public_id",
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, expires_at) VALUES ($1, 'MOCK_GATEWAY', 'TX-UC16-1', 90000, 'SUCCESS', 'VERIFIED', 'SUCCESS', $2) RETURNING public_id",
     )
     .bind(b1)
     .bind(now + Duration::minutes(10))
@@ -768,7 +768,7 @@ async fn pg_uc16_notification_event_worker_and_reminder_job(pool: sqlx::PgPool) 
     .await
     .unwrap();
     let p2_pub: uuid::Uuid = sqlx::query_scalar(
-        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, expires_at) VALUES ($1, 'VNPAY', 'TX-UC16-2', 90000, 'FAILED', 'VERIFIED', 'FAILED', $2) RETURNING public_id",
+        "INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, verification_status, provider_outcome, expires_at) VALUES ($1, 'MOCK_GATEWAY', 'TX-UC16-2', 90000, 'FAILED', 'VERIFIED', 'FAILED', $2) RETURNING public_id",
     )
     .bind(b2)
     .bind(now + Duration::minutes(10))

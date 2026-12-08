@@ -245,7 +245,7 @@ async fn payment_fixture(
     let quote:i64=sqlx::query_scalar("INSERT INTO quotes(hold_id,showtime_id,pricing_version,subtotal,total_amount,snapshot,created_at,expires_at) SELECT id,showtime_id,1,200000,200000,'{}',created_at,expires_at FROM seat_holds WHERE id=$1 RETURNING id").bind(hold).fetch_one(pool).await.unwrap();
     let booking:i64=sqlx::query_scalar("INSERT INTO bookings(user_id,subtotal,total_amount,hold_id,quote_id,quote_snapshot,created_at,expires_at) SELECT user_id,200000,200000,id,$2,'{}',created_at,expires_at FROM seat_holds WHERE id=$1 RETURNING id").bind(hold).bind(quote).fetch_one(pool).await.unwrap();
     sqlx::query("INSERT INTO booking_items(booking_id,showtime_seat_id,price,unit_price) SELECT $1,id,100000,100000 FROM showtime_seats WHERE held_hold_id=$2").bind(booking).bind(hold).execute(pool).await.unwrap();
-    let payment:Uuid=sqlx::query_scalar("INSERT INTO payments(booking_id,gateway,transaction_ref,amount,expires_at) SELECT id,'VNPAY',$2,total_amount,expires_at FROM bookings WHERE id=$1 RETURNING public_id").bind(booking).bind(Uuid::new_v4().to_string()).fetch_one(pool).await.unwrap();
+    let payment:Uuid=sqlx::query_scalar("INSERT INTO payments(booking_id,gateway,transaction_ref,amount,expires_at) SELECT id,'MOCK_GATEWAY',$2,total_amount,expires_at FROM bookings WHERE id=$1 RETURNING public_id").bind(booking).bind(Uuid::new_v4().to_string()).fetch_one(pool).await.unwrap();
     (payment, booking, sh)
 }
 

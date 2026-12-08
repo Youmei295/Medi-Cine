@@ -1,0 +1,223 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { Booking, Payment } from '../src/types/api'
+import { renderCheckout } from '../../../mock-payment-gateway/src/checkout.js'
+
+const bookingId = 'bkg_payment_ui_01'
+const paymentId = 'pay_payment_ui_01'
+const customer = { id: 'usr_customer_ui', displayName: 'Khách thử nghiệm', email: 'customer@example.invalid', role: 'CUSTOMER', active: true }
+
+async function fixture(page: Page, options: { existing?: boolean; result?: 'ready' | 'unavailable' | 'network' | 'expired'; foreign?: boolean; expired?: boolean; checkoutUrl?: string; gatewayUi?: boolean } = {}) {
+  const now = new Date().toISOString()
+  const expires = new Date(Date.now() + (options.expired ? -60000 : 600000)).toISOString()
+  const booking: Booking = {
+    id: bookingId, holdId: 'hold_payment_ui', status: options.expired ? 'EXPIRED' : 'PENDING',
+    paymentStatus: options.existing ? 'PENDING' : null, paymentId: options.existing ? paymentId : null,
+    quoteSnapshot: { movieTitle: 'Phim thử nghiệm', roomName: 'Phòng 1', startsAt: new Date(Date.now() + 86400000).toISOString(),
+      showtimeId: 'show_payment_ui', seatLabel: 'A1, A2', subtotal: 200000, discount: 10000, total: 190000 },
+    serverTime: now, expiresAt: expires, remainingSeconds: 600, createdAt: now, failureReason: null,
+    ticketIssuanceStatus: 'NOT_REQUESTED', resolutionStatus: 'NONE', showtimeStatus: 'ACTIVE',
+  }
+  const payment: Payment = {
+    id: paymentId, bookingId, status: 'PENDING', providerOutcome: 'UNKNOWN', verificationStatus: 'UNVERIFIED',
+    sessionStatus: 'READY', checkoutUrl: options.checkoutUrl ?? 'https://checkout.example.test/checkout?providerRef=same-reference',
+    amount: 190000, currency: 'VND', serverTime: now, expiresAt: expires,
+    reconciliationStatus: 'NONE', resolutionReason: null, refundStatus: 'NONE', refundedAmount: 0,
+  }
+  const posts: { key: string | undefined; body: unknown }[] = []
+  let bookingOffline = false
+  let nextResult = options.result ?? 'ready'
+  await page.addInitScript(() => sessionStorage.setItem('medi-cine.access-token', 'ui-test-session'))
+  await page.context().route('https://checkout.example.test/**', route => {
+    if (options.gatewayUi) {
+      if (new URL(route.request().url()).pathname === '/checkout/status') return route.fulfill({ json: {
+        statusCode: payment.status === 'SUCCESS' ? '00' : '01', submitted: payment.status === 'SUCCESS',
+        acknowledged: payment.status === 'SUCCESS', serverTime: new Date().toISOString(), expiresAt: expires,
+      } })
+      return route.fulfill({ contentType: 'text/html', body: renderCheckout(
+        { providerRef: 'same-reference', amount: payment.amount, expiresAt: expires },
+        { accountId: 'medi-cine', providerRef: 'same-reference', action: 'checkout-session', expiresAt: expires, signature: 'test-only' },
+        'https://checkout.example.test',
+      ) })
+    }
+    return route.fulfill({ contentType: 'text/html', body: '<h1>Mock checkout</h1><p>Success</p>' })
+  })
+  await page.route('**/api/v1/**', async route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const fulfill = (json: unknown, status = 200) => route.fulfill({ status, json })
+    if (path === '/api/v1/auth/session') return fulfill({ user: customer, expiresAt: new Date(Date.now() + 3600000).toISOString() })
+    if (path === '/api/v1/capabilities') return fulfill({ aiEnabled: false, pushEnabled: false, holdTtlSeconds: 600, maxSeatsPerHold: 8, admissionPolicyConfigured: true, ageRatings: [] })
+    if (path === `/api/v1/bookings/${bookingId}`) {
+      if (options.foreign) return fulfill({ code: 'RESOURCE_NOT_FOUND', message: 'Not found', requestId: 'req_ui_01', details: [] }, 404)
+      if (bookingOffline) return fulfill({ code: 'SERVICE_UNAVAILABLE', message: 'offline', requestId: 'req_ui_02', details: [] }, 503)
+      return fulfill({ ...booking, serverTime: new Date().toISOString() })
+    }
+    if (path === `/api/v1/payments/${paymentId}`) return fulfill({ ...payment, serverTime: new Date().toISOString() })
+    if (path === `/api/v1/bookings/${bookingId}/payments` && req.method() === 'POST') {
+      expect(req.headers().authorization).toBe('Bearer ui-test-session')
+      posts.push({ key: req.headers()['idempotency-key'], body: req.postDataJSON() })
+      if (nextResult === 'network') return route.abort('failed')
+      if (nextResult === 'expired') {
+        booking.status = 'EXPIRED'
+        payment.status = 'EXPIRED'
+      }
+      booking.paymentId = paymentId
+      booking.paymentStatus = 'PENDING'
+      payment.sessionStatus = nextResult === 'unavailable' ? 'UNAVAILABLE' : 'READY'
+      payment.checkoutUrl = nextResult === 'unavailable' ? null : 'https://checkout.example.test/checkout?providerRef=same-reference'
+      return fulfill(payment, nextResult === 'unavailable' ? 202 : 201)
+    }
+    return fulfill({ code: 'UNEXPECTED_TEST_REQUEST', path }, 500)
+  })
+  await page.goto(`/bookings/${bookingId}`)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(options.foreign ? 'Không tìm thấy đơn đặt vé' : bookingId)
+  return { booking, payment, posts, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' } }
+}
+
+test('opens checkout once with authentication and idempotency, then trusts backend success only', async ({ page, context }) => {
+  const f = await fixture(page)
+  await expect(page.getByRole('button', { name: 'Thanh toán giả lập', exact: true })).toBeEnabled()
+  await page.screenshot({ path: 'test-results/payment-pending-desktop.png', fullPage: true })
+  const popup = context.waitForEvent('page')
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  const checkout = await popup
+  await expect(checkout).toHaveURL(/checkout\.example\.test\/checkout/)
+  await expect(checkout.getByText('Success')).toBeVisible()
+  expect(f.posts).toHaveLength(1)
+  expect(f.posts[0].key).toMatch(/^payment_/)
+  expect(f.posts[0].body).toEqual({})
+  await page.bringToFront()
+  await expect(page.getByRole('link', { name: 'Xem vé điện tử' })).toHaveCount(0)
+  await expect(page.getByText('Chờ thanh toán', { exact: true })).toBeVisible()
+  f.booking.status = 'SUCCESS'
+  f.booking.ticketIssuanceStatus = 'PENDING'
+  f.payment.status = 'SUCCESS'
+  await checkout.bringToFront()
+  await page.bringToFront()
+  await expect(page.getByText('Đã thanh toán', { exact: true })).toBeVisible({ timeout: 8000 })
+  await expect(page.getByRole('link', { name: 'Xem vé điện tử' })).toHaveAttribute('href', `/bookings/${bookingId}/tickets`)
+  await page.screenshot({ path: 'test-results/payment-success-desktop.png', fullPage: true })
+})
+
+test('reuses an existing ready checkout without another initiation', async ({ page }) => {
+  const f = await fixture(page, { existing: true })
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toHaveAttribute('target', '_blank')
+  expect(f.posts).toHaveLength(0)
+})
+
+for (const existing of [false, true]) {
+  test(`gateway return focuses original booking and closes only on click (${existing ? 'existing' : 'new'} checkout)`, async ({ page, context }) => {
+    const f = await fixture(page, { existing, gatewayUi: true })
+    const popup = context.waitForEvent('page')
+    if (existing) await page.getByRole('link', { name: /Mở trang thanh toán giả lập/ }).click()
+    else await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+    const checkout = await popup
+    await expect(checkout).toHaveURL(/checkout\.example\.test\/checkout.*#mediCineReturn=/)
+    expect(await checkout.evaluate(() => window.opener)).toBeNull()
+    f.payment.status = 'SUCCESS'
+    f.booking.status = 'SUCCESS'
+    f.booking.ticketIssuanceStatus = 'PENDING'
+    await expect(checkout.getByRole('heading', { name: 'Đã gửi kết quả đến Medi-Cine', exact: true })).toBeVisible({ timeout: 8000 })
+    expect(checkout.isClosed()).toBe(false)
+    await checkout.screenshot({ path: 'test-results/payment-return-result.png', fullPage: true })
+    await checkout.getByRole('button', { name: 'Quay lại Medi-Cine để xem vé', exact: true }).click()
+    await expect.poll(() => checkout.isClosed()).toBe(true)
+    await expect(page).toHaveURL(new RegExp(`/bookings/${bookingId}$`))
+    await expect(page.getByText('Đã thanh toán', { exact: true })).toBeVisible({ timeout: 8000 })
+    await expect(page.getByRole('link', { name: 'Xem vé điện tử' })).toBeVisible()
+  })
+}
+
+test('202 uncertainty retries session creation with a new key on the same booking', async ({ page, context }) => {
+  const f = await fixture(page, { result: 'unavailable' })
+  const popup = context.waitForEvent('page')
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  const tab = await popup
+  await expect.poll(() => tab.isClosed()).toBe(true)
+  await expect(page.getByText(/Cổng thanh toán chưa sẵn sàng/)).toBeVisible()
+  f.ready()
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toBeVisible()
+  expect(f.posts).toHaveLength(2)
+  expect(f.posts[0].key).not.toBe(f.posts[1].key)
+})
+
+test('network uncertainty retries the exact request key and never claims payment failed', async ({ page }) => {
+  const f = await fixture(page, { result: 'network' })
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('Chưa xác định được kết quả mở thanh toán')
+  await expect(page.getByText('Thanh toán thất bại', { exact: true })).toHaveCount(0)
+  f.ready()
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toBeVisible()
+  expect(f.posts).toHaveLength(2)
+  expect(f.posts[0].key).toBe(f.posts[1].key)
+})
+
+test('a blocked popup leaves a manual checkout link', async ({ page }) => {
+  await page.addInitScript(() => { window.open = () => null })
+  await fixture(page)
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toBeVisible()
+  await expect(page.getByText(/Trang thanh toán đã sẵn sàng/)).toBeVisible()
+})
+
+test('polls backend without interaction and preserves pending state during a read outage', async ({ page }) => {
+  const f = await fixture(page)
+  f.offline()
+  await expect(page.getByRole('alert')).toContainText('Chưa cập nhật được trạng thái mới nhất', { timeout: 8000 })
+  await expect(page.getByText('Chờ thanh toán', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Xem vé điện tử' })).toHaveCount(0)
+})
+
+test('background polling updates a decline and removes checkout', async ({ page }) => {
+  const f = await fixture(page, { existing: true })
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toBeVisible()
+  f.booking.status = 'FAILED'
+  f.payment.status = 'FAILED'
+  await expect(page.getByRole('heading', { name: /thanh toán không thành công/ })).toBeVisible({ timeout: 8000 })
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Xem vé điện tử' })).toHaveCount(0)
+})
+
+test('expired late collection shows reconciliation, never a paid booking or checkout', async ({ page }) => {
+  const f = await fixture(page)
+  f.booking.status = 'EXPIRED'
+  f.booking.paymentProviderOutcome = 'SUCCESS'
+  await page.getByRole('button', { name: 'Cập nhật trạng thái', exact: true }).click()
+  await expect(page.getByText(/Khoản thanh toán được ghi nhận sau thời hạn/)).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Xem vé điện tử' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Thanh toán giả lập', exact: true })).toHaveCount(0)
+})
+
+test('foreign booking cannot initiate payment', async ({ page }) => {
+  const f = await fixture(page, { foreign: true })
+  await expect(page.getByRole('heading', { name: 'Không tìm thấy đơn đặt vé' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Thanh toán giả lập', exact: true })).toHaveCount(0)
+  expect(f.posts).toHaveLength(0)
+})
+
+test('mobile layout keeps payment controls within the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fixture(page)
+  await expect(page.getByRole('button', { name: 'Thanh toán giả lập', exact: true })).toBeEnabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: 'test-results/payment-pending-mobile.png', fullPage: true })
+})
+
+test('an unsafe checkout URL is never rendered as a link', async ({ page }) => {
+  await fixture(page, { existing: true, checkoutUrl: 'javascript:alert(1)' })
+  await expect(page.getByRole('button', { name: 'Thanh toán giả lập', exact: true })).toBeEnabled()
+  await expect(page.getByRole('link', { name: /Mở trang thanh toán giả lập/ })).toHaveCount(0)
+})
+
+test('expiry during initiation closes the placeholder and offers new seats instead of payment', async ({ page, context }) => {
+  const f = await fixture(page, { result: 'expired' })
+  const popup = context.waitForEvent('page')
+  await page.getByRole('button', { name: 'Thanh toán giả lập', exact: true }).click()
+  const tab = await popup
+  await expect.poll(() => tab.isClosed()).toBe(true)
+  await expect(page.getByRole('heading', { name: /đã hết hạn thanh toán/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Chọn ghế lại' })).toBeVisible()
+  expect(f.posts).toHaveLength(1)
+})

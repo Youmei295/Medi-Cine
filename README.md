@@ -1,6 +1,9 @@
 # MEDI-CINE
 
-Medi-Cine is a student project for cinema ticket booking and operations. The target workflows cover browsing movies and showtimes, reserving seats, paying through VNPAY Sandbox, retrieving e-tickets, and checking guests in at the cinema.
+Current payment demo: Cloudflare Worker hosts QR-only checkout; ngrok forwards signed
+webhooks to the local Rust backend. Start with the [Worker + ngrok runbook](docs/test/payment-worker-ngrok.md).
+
+Medi-Cine is a student project for cinema ticket booking and operations. The target workflows cover browsing movies and showtimes, reserving seats, paying through Mock Payment Gateway, retrieving e-tickets, and checking guests in at the cinema.
 
 Developed by Group 04. The database uses PostgreSQL 16, with the v6 schema and subsequent API alignment migrations in `sql/migrations/`.
 
@@ -28,7 +31,7 @@ For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with 
 
 The `/admin/movies`, `/admin/rooms` and `/admin/showtimes` collections implement versioned management with durable idempotency and audit. Room layouts retain surviving seat IDs and immutable historical snapshots. Showtime cancellation requires the separate `SHOWTIME_CANCEL` grant and a current impact token. The process runs a PostgreSQL cancellation worker; failed transactions retry without losing the durable job.
 
-Public `GET /movies`, `/movies/{id}`, `/showtimes` and `/showtimes/{id}` use the `/api/v1` base and contract page shapes. BE-04 discovery acceptance now runs by default. [UC06–UC09 evidence](docs/test/UC06-UC09-handoff.md) records the shared-build results. Provider IPN/QueryDr, gateway refunds, WSS delivery and the remaining booking/payment HTTP endpoints remain separate integration work.
+Public `GET /movies`, `/movies/{id}`, `/showtimes` and `/showtimes/{id}` use the `/api/v1` base and contract page shapes. BE-04 discovery acceptance now runs by default. [UC06–UC09 evidence](docs/test/UC06-UC09-handoff.md) records the shared-build results. Provider IPN/gateway status query, gateway refunds, WSS delivery and the remaining booking/payment HTTP endpoints remain separate integration work.
 
 UC01 has a shared HTTP acceptance matrix for isolated SQLx tests and the integrated executable. These Cargo tests also require Python with PyYAML and jsonschema (`PYTHON` may select the interpreter). See [UC01 verification](docs/test/UC01-handoff.md) and run `python scripts/check_uc01_build.py` against the dedicated test PostgreSQL container.
 
@@ -207,3 +210,29 @@ The frontend stores only the `accessToken` in the tab's `sessionStorage`. The to
 ## License
 
 This project is for educational purposes.
+
+## Mock Payment Gateway
+
+UC04 uses a Cloudflare Worker for checkout, signed webhook, payment polling and
+approved full refunds. Set `MOCK_GATEWAY_BASE_URL` and
+`MOCK_GATEWAY_WEBHOOK_SECRET` in backend `.env`. The base URL is
+`https://medi-cine-mock-payment-gateway.medi-cine.workers.dev/`; use the same secret
+in the Worker. Run `ngrok http 3000` for the local backend and set the Worker
+`BACKEND_WEBHOOK_URL` to the ngrok HTTPS origin plus the webhook path. Redeploy
+the Worker whenever that destination changes. See the
+[operating runbook](docs/test/payment-worker-ngrok.md) for exact steps and checks.
+See [deploy/local setup, scenario controls and replay](mock-payment-gateway/README.md)
+and [verification evidence](docs/test/mock-gateway-handoff.md).
+The webhook is now `POST /api/v1/integrations/payments/gateway/webhook` with JSON,
+HMAC-SHA256 and integer VND. Other payment operation IDs and paths are unchanged.
+
+The customer booking page now has an active **Thanh toán giả lập** action. Checkout
+opens in a separate tab showing QR immediately, with no card-entry option. Scan
+and confirm on the phone, or continue on the same device. The confirmation page
+has a collapsed **Kịch bản mô phỏng** selector: success (default), failure, timeout,
+delay, late success, duplicate and conflict. Choose a preset before confirming;
+use a new booking for each case. See the
+[7-case checklist and expected results](docs/test/payment-simulation-checklist.md).
+Returning to the booking
+page refreshes the server result
+and offers electronic tickets after SUCCESS. See [frontend payment verification](docs/test/frontend-payment-handoff.md).
