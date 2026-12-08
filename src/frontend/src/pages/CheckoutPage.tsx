@@ -27,7 +27,9 @@ import type { SeatPageState } from '../lib/seatPageState'
  * (createBooking) and opens screen 5b; payment itself is UC04.
  */
 
-type Phase = 'loading' | 'ready' | 'expired' | 'forbidden' | 'error'
+// verifying: the local countdown reached 0 and the server is asked what happened to the hold.
+// uncertain: that question got no answer; nothing is claimed about the seats or a booking.
+type Phase = 'loading' | 'ready' | 'verifying' | 'uncertain' | 'expired' | 'forbidden' | 'error'
 type CodeResult = { tone: 'ok' | 'error'; text: string } | null
 
 const CODE_PATTERN = /^[A-Z0-9_-]{1,40}$/
@@ -153,10 +155,71 @@ function Checkout() {
     }
   }, [holdId, navigate, attempt, verifySession])
 
-  const onExpired = useCallback(() => setPhase('expired'), [])
-  const remaining = useCountdown(effectivePhase === 'ready' ? (hold?.expiresAt ?? null) : null, hold?.serverTime ?? null, onExpired)
+  // The countdown is only a local estimate (D4): a booking may have been created by a request
+  // whose answer was lost. Ask the server before saying the seats were returned.
+  const verifyRef = useRef<AbortController | null>(null)
+  useEffect(() => () => verifyRef.current?.abort(), [])
+  const verifyExpiry = useCallback(() => {
+    if (!holdId) return
+    verifyRef.current?.abort()
+    const controller = new AbortController()
+    verifyRef.current = controller
+    setPhase('verifying')
+    getHold(holdId, controller.signal)
+      .then((h) => {
+        if (controller.signal.aborted) return
+        if (h.bookingId) return navigate(`/bookings/${h.bookingId}`, { replace: true })
+        if (h.status === 'ACTIVE' && h.remainingSeconds > 0) {
+          // The local clock ran ahead of the server: keep going with the server's time.
+          setHold(h)
+          setPhase('ready')
+          return
+        }
+        setPhase('expired')
+      })
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return
+        const err = e instanceof ApiHttpError && !e.network ? e : null
+        if (err && (err.status === 401 || err.body.code === 'UNAUTHENTICATED' || err.body.code === 'AUTH_REQUIRED')) {
+          void verifySession(true)
+        } else if (err && (err.status === 404 || err.body.code === 'HOLD_EXPIRED' || err.body.code === 'RESOURCE_NOT_FOUND')) {
+          setPhase('expired')
+        } else if (err && err.status === 403) {
+          setPhase('forbidden')
+        } else {
+          setPhase('uncertain')
+        }
+      })
+  }, [holdId, navigate, verifySession])
+  const remaining = useCountdown(effectivePhase === 'ready' ? (hold?.expiresAt ?? null) : null, hold?.serverTime ?? null, verifyExpiry)
 
   if (effectivePhase === 'loading') return <Shell><CheckoutSkeleton /></Shell>
+  if (effectivePhase === 'verifying')
+    return (
+      <Shell>
+        <div role="status" className="mt-4 max-w-prose rounded-panel border border-aisle bg-wall p-6">
+          <h1 className="text-step-2 font-semibold">Đang kiểm tra lượt giữ ghế</h1>
+          <p className="mt-2 text-dust">Thời gian giữ ghế vừa hết. Đang hỏi máy chủ xem đơn đặt vé đã được tạo hay ghế đã được trả lại…</p>
+        </div>
+      </Shell>
+    )
+  if (effectivePhase === 'uncertain')
+    return (
+      <Shell>
+        <Problem title="Chưa xác định được kết quả">
+          <p className="mt-2 text-dust">
+            Thời gian giữ ghế đã hết nhưng chưa kết nối được máy chủ, nên chưa biết đơn đặt vé đã được tạo hay chưa. Hãy kiểm tra
+            lại, hoặc xem trong "Vé của tôi" trước khi đặt lại để tránh đặt trùng.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <button type="button" onClick={verifyExpiry} className={PRIMARY}>
+              Kiểm tra lại
+            </button>
+            <Link to="/bookings" className={TEXT_LINK}>Mở Vé của tôi</Link>
+          </div>
+        </Problem>
+      </Shell>
+    )
   if (effectivePhase === 'expired')
     return (
       <Shell>
