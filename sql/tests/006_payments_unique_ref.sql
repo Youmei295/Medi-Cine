@@ -29,7 +29,7 @@ BEGIN
   RETURNING id INTO bid1;
 
   INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, expires_at)
-  VALUES (bid1, 'VNPAY', 'TX-DUP-001', 50000, 'PENDING', now() + interval '10 minutes');
+  VALUES (bid1, 'MOCK_GATEWAY', 'TX-DUP-001', 50000, 'PENDING', now() + interval '10 minutes');
 
   INSERT INTO seat_holds (user_id, showtime_id, status, expires_at)
   VALUES (uid, sid, 'CONSUMED', now() + interval '10 minutes')
@@ -45,7 +45,7 @@ BEGIN
 
   BEGIN
     INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, expires_at)
-    VALUES (bid2, 'VNPAY', 'TX-DUP-001', 50000, 'PENDING', now() + interval '10 minutes');
+    VALUES (bid2, 'MOCK_GATEWAY', 'TX-DUP-001', 50000, 'PENDING', now() + interval '10 minutes');
   EXCEPTION
     WHEN unique_violation THEN
       rejected := true;

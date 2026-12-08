@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "medi-cine-mock-payment-gateway",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-06",
+  "durable_objects": {
+    "bindings": [{ "name": "PAYMENTS", "class_name": "GatewayPayment" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GatewayPayment"] }],
+  "vars": { "BACKEND_WEBHOOK_URL": "https://external-prologue-uphill.ngrok-free.dev/api/v1/integrations/payments/gateway/webhook" }
+}

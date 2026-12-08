@@ -29,12 +29,12 @@ BEGIN
   RETURNING id INTO bid;
 
   INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, expires_at)
-  VALUES (bid, 'VNPAY', 'TX-ONE-PAY-001', 80000, 'PENDING', now() + interval '10 minutes')
+  VALUES (bid, 'MOCK_GATEWAY', 'TX-ONE-PAY-001', 80000, 'PENDING', now() + interval '10 minutes')
   RETURNING id INTO pid;
 
   BEGIN
     INSERT INTO payments (booking_id, gateway, transaction_ref, amount, status, expires_at)
-    VALUES (bid, 'VNPAY', 'TX-ONE-PAY-002', 80000, 'PENDING', now() + interval '10 minutes');
+    VALUES (bid, 'MOCK_GATEWAY', 'TX-ONE-PAY-002', 80000, 'PENDING', now() + interval '10 minutes');
   EXCEPTION
     WHEN unique_violation THEN
       rejected_pay := true;
@@ -45,11 +45,11 @@ BEGIN
   END IF;
 
   INSERT INTO payment_events (payment_id, provider_txn_no, payload_fingerprint, outcome, amount, raw_payload, occurred_at)
-  VALUES (pid, 'VNP123', fp, 'SUCCESS', 80000, '{"vnp_ResponseCode":"00"}'::jsonb, now());
+  VALUES (pid, 'VNP123', fp, 'SUCCESS', 80000, '{"responseCode":"00"}'::jsonb, now());
 
   BEGIN
     INSERT INTO payment_events (payment_id, provider_txn_no, payload_fingerprint, outcome, amount, raw_payload, occurred_at)
-    VALUES (pid, 'VNP123', fp, 'SUCCESS', 80000, '{"vnp_ResponseCode":"00"}'::jsonb, now());
+    VALUES (pid, 'VNP123', fp, 'SUCCESS', 80000, '{"responseCode":"00"}'::jsonb, now());
   EXCEPTION
     WHEN unique_violation THEN
       rejected_ipn := true;
@@ -61,7 +61,7 @@ BEGIN
 
   -- Distinct conflicting fingerprint for the same payment IS allowed (for reconciliation)
   INSERT INTO payment_events (payment_id, provider_txn_no, payload_fingerprint, outcome, amount, raw_payload, occurred_at)
-  VALUES (pid, 'VNP124', repeat('b', 64), 'FAILED', 80000, '{"vnp_ResponseCode":"24"}'::jsonb, now());
+  VALUES (pid, 'VNP124', repeat('b', 64), 'FAILED', 80000, '{"responseCode":"24"}'::jsonb, now());
 END;
 $$;
 

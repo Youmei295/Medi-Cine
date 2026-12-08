@@ -1,5 +1,6 @@
 import { Suspense, useId, useState, type FormEvent } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
+import AssistantChatWidget from '../components/assistant/AssistantChatWidget'
 import { useSession } from '../lib/session'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 
@@ -92,6 +93,7 @@ export default function RootLayout() {
           <Outlet />
         </Suspense>
       </main>
+      <AssistantChatWidget />
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>

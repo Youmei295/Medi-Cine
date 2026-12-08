@@ -1,0 +1,670 @@
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useLocation } from 'react-router'
+import { askAssistantApi } from '../../api/assistant'
+import { ApiHttpError } from '../../api/client'
+import { getMovieApi, getShowtimeApi } from '../../api/discovery'
+import { useCapabilities } from '../../lib/capabilities'
+import { formatDuration, formatTime, formatWeekdayDay } from '../../lib/format'
+import type { Movie, Showtime } from '../../types/api'
+import AgeBadge from '../movie/AgeBadge'
+import { Button, LinkButton, Notice } from '../ui'
+
+const MAX_QUERY_LENGTH = 1000
+const MAX_STORED_MESSAGES = 40
+const STORAGE_KEY = 'medicine.assistant.thread.v1'
+
+const EXAMPLE_PROMPTS = [
+  'Phim đang chiếu nào hay tối nay?',
+  'Gợi ý phim hành động hoặc khoa học viễn tưởng',
+  'Phim nhẹ nhàng phù hợp đi xem cuối tuần',
+  'Phim phù hợp xem cùng gia đình',
+] as const
+
+interface HydratedRecommendation {
+  movieId: string
+  showtimeId: string | null
+  reason: string
+  movie: Movie | null
+  showtime: Showtime | null
+}
+
+interface AssistantErrorState {
+  tone: 'warning' | 'info'
+  title: string
+  detail: string
+  showCatalogueFallback: boolean
+}
+
+type ChatMessage =
+  | {
+      id: string
+      role: 'user'
+      text: string
+    }
+  | {
+      id: string
+      role: 'assistant'
+      message: string
+      recommendations: HydratedRecommendation[]
+      error?: AssistantErrorState
+    }
+
+function isDiscoveryRoute(pathname: string): boolean {
+  return pathname === '/' || pathname === '/movies' || /^\/movies\/[^/]+$/.test(pathname)
+}
+
+function createMessageId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function loadStoredMessages(): ChatMessage[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const valid: ChatMessage[] = []
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue
+      const record = item as Record<string, unknown>
+      if (typeof record.id !== 'string') continue
+      if (record.role === 'user' && typeof record.text === 'string') {
+        valid.push({ id: record.id, role: 'user', text: record.text })
+      } else if (
+        record.role === 'assistant' &&
+        typeof record.message === 'string' &&
+        Array.isArray(record.recommendations)
+      ) {
+        valid.push(item as ChatMessage)
+      }
+    }
+    return valid.slice(-MAX_STORED_MESSAGES)
+  } catch {
+    return []
+  }
+}
+
+function saveStoredMessages(messages: ChatMessage[]) {
+  if (typeof window === 'undefined') return
+  try {
+    if (messages.length === 0) {
+      window.sessionStorage.removeItem(STORAGE_KEY)
+    } else {
+      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-MAX_STORED_MESSAGES)))
+    }
+  } catch {
+    /* Ignore quota / private-mode storage errors so chat remains usable in memory. */
+  }
+}
+
+function mapAssistantError(err: unknown): AssistantErrorState {
+  if (err instanceof ApiHttpError) {
+    switch (err.body.code) {
+      case 'ASSISTANT_QUERY_UNSUPPORTED':
+        return {
+          tone: 'warning',
+          title: 'Trợ lý chỉ hỗ trợ gợi ý phim và suất chiếu',
+          detail:
+            'Trợ lý không thể giữ ghế, đặt vé, thanh toán hay huỷ vé. Bạn hãy chọn phim rồi vào trang suất chiếu để tự chọn ghế.',
+          showCatalogueFallback: false,
+        }
+      case 'VALIDATION_ERROR':
+      case 'LIMIT_EXCEEDED':
+        return {
+          tone: 'warning',
+          title: 'Câu hỏi chưa hợp lệ',
+          detail: 'Vui lòng nhập câu hỏi ngắn gọn (tối đa 1.000 ký tự) về thể loại, độ tuổi hoặc thời gian xem phim.',
+          showCatalogueFallback: false,
+        }
+      case 'RATE_LIMITED': {
+        const wait = err.retryAfterSeconds
+        return {
+          tone: 'info',
+          title: 'Bạn đang hỏi quá nhanh',
+          detail: wait
+            ? `Vui lòng thử lại sau khoảng ${wait} giây, hoặc duyệt danh mục phim trong lúc chờ.`
+            : 'Vui lòng thử lại sau ít phút, hoặc duyệt danh mục phim trong lúc chờ.',
+          showCatalogueFallback: true,
+        }
+      }
+      case 'FEATURE_DISABLED':
+        return {
+          tone: 'info',
+          title: 'Trợ lý AI hiện đang tắt',
+          detail: 'Bạn vẫn có thể tìm kiếm và lọc toàn bộ danh mục phim bình thường.',
+          showCatalogueFallback: true,
+        }
+      default:
+        return {
+          tone: 'info',
+          title: 'Trợ lý AI tạm thời chưa phản hồi',
+          detail: 'Danh mục phim và đặt vé vẫn hoạt động bình thường. Bạn có thể tự tìm phim trong danh mục.',
+          showCatalogueFallback: true,
+        }
+    }
+  }
+
+  return {
+    tone: 'info',
+    title: 'Không thể kết nối trợ lý AI',
+    detail: 'Bạn vẫn có thể xem danh sách phim và chọn suất chiếu trực tiếp trong danh mục.',
+    showCatalogueFallback: true,
+  }
+}
+
+/**
+ * Floating AI movie discovery chat widget (UC17).
+ * - Hidden unless `GET /api/v1/capabilities` reports `aiEnabled: true`.
+ * - Shown only on customer discovery screens (`/`, `/movies`, `/movies/:movieId`)
+ *   so seat selection, checkout and payment flows stay unobstructed.
+ * - Keeps multi-turn message history in client session storage while calling the
+ *   public stateless `POST /api/v1/assistant/queries` contract with `token: null`.
+ */
+export default function AssistantChatWidget() {
+  const { aiEnabled } = useCapabilities()
+  const { pathname } = useLocation()
+  const visible = aiEnabled && isDiscoveryRoute(pathname)
+
+  const panelId = useId()
+  const headingId = useId()
+  const inputId = useId()
+
+  const [open, setOpen] = useState(false)
+  const [showSamplePrompts, setShowSamplePrompts] = useState(false)
+  const [query, setQuery] = useState('')
+  const [inputHint, setInputHint] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [messages, setMessages] = useState<ChatMessage[]>(loadStoredMessages)
+
+  const abortRef = useRef<AbortController | null>(null)
+  const launcherRef = useRef<HTMLButtonElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const endRef = useRef<HTMLDivElement | null>(null)
+  const movieCacheRef = useRef<Map<string, Movie>>(new Map())
+  const showtimeCacheRef = useRef<Map<string, Showtime>>(new Map())
+
+  // Collapse the chat panel automatically when leaving discovery routes.
+  const [wasVisible, setWasVisible] = useState(visible)
+  if (visible !== wasVisible) {
+    setWasVisible(visible)
+    if (!visible) {
+      setOpen(false)
+      setShowSamplePrompts(false)
+    }
+  }
+
+  useEffect(() => {
+    saveStoredMessages(messages)
+  }, [messages])
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
+
+  // Focus the composer when opening; support Escape to close and restore focus to the launcher.
+  useEffect(() => {
+    if (!open || !visible) return
+    inputRef.current?.focus()
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setOpen(false)
+      setShowSamplePrompts(false)
+      launcherRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, visible])
+
+  // Keep the latest reply visible when messages arrive or the panel opens.
+  useEffect(() => {
+    if (!open || !visible) return
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [open, visible, messages, loading])
+
+  const submitQuery = useCallback(async (rawQuery: string) => {
+    const trimmed = rawQuery.trim()
+    if (!trimmed) {
+      setInputHint('Hãy nhập thể loại, tâm trạng hoặc khung giờ bạn muốn xem phim.')
+      inputRef.current?.focus()
+      return
+    }
+
+    setInputHint(null)
+    setShowSamplePrompts(false)
+    setQuery('')
+
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    const userMessage: ChatMessage = {
+      id: createMessageId(),
+      role: 'user',
+      text: trimmed,
+    }
+    setMessages((prev) => [...prev, userMessage].slice(-MAX_STORED_MESSAGES))
+    setLoading(true)
+
+    try {
+      const res = await askAssistantApi({ query: trimmed }, controller.signal)
+      if (controller.signal.aborted) return
+
+      // Hydrate grounded IDs with authoritative public catalogue data (SC-U17-B03).
+      const enriched = await Promise.all(
+        res.recommendations.map(async (rec): Promise<HydratedRecommendation> => {
+          const cachedMovie = movieCacheRef.current.get(rec.movieId) ?? null
+          const cachedShowtime = rec.showtimeId ? (showtimeCacheRef.current.get(rec.showtimeId) ?? null) : null
+
+          const [movie, showtime] = await Promise.all([
+            cachedMovie
+              ? Promise.resolve(cachedMovie)
+              : getMovieApi(rec.movieId, controller.signal)
+                  .then((m) => {
+                    movieCacheRef.current.set(rec.movieId, m)
+                    return m
+                  })
+                  .catch(() => null),
+            rec.showtimeId
+              ? cachedShowtime
+                ? Promise.resolve(cachedShowtime)
+                : getShowtimeApi(rec.showtimeId, controller.signal)
+                    .then((s) => {
+                      showtimeCacheRef.current.set(rec.showtimeId as string, s)
+                      return s
+                    })
+                    .catch(() => null)
+              : Promise.resolve(null),
+          ])
+
+          return {
+            movieId: rec.movieId,
+            showtimeId: rec.showtimeId,
+            reason: rec.reason,
+            movie,
+            showtime,
+          }
+        }),
+      )
+
+      if (controller.signal.aborted) return
+      const assistantMessage: ChatMessage = {
+        id: createMessageId(),
+        role: 'assistant',
+        message: res.message,
+        recommendations: enriched,
+      }
+      setMessages((prev) => [...prev, assistantMessage].slice(-MAX_STORED_MESSAGES))
+    } catch (err) {
+      if (controller.signal.aborted) return
+      const assistantError: ChatMessage = {
+        id: createMessageId(),
+        role: 'assistant',
+        message: '',
+        recommendations: [],
+        error: mapAssistantError(err),
+      }
+      setMessages((prev) => [...prev, assistantError].slice(-MAX_STORED_MESSAGES))
+    } finally {
+      if (!controller.signal.aborted) setLoading(false)
+    }
+  }, [])
+
+  if (!visible) return null
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    if (loading) return
+    void submitQuery(query)
+  }
+
+  const handleClearThread = () => {
+    abortRef.current?.abort()
+    setLoading(false)
+    setMessages([])
+    setInputHint(null)
+    setShowSamplePrompts(false)
+    inputRef.current?.focus()
+  }
+
+  const handleClose = () => {
+    setOpen(false)
+    setShowSamplePrompts(false)
+    launcherRef.current?.focus()
+  }
+
+  const handleDiscoveryLinkClick = () => {
+    // On narrow screens, collapse the floating panel so the target movie screen is immediately readable.
+    if (typeof window !== 'undefined' && window.innerWidth < 640) {
+      setOpen(false)
+      setShowSamplePrompts(false)
+    }
+  }
+
+  const onCatalogue = pathname === '/movies'
+
+  return (
+    <div className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6">
+      {open && (
+        <section
+          id={panelId}
+          role="dialog"
+          aria-modal="false"
+          aria-labelledby={headingId}
+          className="animate-panel-in fixed inset-x-3 bottom-20 flex max-h-[min(36rem,calc(100svh-6.5rem))] flex-col overflow-hidden rounded-panel border border-seat-line bg-wall sm:inset-x-auto sm:right-6 sm:bottom-21 sm:max-h-[min(36rem,calc(100svh-7.5rem))] sm:w-[25rem]"
+        >
+          <header className="flex items-start justify-between gap-3 border-b border-aisle px-4 py-3.5">
+            <div className="min-w-0">
+              <h2 id={headingId} className="text-step-0 font-bold text-screen">
+                Trợ lý gợi ý phim
+              </h2>
+              <p className="mt-0.5 text-caption text-dust">Chỉ gợi ý phim và suất chiếu công khai</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearThread}
+                  className="rounded-control px-2 py-1.5 text-caption font-medium text-dust underline decoration-seat-line underline-offset-4 hover:text-screen"
+                >
+                  Xoá
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Đóng trợ lý gợi ý phim"
+                className="grid size-9 place-items-center rounded-control border border-transparent text-dust transition-colors duration-150 hover:border-seat-line hover:text-screen"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4">
+                  <path
+                    d="M5 5l10 10M15 5L5 15"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          <div
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+            className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4"
+          >
+            <div className="max-w-[92%] rounded-control border border-aisle bg-house px-3.5 py-3 text-caption text-screen sm:text-step-0">
+              Xin chào! Bạn muốn tìm phim theo thể loại, khung giờ hay tâm trạng nào? Mình hỗ trợ gợi ý bằng tiếng Việt
+              hoặc tiếng Anh và không giữ ghế hay đặt vé tự động.
+            </div>
+
+            {messages.length === 0 && (
+              <div className="space-y-2" aria-label="Câu hỏi mẫu">
+                <p className="text-caption text-dust">Câu hỏi mẫu</p>
+                <div className="flex flex-wrap gap-2">
+                  {EXAMPLE_PROMPTS.map((sample) => (
+                    <button
+                      key={sample}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void submitQuery(sample)}
+                      className="rounded-control border border-seat-line bg-house px-3 py-2 text-left text-caption text-screen transition-colors duration-150 hover:border-lamp disabled:opacity-50"
+                    >
+                      {sample}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {messages.map((msg) =>
+              msg.role === 'user' ? (
+                <div key={msg.id} className="flex justify-end">
+                  <div className="max-w-[85%] rounded-control border border-seat-line bg-aisle px-3.5 py-2.5 text-caption text-screen [overflow-wrap:anywhere] sm:text-step-0">
+                    {msg.text}
+                  </div>
+                </div>
+              ) : (
+                <div key={msg.id} className="space-y-2.5">
+                  {msg.error ? (
+                    <Notice
+                      tone={msg.error.tone}
+                      title={msg.error.title}
+                      action={
+                        msg.error.showCatalogueFallback && !onCatalogue ? (
+                          <LinkButton
+                            to="/movies"
+                            variant="secondary"
+                            size="sm"
+                            onClick={handleDiscoveryLinkClick}
+                          >
+                            Xem danh mục phim
+                          </LinkButton>
+                        ) : undefined
+                      }
+                    >
+                      {msg.error.detail}
+                    </Notice>
+                  ) : (
+                    <>
+                      <div className="max-w-[94%] rounded-control border border-aisle bg-house px-3.5 py-3 text-caption text-screen [overflow-wrap:anywhere] sm:text-step-0">
+                        {msg.message}
+                      </div>
+
+                      {msg.recommendations.length === 0 ? (
+                        <Notice
+                          tone="info"
+                          title="Chưa có phim khớp với yêu cầu"
+                          action={
+                            !onCatalogue ? (
+                              <LinkButton
+                                to="/movies"
+                                variant="secondary"
+                                size="sm"
+                                onClick={handleDiscoveryLinkClick}
+                              >
+                                Xem danh mục phim
+                              </LinkButton>
+                            ) : undefined
+                          }
+                        >
+                          Bạn có thể thử câu hỏi khác hoặc duyệt danh mục phim đang chiếu của rạp.
+                        </Notice>
+                      ) : (
+                        <ul className="space-y-2.5" aria-label="Phim được gợi ý">
+                          {msg.recommendations.map((rec) => {
+                            const movieTitle = rec.movie?.title ?? `Phim (${rec.movieId})`
+                            return (
+                              <li
+                                key={`${msg.id}-${rec.movieId}-${rec.showtimeId ?? 'movie'}`}
+                                className="rounded-control border border-seat-line bg-house p-3.5"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <h3 className="font-semibold text-screen">{movieTitle}</h3>
+                                  {rec.movie?.ageRating && (
+                                    <AgeBadge rating={rec.movie.ageRating} className="shrink-0" />
+                                  )}
+                                </div>
+
+                                {rec.movie && (
+                                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-dust">
+                                    {rec.movie.genres.length > 0 && (
+                                      <span>{rec.movie.genres.slice(0, 2).join(', ')}</span>
+                                    )}
+                                    <span className="tabular">{formatDuration(rec.movie.durationMinutes)}</span>
+                                  </div>
+                                )}
+
+                                <p className="mt-2 text-caption text-screen/90">{rec.reason}</p>
+
+                                {rec.showtime && (
+                                  <p className="mt-2 flex flex-wrap items-center gap-x-2 text-caption font-medium text-lamp">
+                                    <span>Suất gợi ý:</span>
+                                    <span className="tabular font-semibold">{formatTime(rec.showtime.startsAt)}</span>
+                                    <span>{formatWeekdayDay(rec.showtime.startsAt)}</span>
+                                    <span className="text-dust">({rec.showtime.format})</span>
+                                  </p>
+                                )}
+
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  <LinkButton
+                                    to={`/movies/${encodeURIComponent(rec.movieId)}`}
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={handleDiscoveryLinkClick}
+                                  >
+                                    Xem chi tiết
+                                  </LinkButton>
+                                  {rec.showtimeId && (
+                                    <LinkButton
+                                      to={`/showtimes/${encodeURIComponent(rec.showtimeId)}/seats`}
+                                      variant="primary"
+                                      size="sm"
+                                      onClick={() => setOpen(false)}
+                                    >
+                                      Chọn ghế
+                                    </LinkButton>
+                                  )}
+                                </div>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </div>
+              ),
+            )}
+
+            {loading && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="max-w-[85%] rounded-control border border-aisle bg-house px-3.5 py-3 text-caption text-dust"
+              >
+                Đang tìm phim và suất chiếu phù hợp…
+              </div>
+            )}
+
+            <div ref={endRef} />
+          </div>
+
+          <footer className="border-t border-aisle px-3.5 py-3">
+            {messages.length > 0 && (
+              <div className="mb-2.5">
+                <button
+                  type="button"
+                  aria-expanded={showSamplePrompts}
+                  onClick={() => setShowSamplePrompts((prev) => !prev)}
+                  className="text-caption font-medium text-dust underline decoration-seat-line underline-offset-4 hover:text-screen"
+                >
+                  {showSamplePrompts ? 'Ẩn câu hỏi mẫu' : 'Chọn câu hỏi mẫu'}
+                </button>
+                {showSamplePrompts && (
+                  <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Câu hỏi mẫu">
+                    {EXAMPLE_PROMPTS.map((sample) => (
+                      <button
+                        key={sample}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void submitQuery(sample)}
+                        className="rounded-control border border-seat-line bg-house px-2.5 py-1.5 text-left text-caption text-screen transition-colors duration-150 hover:border-lamp disabled:opacity-50"
+                      >
+                        {sample}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {inputHint && (
+              <p role="alert" className="mb-2 text-caption text-velvet">
+                {inputHint}
+              </p>
+            )}
+
+            <form onSubmit={handleSubmit} className="flex items-center gap-2">
+              <label htmlFor={inputId} className="sr-only">
+                Nhập câu hỏi về phim hoặc suất chiếu
+              </label>
+              <input
+                ref={inputRef}
+                id={inputId}
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  if (inputHint) setInputHint(null)
+                }}
+                maxLength={MAX_QUERY_LENGTH}
+                autoComplete="off"
+                placeholder="Hỏi về thể loại, giờ chiếu…"
+                className="h-11 min-w-0 flex-1 rounded-control border border-seat-line bg-house px-3 text-step-0 text-screen placeholder:text-dust"
+              />
+              <Button type="submit" size="sm" busy={loading} busyLabel="Đang gửi" className="h-11 shrink-0 px-4">
+                Gửi
+              </Button>
+            </form>
+          </footer>
+        </section>
+      )}
+
+      <button
+        ref={launcherRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        aria-label={open ? 'Đóng trợ lý gợi ý phim' : 'Mở trợ lý gợi ý phim'}
+        onClick={() => setOpen((prev) => !prev)}
+        className={`inline-flex h-13 items-center justify-center gap-2.5 rounded-full font-semibold transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] ${
+          open
+            ? 'w-13 border border-seat-line bg-wall text-screen hover:border-lamp'
+            : 'w-13 bg-lamp text-house ring-2 ring-house hover:brightness-105 sm:w-auto sm:px-5'
+        }`}
+      >
+        {open ? (
+          <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
+            <path
+              d="M5 5l10 10M15 5L5 15"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : (
+          <>
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0">
+              <path
+                d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-7Z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M8.5 9.5h7M8.5 12.5h4.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+            <span className="hidden text-step-0 sm:inline">Gợi ý phim</span>
+          </>
+        )}
+      </button>
+    </div>
+  )
+}

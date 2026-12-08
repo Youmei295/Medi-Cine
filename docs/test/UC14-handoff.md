@@ -105,7 +105,7 @@ Không dùng database fixture UC14 thay cho seed demo của các test cũ. Lư�
 
 - UI form/review list chưa kiểm tra, theo phạm vi backend/API đã chốt.
 - Điều kiện VERIFIED trong fixture là bằng chứng xử lý dữ liệu cục bộ, không
-  chứng minh chữ ký IPN/QueryDr hoặc xác nhận ngân hàng thực tế.
+  chứng minh chữ ký IPN/gateway status query hoặc xác nhận ngân hàng thực tế.
 - Load/latency NFR chưa chạy. Không coi các ca HTTP chức năng là bằng chứng tải.
 - Consumer frontend có thể dùng ba endpoint trên; chỉ hiển thị form theo
   eligibility và vẫn xử lý 403/409 khi gửi vì preview không giữ quyền cho POST.

@@ -3,7 +3,7 @@ info:
   title: MEDI-CINE TARGET HTTP API
   version: 0.1.0
   description: MEDI-CINE target API. UC17 and UC20 are optional. DECISIONS.md records team-approved policy and the
-    sandbox evidence still required. See STATE_AND_EVENTS.md for WSS.
+    public Worker deployment evidence still required. See STATE_AND_EVENTS.md for WSS.
 servers:
 - url: https://api.example.invalid/api/v1
   description: Placeholder HTTPS origin. Deployment is pending.
@@ -3096,8 +3096,8 @@ paths:
       summary: initiatePayment
       description: Requires a PENDING booking and a live hold owned by the caller. Each booking has one logical
         payment even across different keys. The server configures the return URL and accepts no return URL from
-        the client. Requires verified merchant sandbox setup. Use the finalized amount in integer VND and validate
-        the active gateway minimum. The browser return only displays status. Confirm through verified IPN or QueryDr.
+        the client. Requires configured MOCK_GATEWAY_BASE_URL and MOCK_GATEWAY_WEBHOOK_SECRET. Use the finalized amount in integer VND and validate
+        the active gateway minimum. The browser return only displays status. Confirm through verified IPN or gateway status query.
         Persist PENDING before calling the provider. Return 201 for a READY session or 202 with CREATING or UNAVAILABLE
         when session creation is uncertain. Reuse providerReference on retry. Each request requires Idempotency-Key.
         Reuse it for exact retries.
@@ -3113,8 +3113,8 @@ paths:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §4.2-4.5; PDF pp20-22
       x-preconditions: Requires a PENDING booking and a live hold owned by the caller. Each booking has one logical
         payment even across different keys. The server configures the return URL and accepts no return URL from
-        the client. Requires verified merchant sandbox setup. Use the finalized amount in integer VND and validate
-        the active gateway minimum. The browser return only displays status. Confirm through verified IPN or QueryDr.
+        the client. Requires configured MOCK_GATEWAY_BASE_URL and MOCK_GATEWAY_WEBHOOK_SECRET. Use the finalized amount in integer VND and validate
+        the active gateway minimum. The browser return only displays status. Confirm through verified IPN or gateway status query.
       x-effects: Persist PENDING before calling the provider. Return 201 for a READY session or 202 with CREATING
         or UNAVAILABLE when session creation is uncertain. Reuse providerReference on retry.
       x-idempotency: REQUIRED
@@ -10810,24 +10810,22 @@ paths:
               schema:
                 $ref: '#/components/schemas/Id'
               description: Trace ID without personal data or secrets.
-  /integrations/payments/vnpay/ipn:
-    get:
+  /integrations/payments/gateway/webhook:
+    post:
       operationId: receivePaymentWebhook
       tags:
       - UC04
-      summary: Receive VNPAY Sandbox IPN
-      description: Provider only. VNPAY Sandbox 2.1.0 signed query callback. Verify the full signed parameter set
-        using the provider canonicalization. Validate vnp_TmnCode, vnp_TxnRef, and vnp_Amount against the stored
-        attempt. The wire amount equals VND times 100. A successful payment requires both vnp_ResponseCode and vnp_TransactionStatus
-        to be 00. Activation awaits project sandbox access evidence. Verify signature, merchant, reference, and
-        amount before deduplication. Identify the attempt by vnp_TmnCode and vnp_TxnRef and associate vnp_TransactionNo
-        with the evidence. Hash the UTF-8 VNPAY 2.1.0 canonical signed parameter string, excluding signature fields,
-        with SHA-256. An already accepted fingerprint for that transaction is an exact replay. A new fingerprint
-        is new evidence even if the booking is terminal. If it conflicts with a recorded result or provider transaction
-        number, durably store it and queue signed QueryDr before acknowledging with 00. Set verificationStatus=CONFLICT
-        and keep reconciliation pending without changing booking, seat, or ticket state. Return 99 if durable acceptance
-        fails. A browser return cannot confirm payment. This provider callback is non-cacheable and must not be
-        prefetched.
+      summary: Receive mock gateway payment webhook
+      description: >-
+        Provider-only POST JSON callback. Verify HMAC-SHA256 using MOCK_GATEWAY_WEBHOOK_SECRET.
+        Canonicalize all supplied scalar fields except signature by sorting field names and applying
+        form URL encoding (space as +, * as %2A, ~ unescaped), then joining name=value pairs with &.
+        amount is an integer VND, with no scaling. Validate accountId, providerRef and exact amount
+        against the persisted payment before deduplication. responseCode=00 and statusCode=00 mean success.
+        Hash the canonical signed string with SHA-256 for the durable inbox fingerprint.
+        Exact replay returns 02. Distinct conflicting evidence is durably recorded and queues
+        JOB-PAYMENT-RECONCILE before ACK 00; it cannot regress booking, seat or ticket state.
+        Return 99 if durable acceptance fails. Browser return only displays state.
       security: []
       x-status: PROPOSED
       x-uc:
@@ -10837,98 +10835,34 @@ paths:
       x-ownership: NONE
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §4.2-4.5; PDF pp20-22
-      - https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html
-      x-preconditions: Provider only. VNPAY Sandbox 2.1.0 signed query callback. Verify the full signed parameter
-        set using the provider canonicalization. Validate vnp_TmnCode, vnp_TxnRef, and vnp_Amount against the stored
-        attempt. The wire amount equals VND times 100. A successful payment requires both vnp_ResponseCode and vnp_TransactionStatus
-        to be 00. Activation awaits project sandbox access evidence.
-      x-effects: Verify signature, merchant, reference, and amount before deduplication. Identify the attempt by
-        vnp_TmnCode and vnp_TxnRef and associate vnp_TransactionNo with the evidence. Hash the UTF-8 VNPAY 2.1.0
-        canonical signed parameter string, excluding signature fields, with SHA-256. An already accepted fingerprint
-        for that transaction is an exact replay. A new fingerprint is new evidence even if the booking is terminal.
-        If it conflicts with a recorded result or provider transaction number, durably store it and queue signed
-        QueryDr before acknowledging with 00. Set verificationStatus=CONFLICT and keep reconciliation pending without
-        changing booking, seat, or ticket state. Return 99 if durable acceptance fails. A browser return cannot
-        confirm payment.
+      - ../../mock-payment-gateway/README.md
+      x-preconditions: Provider signature verified; accountId, providerRef and integer VND amount match the saved payment.
+      x-effects: Persist verified evidence and required reconciliation before acknowledgment. Preserve terminal fulfillment state.
       x-idempotency: DOMAIN_OR_READ
-      parameters:
-      - name: vnp_TmnCode
-        in: query
+      requestBody:
         required: true
-        schema:
-          type: string
-          pattern: ^[A-Za-z0-9]{8}$
-      - name: vnp_TxnRef
-        in: query
-        required: true
-        schema:
-          type: string
-          pattern: ^[A-Za-z0-9]{1,100}$
-      - name: vnp_Amount
-        in: query
-        required: true
-        schema:
-          type: string
-          pattern: ^[0-9]{1,12}$
-      - name: vnp_ResponseCode
-        in: query
-        required: true
-        schema:
-          type: string
-          pattern: ^[0-9]{2}$
-      - name: vnp_TransactionStatus
-        in: query
-        required: true
-        schema:
-          type: string
-          pattern: ^[0-9]{2}$
-      - name: vnp_TransactionNo
-        in: query
-        required: true
-        schema:
-          type: string
-          pattern: ^[0-9]{1,15}$
-      - name: vnp_SecureHash
-        in: query
-        required: true
-        schema:
-          type: string
-          pattern: ^[A-Fa-f0-9]{128}$
-      - name: vnp_BankCode
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: vnp_BankTranNo
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: vnp_CardType
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: vnp_OrderInfo
-        in: query
-        required: false
-        schema:
-          type: string
-      - name: vnp_PayDate
-        in: query
-        required: false
-        schema:
-          type: string
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GatewayWebhook'
+            example:
+              accountId: medi-cine
+              providerRef: abc
+              amount: 190000
+              responseCode: '00'
+              statusCode: '00'
+              transactionId: '42'
+              signature: '424160955e181b2eeb743e0203a25c7ad7549c6843d7dd93345ccce507200cee'
       responses:
         '200':
-          description: 'VNPAY acknowledgment: 00 for newly accepted evidence after durable recording and, for conflicts,
-            durable QueryDr scheduling. 02 only for a fingerprint already recorded under the same transaction identity.
+          description: 'MOCK_GATEWAY acknowledgment: 00 for newly accepted evidence after durable recording and, for conflicts,
+            durable gateway status query scheduling. 02 only for a fingerprint already recorded under the same transaction identity.
             01 unknown reference, 04 amount mismatch, 97 invalid signature, 99 other error or temporary inability
             to durably accept. Acceptance of conflicting evidence does not confirm payment or regress fulfillment.'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VnpayIpnAck'
+                $ref: '#/components/schemas/GatewayWebhookAck'
               examples:
                 newEvidence:
                   summary: First durable acceptance
@@ -10941,12 +10875,12 @@ paths:
                     RspCode: '02'
                     Message: Order already confirmed
                 conflictingEvidenceAccepted:
-                  summary: Conflict durably recorded and QueryDr queued
+                  summary: Conflict durably recorded and gateway status query queued
                   value:
                     RspCode: '00'
                     Message: Confirm Success
                 acceptanceUnavailable:
-                  summary: Could not durably store the conflict and queue QueryDr
+                  summary: Could not durably store the conflict and queue gateway status query
                   value:
                     RspCode: '99'
                     Message: Unknown error
@@ -10956,10 +10890,9 @@ paths:
                 type: string
                 const: no-store
               example: no-store
-      x-integration-status: SANDBOX_ACCESS_OPEN
-      x-provider-authentication: Verify VNPAY SecureHash using the documented 2.1.0 canonicalization and configured
-        merchant secret. Reject duplicate query keys and compare merchant, transaction reference, and the exact
-        scaled amount before state changes.
+      x-integration-status: MOCK_GATEWAY
+      x-provider-authentication: HMAC-SHA256; reject duplicate JSON keys, unknown fields, malformed signatures and incorrect account/reference/amount.
+
 components:
   securitySchemes:
     sessionToken:
@@ -12260,7 +12193,7 @@ components:
       properties:
         eventId:
           $ref: '#/components/schemas/Id'
-          description: Internal evidence ID assigned by MEDI-CINE. VNPAY IPN supplies no eventId. Wire replay detection
+          description: Internal evidence ID assigned by MEDI-CINE. MOCK_GATEWAY IPN supplies no eventId. Wire replay detection
             uses the canonical signed fingerprint and transaction identity.
         providerReference:
           $ref: '#/components/schemas/Id'
@@ -12292,7 +12225,7 @@ components:
       - currency
       - outcome
       - occurredAt
-      description: Internal outcome after authenticated VNPAY IPN or signed QueryDr verification. This object is
+      description: Internal outcome after authenticated MOCK_GATEWAY IPN or signed gateway status query verification. This object is
         not a gateway payload.
     Ticket:
       type: object
@@ -13444,7 +13377,40 @@ components:
       required:
       - items
       - nextCursor
-    VnpayIpnAck:
+    GatewayWebhook:
+      type: object
+      additionalProperties: false
+      required: [accountId, providerRef, amount, responseCode, statusCode, transactionId, signature]
+      properties:
+        accountId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        providerRef:
+          type: string
+          minLength: 1
+          maxLength: 255
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 9000000000000
+        responseCode:
+          type: string
+          pattern: '^[0-9]{2}$'
+        statusCode:
+          type: string
+          pattern: '^[0-9]{2}$'
+        transactionId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        paidAt:
+          type: string
+          maxLength: 64
+        signature:
+          type: string
+          pattern: '^[A-Fa-f0-9]{64}$'
+    GatewayWebhookAck:
       type: object
       additionalProperties: false
       properties:

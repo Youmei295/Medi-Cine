@@ -1,5 +1,12 @@
 # MEDI-CINE — User Interface Prototype (Customer Web App)
 
+Current implementation addendum (2026-12-07): UC04 is now active. The original
+UC01–UC03 prototype screens and disabled-payment descriptions below are historical.
+Current checkout uses QR on Cloudflare Workers, with signed webhooks through ngrok
+to the local backend. The phone confirmation page has seven simulation presets;
+card entry is removed. See the [payment checklist](../test/payment-simulation-checklist.md)
+and [checkout screenshots/evidence](../test/gateway-checkout-handoff.md).
+
 | | |
 |---|---|
 | Project | MEDI-CINE — online cinema management and ticket-booking web platform |
@@ -56,7 +63,7 @@ tool, so the screens show real layout, real data and real states.
 
 | In scope | Out of scope (later use cases) |
 |---|---|
-| Browsing now-showing and coming-soon movies, search and genre filter (UC01) | Payment through VNPAY (UC04): the button is shown but disabled |
+| Browsing now-showing and coming-soon movies, search and genre filter (UC01) | Payment through MOCK_GATEWAY (UC04): the button is shown but disabled |
 | Movie details and showtimes by day and format (UC01) | E-ticket and QR code (UC05) |
 | Seat map with seat types, seat states, hold and countdown (UC02) | Booking history, reviews, notifications (UC11, UC14, UC16) |
 | Booking review with itemised prices, discount code and booking creation (UC03, UC18) | Admin and staff dashboard (UC07–UC10, UC12, UC13, UC15, UC19) |
@@ -422,7 +429,7 @@ reference, and show what is still needed (payment) and by when.
   hold (decision D26).
 - "Chi tiết đơn" (*Booking details*): movie, showtime, room, seats with types,
   subtotal, discount, amount to pay.
-- "Thanh toán qua VNPAY" (*Pay with VNPAY*), shown disabled, with a note that
+- "Thanh toán qua MOCK_GATEWAY" (*Pay with MOCK_GATEWAY*), shown disabled, with a note that
   payment is not open in this prototype and that the seats stay held until the
   deadline.
 
@@ -517,7 +524,7 @@ the SAD does not list yet.
 - **Sample data, not a database.** Holds, bookings and new accounts live in
   the browser's memory and are lost on reload. "Held by someone else" seats and
   the price change are scripted so the alternative flows can be shown.
-- **Payment is not included.** The VNPAY button is disabled; no ticket is
+- **Payment is not included.** The MOCK_GATEWAY button is disabled; no ticket is
   issued (UC04 and UC05 come later).
 - **Images.** Posters and stills are linked from moveek.com for this course
   project only; they are copyrighted by their owners and are not for public

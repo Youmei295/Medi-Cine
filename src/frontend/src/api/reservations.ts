@@ -1,4 +1,4 @@
-import type { Booking, Hold, Id, MovieDetails, Quote, Showtime } from '../types/api'
+import type { Booking, Hold, Id, MovieDetails, Payment, Quote, Showtime } from '../types/api'
 import { apiRequest, generateIdempotencyKey } from './client'
 import { getMovieApi, getShowtimeApi } from './discovery'
 
@@ -44,4 +44,14 @@ export function createBooking(holdId: Id, quoteId: Id, idempotencyKey: string): 
 
 export function getBooking(id: Id, signal?: AbortSignal): Promise<Booking> {
   return apiRequest(`/bookings/${encodeURIComponent(id)}`, { signal })
+}
+
+export function initiatePayment(bookingId: Id, idempotencyKey: string, signal?: AbortSignal): Promise<Payment> {
+  return apiRequest(`/bookings/${encodeURIComponent(bookingId)}/payments`, {
+    method: 'POST', body: {}, idempotencyKey, signal,
+  })
+}
+
+export function getPayment(id: Id, signal?: AbortSignal): Promise<Payment> {
+  return apiRequest(`/payments/${encodeURIComponent(id)}`, { signal })
 }

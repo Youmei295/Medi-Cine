@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState } from 'react'
+import { ApiHttpError, generateIdempotencyKey } from '../api/client'
+import { getPayment, initiatePayment } from '../api/reservations'
+import { useSession } from '../lib/session'
+import type { Booking, Payment } from '../types/api'
+import { checkoutWithReturn, connectCheckoutReturn } from '../lib/paymentCheckoutWindow'
+
+function checkoutAddress(payment: Payment | null): string | null {
+  if (payment?.status !== 'PENDING' || payment.sessionStatus !== 'READY' || !payment.checkoutUrl) return null
+  if (Date.parse(payment.expiresAt) <= Date.parse(payment.serverTime)) return null
+  try {
+    const url = new URL(payment.checkoutUrl)
+    const local = url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    if ((url.protocol !== 'https:' && !local) || url.username || url.password) return null
+    return url.href
+  } catch {
+    return null
+  }
+}
+
+export default function PaymentCheckout({ booking, expired, onRefresh }: {
+  booking: Booking
+  expired: boolean
+  onRefresh: () => void
+}) {
+  const { verifySession } = useSession()
+  const [payment, setPayment] = useState<Payment | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [loadingExisting, setLoadingExisting] = useState(Boolean(booking.paymentId))
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [readError, setReadError] = useState('')
+  const retryKey = useRef<string | null>(null)
+  const requestRef = useRef<AbortController | null>(null)
+  const busy = useRef(false)
+  const checkoutWindow = useRef<Window | null>(null)
+  const paymentId = payment?.id ?? booking.paymentId
+
+  useEffect(() => () => {
+    requestRef.current?.abort()
+    // Close only the loading placeholder; an already-open checkout belongs to the customer.
+    if (busy.current) checkoutWindow.current?.close()
+  }, [])
+
+  useEffect(() => {
+    if (!paymentId) return
+    const controller = new AbortController()
+    let timer: number | undefined
+    async function check() {
+      try {
+        const current = await getPayment(paymentId!, controller.signal)
+        if (controller.signal.aborted) return
+        setPayment(current)
+        setReadError('')
+        if (current.status !== 'PENDING') onRefresh()
+        if (current.status === 'PENDING' && !expired) timer = window.setTimeout(() => void check(), 3000)
+      } catch (e) {
+        if (controller.signal.aborted) return
+        if (e instanceof ApiHttpError && e.status === 401) {
+          void verifySession(true)
+        } else {
+          setReadError('Chưa tải được kết quả thanh toán. Bạn có thể cập nhật trạng thái; đơn vẫn được kiểm tra từ máy chủ.')
+          if (!(e instanceof ApiHttpError && (e.status === 403 || e.status === 404)) && !expired)
+            timer = window.setTimeout(() => void check(), 5000)
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoadingExisting(false)
+      }
+    }
+    void check()
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [paymentId, expired, onRefresh, verifySession])
+
+  async function startPayment() {
+    if (busy.current || expired) return
+    busy.current = true
+    setCreating(true)
+    setError('')
+    setNotice('')
+    // Open during the click so browsers do not block navigation after the API awaits.
+    const tab = window.open('about:blank', '_blank')
+    checkoutWindow.current = tab
+    if (tab) {
+      tab.opener = null
+      tab.document.title = 'Đang chuẩn bị thanh toán'
+      tab.document.body.textContent = 'Đang chuẩn bị trang thanh toán. Vui lòng chờ…'
+    }
+    const controller = new AbortController()
+    requestRef.current = controller
+    const timeout = window.setTimeout(() => controller.abort(), 20000)
+    retryKey.current ??= generateIdempotencyKey('payment')
+    try {
+      const current = await initiatePayment(booking.id, retryKey.current, controller.signal)
+      // A 202 response is a completed attempt. Use a new request key to retry session
+      // preparation; the backend reuses the same durable logical payment/reference.
+      retryKey.current = null
+      if (controller.signal.aborted) return
+      setPayment(current)
+      const address = checkoutAddress(current)
+      if (address) {
+        if (tab && !tab.closed) {
+          connectCheckoutReturn(tab, address, booking.id)
+          tab.location.replace(checkoutWithReturn(address, booking.id))
+        }
+        setNotice(tab && !tab.closed
+          ? 'Trang thanh toán mở ở tab mới. Sau khi chọn kết quả, quay lại đây để xem trạng thái đơn và nhận vé.'
+          : 'Trang thanh toán đã sẵn sàng. Bấm “Mở trang thanh toán giả lập” để tiếp tục ở tab mới.')
+      } else {
+        tab?.close()
+        setNotice(current.status === 'PENDING'
+          ? 'Cổng thanh toán chưa sẵn sàng. Bạn có thể thử lại trên cùng đơn; chưa có kết quả thanh toán được xác nhận.'
+          : 'Đang cập nhật kết quả thanh toán từ máy chủ…')
+      }
+      onRefresh()
+    } catch (e) {
+      tab?.close()
+      if (e instanceof ApiHttpError && e.status === 401) void verifySession(true)
+      else if (e instanceof ApiHttpError && (e.status === 403 || e.status === 404))
+        setError('Không thể thanh toán đơn này bằng tài khoản hiện tại. Vui lòng kiểm tra lại đơn đặt vé.')
+      else if (e instanceof ApiHttpError && (e.body.code === 'HOLD_EXPIRED' || e.body.code === 'BOOKING_NOT_PENDING'))
+        setError('Đơn không còn ở trạng thái có thể thanh toán. Đang cập nhật trạng thái mới nhất…')
+      else
+        setError('Chưa xác định được kết quả mở thanh toán. Hãy cập nhật trạng thái hoặc thử lại trên cùng đơn; đừng tạo đơn khác chỉ vì lỗi kết nối.')
+      onRefresh()
+    } finally {
+      window.clearTimeout(timeout)
+      busy.current = false
+      checkoutWindow.current = null
+      setCreating(false)
+    }
+  }
+
+  const address = checkoutAddress(payment)
+  const disabled = expired || creating || loadingExisting || Boolean(payment && payment.status !== 'PENDING')
+  return (
+    <section aria-label="Thanh toán đơn đặt vé" className="mt-8">
+      <div className="flex flex-wrap items-center gap-4">
+        {address && !expired ? (
+          <a href={checkoutWithReturn(address, booking.id)} target="_blank" rel="noopener noreferrer" aria-describedby="pay-note"
+            onClick={event => {
+              if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+              const tab = window.open('about:blank', '_blank')
+              if (!tab) return
+              event.preventDefault()
+              tab.opener = null
+              connectCheckoutReturn(tab, address, booking.id)
+              tab.location.replace(checkoutWithReturn(address, booking.id))
+            }}
+            className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+            Mở trang thanh toán giả lập <span aria-hidden="true">↗</span>
+          </a>
+        ) : (
+          <button type="button" onClick={() => void startPayment()} disabled={disabled}
+            aria-busy={creating || loadingExisting || undefined} aria-describedby="pay-note"
+            className="rounded-control bg-lamp px-5 py-3 font-semibold text-house disabled:cursor-not-allowed disabled:opacity-60">
+            {creating ? 'Đang mở thanh toán…' : loadingExisting ? 'Đang kiểm tra thanh toán…'
+              : expired ? 'Đã hết thời hạn thanh toán' : 'Thanh toán giả lập'}
+          </button>
+        )}
+        <button type="button" onClick={onRefresh} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+          Cập nhật trạng thái
+        </button>
+      </div>
+      <p id="pay-note" className="mt-3 max-w-prose text-pretty text-caption text-dust">
+        Đây là thanh toán giả lập, không thu tiền thật. Trang thanh toán mở ở tab mới; quay lại trang này sau khi chọn kết quả.
+        Vé chỉ được cấp khi máy chủ xác nhận thanh toán.
+      </p>
+      {notice && <p role="status" className="mt-3 max-w-prose text-caption text-dust">{notice}</p>}
+      {(error || readError) && <p role="alert" className="mt-3 max-w-prose text-caption text-velvet">{error || readError}</p>}
+    </section>
+  )
+}

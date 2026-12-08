@@ -347,6 +347,24 @@ export interface BookingQuoteSnapshot extends Partial<Quote> {
   seatLabel?: string
 }
 
+export interface Payment {
+  id: Id
+  bookingId: Id
+  status: PaymentStatus
+  providerOutcome: 'UNKNOWN' | 'SUCCESS' | 'FAILED'
+  verificationStatus: 'UNVERIFIED' | 'VERIFIED' | 'CONFLICT'
+  sessionStatus: 'CREATING' | 'READY' | 'UNAVAILABLE'
+  checkoutUrl: string | null
+  amount: Money
+  currency: 'VND'
+  serverTime: Timestamp
+  expiresAt: Timestamp
+  reconciliationStatus: 'NONE' | 'REQUIRED' | 'IN_PROGRESS' | 'RESOLVED'
+  resolutionReason: string | null
+  refundStatus: 'NONE' | 'AWAITING_APPROVAL' | 'PENDING' | 'REFUNDED' | 'FAILED'
+  refundedAmount: Money
+}
+
 export interface Booking {
   id: Id
   holdId: Id

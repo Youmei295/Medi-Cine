@@ -55,7 +55,7 @@ BEGIN
         INSERT INTO bookings(user_id,hold_id,quote_id,quote_snapshot,subtotal,total_amount,status,ticket_issuance_status,created_at,expires_at)
         VALUES(uid,h,q,'{}',100000*v.seats,100000*v.seats,v.booking,'READY',starts-interval '2 hours',starts-interval '1 hour') RETURNING id INTO b;
         INSERT INTO payments(booking_id,gateway,transaction_ref,amount,status,provider_outcome,verification_status,expires_at)
-        VALUES(b,'VNPAY','UC14-'||v.n,100000*v.seats,v.payment,CASE WHEN v.payment='SUCCESS' THEN 'SUCCESS' ELSE 'FAILED' END,v.verification,starts-interval '1 hour');
+        VALUES(b,'MOCK_GATEWAY','UC14-'||v.n,100000*v.seats,v.payment,CASE WHEN v.payment='SUCCESS' THEN 'SUCCESS' ELSE 'FAILED' END,v.verification,starts-interval '1 hour');
         FOR s IN SELECT * FROM seats WHERE room_id=rid ORDER BY id LIMIT v.seats LOOP
             INSERT INTO showtime_seats(showtime_id,seat_id,status) VALUES(sh,s.id,'SOLD') RETURNING id INTO inv;
             INSERT INTO booking_items(booking_id,showtime_seat_id,price,unit_price) VALUES(b,inv,100000,100000) RETURNING id INTO item;

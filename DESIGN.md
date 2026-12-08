@@ -291,9 +291,11 @@ destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
   (Commissioner, semibold, tracked): in the wide display face O and 0 look
   alike, and people read this code out at the counter. Never
   "Đã thanh toán", a QR ticket or SOLD seats before UC04.
-- **Inactive future action:** the VNPAY button is shown disabled (`aisle`
-  fill, `dust` text) with a note saying why (payment is not open in this
-  build), in customer words, never a use-case number.
+- **Payment action:** the active “Thanh toán giả lập” button uses `lamp` fill
+  and `house` text. It prepares the existing booking's payment and opens checkout
+  in a separate tab. Loading/expiry disables the action. A ready session exposes
+  an explicit checkout link; the original page follows the backend status and
+  offers “Xem vé điện tử” only after verified SUCCESS.
 
 ### Navigation
 
