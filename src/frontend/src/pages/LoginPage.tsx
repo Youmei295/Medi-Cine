@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { loginApi, registerCustomerApi } from '../api/auth'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
 import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
-import { Button, Field, Input } from '../components/ui'
+import { Button, Field, Input, Notice } from '../components/ui'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { formatTime, formatWeekdayDay } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
+import type { LoginPageState } from '../lib/loginPageState'
 
 /*
  * Screen 3: Login / register (UC06; shown by UC02 alt 2.2.2.1 when a guest
@@ -30,8 +31,18 @@ export default function LoginPage() {
   const redirect = safeRedirect(rawRedirect)
   const hasExplicitRedirect = Boolean(rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//'))
   const mode: Mode = params.get('mode') === 'register' ? 'register' : 'login'
-  const { session } = useSession()
+  const { session: currentSession, forgetRevokedSession } = useSession()
   const booking = useBookingContext(redirect)
+  const passwordChanged = (useLocation().state as Partial<LoginPageState> | null)?.authNotice === 'password-changed'
+  // After a password change the server has revoked every token of the account (UC06): drop
+  // the one this tab still held when the page opened (never a session signed in here later);
+  // until then the page already shows the login form.
+  const [revokedToken] = useState(() => (passwordChanged ? (currentSession?.accessToken ?? null) : null))
+  const holdsRevoked = revokedToken !== null && currentSession?.accessToken === revokedToken
+  useEffect(() => {
+    if (holdsRevoked) forgetRevokedSession()
+  }, [holdsRevoked, forgetRevokedSession])
+  const session = holdsRevoked ? null : currentSession
 
   // The email typed in one mode is kept when switching to the other.
   const [carryEmail, setCarryEmail] = useState('')
@@ -82,6 +93,11 @@ export default function LoginPage() {
             <SignedIn name={session.user.displayName} redirect={redirect} />
           ) : (
             <>
+              {passwordChanged && mode === 'login' && (
+                <Notice tone="success" title="Đã đổi mật khẩu" className="mt-6">
+                  Mọi phiên đăng nhập của tài khoản đã kết thúc. Đăng nhập lại bằng mật khẩu mới.
+                </Notice>
+              )}
               <div role="group" aria-label="Đăng nhập hoặc đăng ký" className="mt-6 flex gap-6 border-b border-aisle">
                 {(['login', 'register'] as const).map((m) => (
                   <button

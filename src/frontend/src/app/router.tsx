@@ -11,6 +11,7 @@ import {
   MovieDetailPage,
   MovieListPage,
   NotFoundPage,
+  ProfilePage,
   SeatSelectionPage,
   UiKitPreviewPage,
 } from './lazyPages'
@@ -29,6 +30,7 @@ export const router = createBrowserRouter([
       { path: 'showtimes/:showtimeId/seats', element: <SeatSelectionPage /> }, // 4 Seats (UC02)
       { path: 'checkout', element: <CheckoutPage /> }, // 5 Booking review (UC03)
       { path: 'bookings', element: <BookingHistoryPage /> }, // 7 Booking history (UC11)
+      { path: 'profile', element: <ProfilePage /> }, // Account profile + password (UC06)
       { path: 'bookings/:bookingId', element: <BookingPendingPage /> }, // 5b PENDING booking (UC03)
       { path: 'bookings/:bookingId/tickets', element: <ETicketPage /> }, // 6 E-Tickets by booking (UC05)
       { path: 'tickets/:ticketId', element: <ETicketPage /> }, // 6b Single E-Ticket (UC05)
