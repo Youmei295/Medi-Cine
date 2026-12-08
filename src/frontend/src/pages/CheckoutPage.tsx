@@ -17,6 +17,7 @@ import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/forma
 import BookingSteps from '../components/BookingSteps'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { usePageTitle } from '../lib/pageTitle'
+import type { SeatPageState } from '../lib/seatPageState'
 
 /*
  * Screen 5: Booking review (UC03, + UC18 discount code).
@@ -74,13 +75,16 @@ export default function CheckoutPage() {
 function Checkout() {
   const [params] = useSearchParams()
   const holdId = params.get('holdId') ?? ''
-  const showtimeId = params.get('showtimeId')
-  const seatsUrl = showtimeId ? `/showtimes/${showtimeId}/seats` : '/movies'
   const navigate = useNavigate()
   const { verifySession } = useSession()
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [hold, setHold] = useState<Hold | null>(null)
+  // The hold names its showtime: use it when the link lost ?showtimeId, so
+  // "Chọn lại ghế" returns to the right seat map instead of the catalogue.
+  const [holdShowtimeId, setHoldShowtimeId] = useState<string | null>(null)
+  const showtimeId = params.get('showtimeId') ?? holdShowtimeId
+  const seatsUrl = showtimeId ? `/showtimes/${encodeURIComponent(showtimeId)}/seats` : '/movies'
   const [context, setContext] = useState<ShowtimeContext | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -102,6 +106,7 @@ function Checkout() {
     getHold(holdId, controller.signal)
       .then(async (h) => {
         if (controller.signal.aborted) return
+        setHoldShowtimeId(h.showtimeId)
         if (h.bookingId) return navigate(`/bookings/${h.bookingId}`, { replace: true }) // already booked
         if (h.status !== 'ACTIVE') return setPhase('expired')
         const [ctx, q] = await Promise.all([
@@ -136,7 +141,7 @@ function Checkout() {
             setPhase('expired')
             return
           }
-          if (e.status === 404 || code === 'HOLD_EXPIRED' || code === 'RESOURCE_NOT_FOUND' || code === 'HOLD_NOT_FOUND') {
+          if (e.status === 404 || code === 'HOLD_EXPIRED' || code === 'RESOURCE_NOT_FOUND') {
             setPhase('expired')
             return
           }
@@ -252,7 +257,7 @@ function Review({
           void verifySession(true)
           return true
         }
-        if (error.status === 404 || error.body.code === 'HOLD_EXPIRED' || error.body.code === 'HOLD_NOT_FOUND') {
+        if (error.status === 404 || error.body.code === 'HOLD_EXPIRED' || error.body.code === 'RESOURCE_NOT_FOUND') {
           onHoldExpired()
           return true
         }
@@ -348,7 +353,7 @@ function Review({
     try {
       await releaseHold(hold.id, releaseKey.current)
       releaseKey.current = null
-      navigate(seatsUrl)
+      navigate(seatsUrl, { state: seatNotice('released', quote) })
     } catch (error) {
       if (error instanceof ApiHttpError && (error.status === 401 || error.body.code === 'UNAUTHENTICATED' || error.body.code === 'AUTH_REQUIRED')) {
         void verifySession(true)
@@ -356,7 +361,7 @@ function Review({
       }
       if (error instanceof ApiHttpError && error.body.code === 'HOLD_EXPIRED') {
         releaseKey.current = null
-        navigate(seatsUrl)
+        navigate(seatsUrl, { state: seatNotice('expired', quote) })
       } else if (!(await recoverBooking())) {
         setReleaseFailure(true)
       }
@@ -754,6 +759,11 @@ function DiscountCode({
 }
 
 /** 3.2.2.1: the hold ran out before the booking was created. */
+/** Tells the seat page why the customer is back and which seats were returned (UCS 3.2.2.2). */
+function seatNotice(kind: 'released' | 'expired', quote: Quote): SeatPageState {
+  return { seatNotice: { kind, seats: quote.items.map((i) => i.seatLabel) } }
+}
+
 function HoldExpired({ seats, seatsUrl }: { seats: string[]; seatsUrl: string }) {
   return (
     <Problem title="Hết thời gian giữ ghế">
@@ -761,7 +771,7 @@ function HoldExpired({ seats, seatsUrl }: { seats: string[]; seatsUrl: string })
         {seats.length > 0 ? `Ghế ${seats.join(', ')} đã được trả lại` : 'Lượt giữ ghế này không còn'} và chưa có đơn đặt vé nào
         được tạo. Mời bạn chọn lại ghế.
       </p>
-      <Link to={seatsUrl} className={`${PRIMARY} mt-5 inline-flex`}>
+      <Link to={seatsUrl} state={{ seatNotice: { kind: 'expired', seats } } satisfies SeatPageState} className={`${PRIMARY} mt-5 inline-flex`}>
         Chọn lại ghế
       </Link>
     </Problem>
