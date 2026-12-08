@@ -12,11 +12,14 @@ export default defineConfig(({ mode }) => {
   // The backend sends no CORS headers, so the browser talks to the dev server
   // and the dev server forwards API calls (same origin, no CORS needed).
   const forward = { target: backendOrigin, changeOrigin: true }
+  // Live seat stream (UC02). The backend accepts a WebSocket only when Origin matches Host
+  // (backend/src/realtime/seats.rs), so the Host header is kept as the browser sent it.
+  const seatStream = { target: backendOrigin, ws: true, changeOrigin: false }
 
   return {
     plugins: [react(), tailwindcss()],
     server: {
-      proxy: { '/api': forward, '/health': forward, '/ready': forward },
+      proxy: { '/api/v1/realtime': seatStream, '/api': forward, '/health': forward, '/ready': forward },
     },
   }
 })
