@@ -21,12 +21,13 @@ import {
   Panel,
   Select,
   StatusBadge,
+  Textarea,
   type Column,
 } from '../../components/ui'
 import { useCapabilities } from '../../lib/capabilities'
 import { formatDuration } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
-import type { Movie, MovieInput, MovieStatus, MovieUpdate, ScreenFormat } from '../../types/api'
+import type { Movie, MovieDetails, MovieInput, MovieStatus, MovieUpdate, ScreenFormat } from '../../types/api'
 
 const PAGE_SIZE = 20
 const ALL_FORMATS: ScreenFormat[] = ['2D', '3D', 'IMAX']
@@ -39,6 +40,7 @@ const MOVIE_STATUS_OPTIONS: { value: MovieStatus; label: string }[] = [
 
 interface MovieFormValues {
   title: string
+  synopsis: string
   genresText: string
   durationMinutes: string
   supportedFormats: ScreenFormat[]
@@ -70,6 +72,7 @@ interface SubmitError {
 function emptyForm(defaultAgeRating: string): MovieFormValues {
   return {
     title: '',
+    synopsis: '',
     genresText: '',
     durationMinutes: '120',
     supportedFormats: ['2D'],
@@ -81,9 +84,10 @@ function emptyForm(defaultAgeRating: string): MovieFormValues {
   }
 }
 
-function movieToForm(movie: Movie): MovieFormValues {
+function movieToForm(movie: MovieDetails): MovieFormValues {
   return {
     title: movie.title,
+    synopsis: movie.synopsis ?? '',
     genresText: movie.genres.join(', '),
     durationMinutes: String(movie.durationMinutes),
     supportedFormats: movie.supportedFormats.slice(),
@@ -166,6 +170,7 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
     errors,
     parsed: {
       title,
+      synopsis: values.synopsis.trim() || null,
       genres,
       durationMinutes: duration,
       supportedFormats: values.supportedFormats,
@@ -596,6 +601,7 @@ export default function MovieManagementPage() {
   const statusFilterId = useId()
   const genreFilterId = useId()
   const titleId = useId()
+  const synopsisId = useId()
   const genresId = useId()
   const durationId = useId()
   const ageId = useId()
@@ -691,6 +697,13 @@ export default function MovieManagementPage() {
                 />
               </Field>
             </div>
+
+            <Field id={synopsisId} label="Tóm tắt phim" hint="Có thể để trống.">
+              <Textarea
+                value={formValues.synopsis}
+                onChange={(e) => setFormValues((prev) => ({ ...prev, synopsis: e.target.value }))}
+              />
+            </Field>
 
             <div className="grid gap-5 md:grid-cols-3">
               <Field

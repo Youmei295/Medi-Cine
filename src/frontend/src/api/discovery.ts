@@ -1,4 +1,4 @@
-import type { CursorPage, Id, Movie, ScreenFormat, SeatMap, Showtime } from '../types/api'
+import type { CursorPage, Id, Movie, MovieDetails, ScreenFormat, SeatMap, Showtime } from '../types/api'
 import { apiRequest } from './client'
 
 export type PublicMovieStatus = 'NOW_SHOWING' | 'COMING_SOON'
@@ -59,8 +59,8 @@ export async function listAllMoviesApi(
 }
 
 /** Public movie detail (UC01, operationId: getMovie). */
-export function getMovieApi(movieId: Id, signal?: AbortSignal): Promise<Movie> {
-  return apiRequest<Movie>(`/movies/${encodeURIComponent(movieId)}`, { signal })
+export function getMovieApi(movieId: Id, signal?: AbortSignal): Promise<MovieDetails> {
+  return apiRequest<MovieDetails>(`/movies/${encodeURIComponent(movieId)}`, { signal })
 }
 
 /** Public upcoming active showtimes (UC01, operationId: listShowtimes). */

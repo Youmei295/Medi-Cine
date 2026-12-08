@@ -93,6 +93,7 @@ export interface Movie {
 
 export interface MovieInput {
   title: string
+  synopsis?: string | null
   genres: string[]
   durationMinutes: number
   supportedFormats: ScreenFormat[]
@@ -106,6 +107,7 @@ export interface MovieInput {
 export interface MovieUpdate {
   expectedVersion: number
   title?: string
+  synopsis?: string | null
   genres?: string[]
   durationMinutes?: number
   supportedFormats?: ScreenFormat[]
@@ -116,14 +118,9 @@ export interface MovieUpdate {
   status?: MovieStatus
 }
 
-/**
- * UI-only extension. The contract's Movie has no synopsis or
- * release date yet, but the details screen (UCS UC01) shows "movie details"
- * and coming-soon movies need a date. Raised as HANDOVER OQ-02.
- */
 export interface MovieDetails extends Movie {
-  synopsis?: string
-  /** YYYY-MM-DD, local release date. */
+  synopsis?: string | null
+  /** YYYY-MM-DD, local release date from mock data. */
   releaseDate?: string
 }
 

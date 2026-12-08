@@ -280,6 +280,7 @@ paths:
                 averageRating: null
                 reviewCount: 0
                 title: Example Film
+                synopsis: A retired projectionist returns to save the last cinema in town.
                 genres:
                 - Drama
                 durationMinutes: 120
@@ -11174,6 +11175,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        synopsis:
+          description: Optional short plot summary. Blank text or null is stored as no summary.
+          anyOf:
+          - type: string
+          - type: 'null'
         title:
           type: string
           minLength: 1
@@ -11253,6 +11259,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        synopsis:
+          description: A short plot summary returned by movie detail reads. Null when none is available.
+          type: [string, 'null']
         id:
           $ref: '#/components/schemas/Id'
         version:
@@ -11354,6 +11363,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        synopsis:
+          description: Omit to preserve the summary. Send null or blank text to clear it.
+          anyOf:
+          - type: string
+          - type: 'null'
         expectedVersion:
           type: integer
           minimum: 1

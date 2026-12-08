@@ -28,7 +28,7 @@ pub(crate) fn router() -> Router<AppState> {
 }
 
 pub(crate) async fn get_movie(db: &mut PgConnection, public: &str, admin: bool) -> Result<Value> {
-    sqlx::query_scalar::<_, Value>("SELECT body FROM (SELECT m.id,m.created_at,jsonb_build_object('id',m.public_id,'version',m.version,'title',m.title,'durationMinutes',m.duration_min,'ageRating',m.age_rating,'status',m.status,'posterUrl',m.poster_url,'backdropUrl',m.backdrop_url,'trailerUrl',m.trailer_url,'supportedFormats',m.supported_formats,'titleReviewRequired',m.title_review_required,'genres',COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM movie_genres mg JOIN genres g ON g.id=mg.genre_id WHERE mg.movie_id=m.id),'[]'::jsonb),'averageRating',(SELECT avg(r.rating)::float8 FROM reviews r WHERE r.movie_id=m.id),'reviewCount',(SELECT count(*) FROM reviews r WHERE r.movie_id=m.id)) AS body FROM movies m) x WHERE body->>'id'=$1 AND ($2 OR body->>'status'<>'INACTIVE')")
+    sqlx::query_scalar::<_, Value>("SELECT body FROM (SELECT m.id,m.created_at,jsonb_build_object('id',m.public_id,'version',m.version,'title',m.title,'synopsis',CASE WHEN m.description ~ '[^[:space:]]' THEN m.description END,'durationMinutes',m.duration_min,'ageRating',m.age_rating,'status',m.status,'posterUrl',m.poster_url,'backdropUrl',m.backdrop_url,'trailerUrl',m.trailer_url,'supportedFormats',m.supported_formats,'titleReviewRequired',m.title_review_required,'genres',COALESCE((SELECT jsonb_agg(g.name ORDER BY g.name) FROM movie_genres mg JOIN genres g ON g.id=mg.genre_id WHERE mg.movie_id=m.id),'[]'::jsonb),'averageRating',(SELECT avg(r.rating)::float8 FROM reviews r WHERE r.movie_id=m.id),'reviewCount',(SELECT count(*) FROM reviews r WHERE r.movie_id=m.id)) AS body FROM movies m) x WHERE body->>'id'=$1 AND ($2 OR body->>'status'<>'INACTIVE')")
     .bind(public)
     .bind(admin)
     .fetch_optional(db)
@@ -177,6 +177,13 @@ async fn save(
         .execute(&mut *db)
         .await?;
     let mut value = b.clone();
+    let synopsis = b["synopsis"]
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    if synopsis.is_some_and(|text| text.contains('\0')) {
+        return Err(invalid("synopsis"));
+    }
     let old = if let Some(public) = public {
         sqlx::query("SELECT id,version FROM movies WHERE public_id=$1 FOR UPDATE")
             .bind(id(public)?)
@@ -187,9 +194,9 @@ async fn save(
         // A temporary row is unnecessary; insert only after validation below.
         configuration(db, &value).await?;
         let title = value["title"].as_str().unwrap();
-        let movie_id:i64=sqlx::query_scalar("INSERT INTO movies(title,duration_min,age_rating,supported_formats,status,poster_url,backdrop_url,trailer_url,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id")
+        let movie_id:i64=sqlx::query_scalar("INSERT INTO movies(title,duration_min,age_rating,supported_formats,status,poster_url,backdrop_url,trailer_url,created_at,description) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id")
             .bind(title).bind(value["durationMinutes"].as_i64().unwrap() as i32).bind(value["ageRating"].as_str().unwrap())
-            .bind(strings(&value["supportedFormats"])).bind(value["status"].as_str().unwrap()).bind(value["posterUrl"].as_str()).bind(value["backdropUrl"].as_str()).bind(value["trailerUrl"].as_str()).bind(now).fetch_one(&mut *db).await?;
+            .bind(strings(&value["supportedFormats"])).bind(value["status"].as_str().unwrap()).bind(value["posterUrl"].as_str()).bind(value["backdropUrl"].as_str()).bind(value["trailerUrl"].as_str()).bind(now).bind(synopsis).fetch_one(&mut *db).await?;
         return finish_save(db, uid, movie_id, &value, "createMovie").await;
     };
     if b["expectedVersion"].as_i64() != Some(old.get::<i32, _>("version") as i64) {
@@ -221,9 +228,10 @@ async fn save(
         sqlx::query("UPDATE showtimes SET end_time=start_time+make_interval(mins=>$1),occupied_until=start_time+make_interval(mins=>$1+cleaning_minutes),version=version+1 WHERE movie_id=$2 AND start_time>$3 AND status IN ('DRAFT','ACTIVE')")
             .bind(value["durationMinutes"].as_i64().unwrap() as i32).bind(mid).bind(now).execute(&mut *db).await?;
     }
-    sqlx::query("UPDATE movies SET title=$1,duration_min=$2,age_rating=$3,supported_formats=$4,status=$5,poster_url=$6,backdrop_url=$7,trailer_url=$8,version=version+1 WHERE id=$9")
+    sqlx::query("UPDATE movies SET title=$1,duration_min=$2,age_rating=$3,supported_formats=$4,status=$5,poster_url=$6,backdrop_url=$7,trailer_url=$8,description=CASE WHEN $9 THEN $10 ELSE description END,version=version+1 WHERE id=$11")
         .bind(value["title"].as_str().unwrap()).bind(value["durationMinutes"].as_i64().unwrap() as i32).bind(value["ageRating"].as_str().unwrap()).bind(strings(&value["supportedFormats"]))
-        .bind(value["status"].as_str().unwrap()).bind(value["posterUrl"].as_str()).bind(value["backdropUrl"].as_str()).bind(value["trailerUrl"].as_str()).bind(mid).execute(&mut *db).await?;
+        .bind(value["status"].as_str().unwrap()).bind(value["posterUrl"].as_str()).bind(value["backdropUrl"].as_str()).bind(value["trailerUrl"].as_str())
+        .bind(b.get("synopsis").is_some()).bind(synopsis).bind(mid).execute(&mut *db).await?;
     finish_save(db, uid, mid, &value, "updateMovie").await
 }
 pub(crate) fn strings(v: &Value) -> Vec<String> {

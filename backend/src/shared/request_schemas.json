@@ -66,6 +66,17 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+      "synopsis": {
+        "description": "Optional short plot summary. Blank text or null is stored as no summary.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "title": {
         "type": "string",
         "minLength": 1,
@@ -177,6 +188,17 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+      "synopsis": {
+        "description": "Omit to preserve the summary. Send null or blank text to clear it.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "expectedVersion": {
         "type": "integer",
         "minimum": 1,
