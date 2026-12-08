@@ -21,7 +21,8 @@ const pendingKey = (showtimeId: Id) => `medicine.pendingSeats.${showtimeId}`
 // Back) shows the seats as theirs with the timer instead of "held by someone".
 const holdKey = (showtimeId: Id) => `medicine.hold.${showtimeId}`
 
-type Notice = { tone: 'error' | 'info'; text: string } | null
+// retry: the saved hold could not be checked; offer to check it again.
+type Notice = { tone: 'error' | 'info'; text: string; retry?: boolean } | null
 
 function noticeFromState(state: unknown): Notice {
   const n = (state as Partial<SeatPageState> | null)?.seatNotice
@@ -107,15 +108,40 @@ export default function SeatSelectionPage() {
     Promise.all([
       getShowtimeContext(showtimeId, controller.signal),
       getSeatMapApi(showtimeId, controller.signal),
-      // A failed read only means the saved hold is gone: the page works without it.
-      storedHoldId ? getHold(storedHoldId, controller.signal).catch(() => null) : Promise.resolve(null),
+      // Only an answer from the server decides that the saved hold is gone; a lost connection
+      // or a server error keeps the saved ID so the customer can check again.
+      storedHoldId
+        ? getHold(storedHoldId, controller.signal).then(
+            (hold): HoldCheck => ({ kind: 'found', hold }),
+            (e: unknown): HoldCheck =>
+              e instanceof ApiHttpError && !e.network && (e.status === 404 || e.status === 403)
+                ? { kind: 'gone' }
+                : e instanceof ApiHttpError && e.status === 401
+                  ? { kind: 'signedOut' }
+                  : { kind: 'unknown' },
+          )
+        : Promise.resolve<HoldCheck>({ kind: 'gone' }),
     ])
-      .then(([ctx, map, stored]) => {
+      .then(([ctx, map, check]) => {
         if (controller.signal.aborted) return
         setContext(ctx)
         setSeatMap(map)
         if (storedHoldId) {
           const label = (ids: Id[]) => ids.map((id) => map.seats.find((x) => x.seatId === id)?.label ?? id).join(', ')
+          if (check.kind === 'signedOut') {
+            // Keep the ID: after signing in again the hold is read once more.
+            void verifySession(true)
+            return
+          }
+          if (check.kind === 'unknown') {
+            setNotice({
+              tone: 'error',
+              text: 'Chưa kiểm tra được ghế bạn đang giữ do lỗi kết nối. Ghế của bạn có thể đang hiện là "Người khác đang giữ"; bấm "Kiểm tra lại" trước khi chọn ghế khác.',
+              retry: true,
+            })
+            return
+          }
+          const stored = check.kind === 'found' ? check.hold : null
           if (stored && stored.status === 'ACTIVE' && !stored.bookingId && stored.showtimeId === showtimeId && stored.remainingSeconds > 0) {
             setHold(stored)
             setSelected(new Set(stored.seatIds))
@@ -135,9 +161,10 @@ export default function SeatSelectionPage() {
     return () => {
       controller.abort()
     }
-  }, [showtimeId, attempt])
+  }, [showtimeId, attempt, verifySession])
 
   function retryLoad() {
+    setNotice(null)
     setLoadError(null)
     setAttempt((n) => n + 1)
   }
@@ -416,6 +443,7 @@ export default function SeatSelectionPage() {
             className={`mt-6 animate-notice-in rounded-control border px-4 py-3 text-caption lg:hidden ${notice.tone === 'error' ? 'border-velvet text-velvet' : 'border-seat-line text-screen'}`}
           >
             {notice.text}
+            {notice.retry && <NoticeRetry onRetry={retryLoad} />}
           </p>
         )}
 
@@ -575,6 +603,7 @@ export default function SeatSelectionPage() {
                   className={`mt-4 animate-notice-in rounded-control border px-4 py-3 text-caption ${notice.tone === 'error' ? 'border-velvet text-velvet' : 'border-seat-line text-screen'}`}
                 >
                   {notice.text}
+                  {notice.retry && <NoticeRetry onRetry={retryLoad} />}
                 </p>
               )}
             </div>
@@ -605,6 +634,16 @@ function LiveStatus({ status }: { status: LiveSeatsStatus }) {
           : ''}
       </p>
     </div>
+  )
+}
+
+type HoldCheck = { kind: 'found'; hold: Hold } | { kind: 'gone' } | { kind: 'signedOut' } | { kind: 'unknown' }
+
+function NoticeRetry({ onRetry }: { onRetry: () => void }) {
+  return (
+    <button type="button" onClick={onRetry} className="mt-2 block font-semibold text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+      Kiểm tra lại
+    </button>
   )
 }
 
