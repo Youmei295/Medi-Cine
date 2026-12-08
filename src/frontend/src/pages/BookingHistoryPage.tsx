@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Booking, BookingStatus } from '../types/api'
 import { ApiHttpError } from '../api/client'
@@ -66,7 +66,16 @@ function History() {
   const [attempt, setAttempt] = useState(0)
   const key = `${filter ?? 'ALL'}#${attempt}`
   const [result, setResult] = useState<{ key: string; state: ListState } | null>(null)
-  const [more, setMore] = useState<'idle' | 'loading' | 'error'>('idle')
+  // "Xem thêm" belongs to one list (filter + attempt): a page that comes back after the
+  // customer switched lists is dropped, never merged into or shown over the new one.
+  const [moreState, setMoreState] = useState<{ key: string; value: 'idle' | 'loading' | 'error' }>({ key, value: 'idle' })
+  const more = moreState.key === key ? moreState.value : 'idle'
+  const keyRef = useRef(key)
+  const moreRequest = useRef<AbortController | null>(null)
+  useEffect(() => {
+    keyRef.current = key
+    return () => moreRequest.current?.abort()
+  }, [key])
 
   const onError = useCallback(
     (e: unknown): ListState | null => {
@@ -97,20 +106,26 @@ function History() {
   const state: ListState = result?.key === key ? result.state : { status: 'loading' }
 
   function choose(value: BookingStatus | null) {
-    setMore('idle')
     setParams(value ? { status: value } : {}, { replace: true })
   }
 
   async function loadMore() {
     if (state.status !== 'ready' || !state.nextCursor) return
-    setMore('loading')
+    const listKey = key
+    moreRequest.current?.abort()
+    const controller = new AbortController()
+    moreRequest.current = controller
+    const stale = () => controller.signal.aborted || keyRef.current !== listKey
+    setMoreState({ key: listKey, value: 'loading' })
     try {
-      const page = await listMyBookings({ status: filter ?? undefined, cursor: state.nextCursor })
-      setResult({ key, state: { status: 'ready', items: [...state.items, ...page.items], nextCursor: page.nextCursor } })
-      setMore('idle')
+      const page = await listMyBookings({ status: filter ?? undefined, cursor: state.nextCursor }, controller.signal)
+      if (stale()) return
+      setResult({ key: listKey, state: { status: 'ready', items: [...state.items, ...page.items], nextCursor: page.nextCursor } })
+      setMoreState({ key: listKey, value: 'idle' })
     } catch (e) {
+      if (stale()) return
       const next = onError(e)
-      setMore(next ? 'error' : 'idle')
+      setMoreState({ key: listKey, value: next ? 'error' : 'idle' })
     }
   }
 
@@ -164,7 +179,7 @@ function History() {
               title="Không có đơn nào ở trạng thái này"
               description={`Bạn chưa có đơn nào ở trạng thái "${activeLabel}".`}
               action={
-                <LinkButton to="/bookings" variant="secondary" onClick={() => setMore('idle')}>
+                <LinkButton to="/bookings" variant="secondary">
                   Xem tất cả đơn
                 </LinkButton>
               }
