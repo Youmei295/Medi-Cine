@@ -416,7 +416,8 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
 
   if (stickyState.kind === 'pending') {
     return (
-      <Shell statusMessage={isLoadingCurrent ? CHECKING_ISSUANCE : 'Vé điện tử vẫn đang được phát hành.'}>
+      // One fixed message: each Retry-After poll must not be announced again (M11).
+      <Shell statusMessage="Vé điện tử đang được phát hành.">
         <PendingIssuancePanel
           key={stickyState.receivedAt}
           bookingId={bookingId}

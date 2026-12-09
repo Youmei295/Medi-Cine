@@ -481,11 +481,9 @@ export function ETicketCard({
           />
 
           {qrState.status === 'loading' && (
-            <div
-              role="status"
-              className="flex size-52 max-w-full items-center justify-center rounded-panel border border-seat-line bg-screen p-3.5"
-            >
-              <span className="sr-only">Đang tải…</span>
+            // No live region here: with several tickets each card would announce at once.
+            <div className="flex size-52 max-w-full items-center justify-center rounded-panel border border-seat-line bg-screen p-3.5">
+              <span className="sr-only">Đang tải mã QR cho ghế {ticket.seatLabel}</span>
               <div aria-hidden="true" className="size-full rounded-seat bg-wall/15" />
             </div>
           )}
