@@ -249,7 +249,7 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
               : expired || lateLatched ? 'Đã hết thời hạn thanh toán' : 'Thanh toán giả lập'}
           </button>
         )}
-        <button type="button" onClick={refreshAll} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+        <button type="button" onClick={refreshAll} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen">
           Cập nhật trạng thái
         </button>
       </div>

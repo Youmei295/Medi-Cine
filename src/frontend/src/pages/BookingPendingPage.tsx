@@ -50,7 +50,7 @@ export default function BookingPendingPage() {
             <button type="button" onClick={() => void retrySession()} className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               Thử lại
             </button>
-            <Link to="/movies" className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+            <Link to="/movies" className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen">
               Về danh sách phim
             </Link>
           </div>
@@ -69,7 +69,7 @@ export default function BookingPendingPage() {
             <Link to={defaultRouteForRole(session.user.role)} className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               Về trang làm việc
             </Link>
-            <button type="button" onClick={() => void signOut()} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+            <button type="button" onClick={() => void signOut()} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen">
               Đăng xuất
             </button>
           </div>
@@ -242,7 +242,7 @@ function PendingBooking() {
                 Thử lại
               </button>
             )}
-            <Link to="/movies" className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+            <Link to="/movies" className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen">
               Về danh sách phim
             </Link>
           </div>
@@ -340,7 +340,7 @@ function PendingBooking() {
                   onClick={manualRecheck}
                   disabled={rechecking}
                   aria-busy={rechecking || undefined}
-                  className="shrink-0 rounded-control border border-seat-line px-4 py-2 font-semibold text-screen transition-colors hover:border-lamp disabled:opacity-60"
+                  className="shrink-0 rounded-control border border-seat-line px-4 py-2 font-semibold text-screen transition-colors hover:border-screen disabled:opacity-60"
                 >
                   {rechecking ? 'Đang cập nhật…' : 'Cập nhật trạng thái'}
                 </button>
