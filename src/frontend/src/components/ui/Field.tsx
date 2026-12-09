@@ -1,6 +1,6 @@
 import {
   cloneElement,
-  type InputHTMLAttributes,
+  type ComponentPropsWithRef,
   type ReactElement,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
@@ -63,7 +63,8 @@ export function Field({ id, label, hint, error, required, children }: FieldProps
   )
 }
 
-export function Input({ className = '', ...props }: InputHTMLAttributes<HTMLInputElement>) {
+// React 19: `ref` is a plain prop, so callers can focus the input (e.g. the first invalid field).
+export function Input({ className = '', ...props }: ComponentPropsWithRef<'input'>) {
   return <input className={`h-11 ${className}`.trim()} {...props} />
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { Hold, Quote } from '../types/api'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
@@ -17,6 +17,8 @@ import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/forma
 import BookingSteps from '../components/BookingSteps'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { usePageTitle } from '../lib/pageTitle'
+import type { SeatPageState } from '../lib/seatPageState'
+import { holdLive } from '../lib/holdStatus'
 
 /*
  * Screen 5: Booking review (UC03, + UC18 discount code).
@@ -26,7 +28,9 @@ import { usePageTitle } from '../lib/pageTitle'
  * (createBooking) and opens screen 5b; payment itself is UC04.
  */
 
-type Phase = 'loading' | 'ready' | 'expired' | 'forbidden' | 'error'
+// verifying: the local countdown reached 0 and the server is asked what happened to the hold.
+// uncertain: that question got no answer; nothing is claimed about the seats or a booking.
+type Phase = 'loading' | 'ready' | 'verifying' | 'uncertain' | 'expired' | 'forbidden' | 'error'
 type CodeResult = { tone: 'ok' | 'error'; text: string } | null
 
 const CODE_PATTERN = /^[A-Z0-9_-]{1,40}$/
@@ -74,13 +78,16 @@ export default function CheckoutPage() {
 function Checkout() {
   const [params] = useSearchParams()
   const holdId = params.get('holdId') ?? ''
-  const showtimeId = params.get('showtimeId')
-  const seatsUrl = showtimeId ? `/showtimes/${showtimeId}/seats` : '/movies'
   const navigate = useNavigate()
   const { verifySession } = useSession()
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [hold, setHold] = useState<Hold | null>(null)
+  // The hold names its showtime: use it when the link lost ?showtimeId, so
+  // "Chọn lại ghế" returns to the right seat map instead of the catalogue.
+  const [holdShowtimeId, setHoldShowtimeId] = useState<string | null>(null)
+  const showtimeId = params.get('showtimeId') ?? holdShowtimeId
+  const seatsUrl = showtimeId ? `/showtimes/${encodeURIComponent(showtimeId)}/seats` : '/movies'
   const [context, setContext] = useState<ShowtimeContext | null>(null)
   const [quote, setQuote] = useState<Quote | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -102,6 +109,7 @@ function Checkout() {
     getHold(holdId, controller.signal)
       .then(async (h) => {
         if (controller.signal.aborted) return
+        setHoldShowtimeId(h.showtimeId)
         if (h.bookingId) return navigate(`/bookings/${h.bookingId}`, { replace: true }) // already booked
         if (h.status !== 'ACTIVE') return setPhase('expired')
         const [ctx, q] = await Promise.all([
@@ -136,7 +144,7 @@ function Checkout() {
             setPhase('expired')
             return
           }
-          if (e.status === 404 || code === 'HOLD_EXPIRED' || code === 'RESOURCE_NOT_FOUND' || code === 'HOLD_NOT_FOUND') {
+          if (e.status === 404 || code === 'HOLD_EXPIRED' || code === 'RESOURCE_NOT_FOUND') {
             setPhase('expired')
             return
           }
@@ -148,10 +156,105 @@ function Checkout() {
     }
   }, [holdId, navigate, attempt, verifySession])
 
-  const onExpired = useCallback(() => setPhase('expired'), [])
-  const remaining = useCountdown(effectivePhase === 'ready' ? (hold?.expiresAt ?? null) : null, hold?.serverTime ?? null, onExpired)
+  // The countdown is only a local estimate (D4): a booking may have been created by a request
+  // whose answer was lost. Ask the server before saying the seats were returned.
+  const verifyRef = useRef<AbortController | null>(null)
+  useEffect(() => () => verifyRef.current?.abort(), [])
+  // False once the customer leaves checkout; late booking answers then change nothing.
+  const checkoutOpenRef = useRef(true)
+  useEffect(() => {
+    checkoutOpenRef.current = true
+    return () => {
+      checkoutOpenRef.current = false
+    }
+  }, [])
+  // The booking request in flight or without a known outcome (shared with Review). Its key is
+  // kept until the server settles it, so it can be asked again here.
+  const bookingAttemptRef = useRef<{ quoteId: string; key: string } | null>(null)
+  const verifyExpiry = useCallback(() => {
+    if (!holdId) return
+    verifyRef.current?.abort()
+    const controller = new AbortController()
+    verifyRef.current = controller
+    setPhase('verifying')
+    const attempt = bookingAttemptRef.current
+    // A booking request whose outcome is unknown: the hold read may not see a transaction still
+    // committing, so replay that same request (same key) and let its answer decide.
+    const unresolved = attempt
+      ? createBooking(holdId, attempt.quoteId, attempt.key).then(
+          (booking) => booking.id as string | null,
+          (e: unknown) => {
+            if (e instanceof ApiHttpError && !e.network && e.status < 500 && e.body.code !== 'IDEMPOTENCY_IN_PROGRESS'
+              && e.status !== 401 && e.status !== 403) return null
+            throw e
+          },
+        )
+      : Promise.resolve(null)
+    unresolved
+      .then((bookingId) => {
+        // Checkout was left or a newer check started: that place now decides where the customer
+        // is; never pull them back here. The attempt stays for a later check.
+        if (controller.signal.aborted) return
+        if (bookingId) {
+          bookingAttemptRef.current = null
+          return navigate(`/bookings/${bookingId}`, { replace: true })
+        }
+        bookingAttemptRef.current = null
+        return getHold(holdId, controller.signal).then((h) => {
+          if (controller.signal.aborted) return
+          if (h.bookingId) return navigate(`/bookings/${h.bookingId}`, { replace: true })
+          if (holdLive(h)) {
+            // The local clock ran ahead of the server: keep going with the server's time.
+            setHold(h)
+            setPhase('ready')
+            return
+          }
+          setPhase('expired')
+        })
+      })
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return
+        const err = e instanceof ApiHttpError && !e.network ? e : null
+        if (err && (err.status === 401 || err.body.code === 'UNAUTHENTICATED' || err.body.code === 'AUTH_REQUIRED')) {
+          void verifySession(true)
+        } else if (err && (err.status === 404 || err.body.code === 'HOLD_EXPIRED' || err.body.code === 'RESOURCE_NOT_FOUND')) {
+          setPhase('expired')
+        } else if (err && err.status === 403) {
+          setPhase('forbidden')
+        } else {
+          setPhase('uncertain')
+        }
+      })
+  }, [holdId, navigate, verifySession])
+  const remaining = useCountdown(effectivePhase === 'ready' ? (hold?.expiresAt ?? null) : null, hold?.serverTime ?? null, verifyExpiry)
 
   if (effectivePhase === 'loading') return <Shell><CheckoutSkeleton /></Shell>
+  if (effectivePhase === 'verifying')
+    return (
+      <Shell>
+        <div role="status" className="mt-4 max-w-prose rounded-panel border border-aisle bg-wall p-6">
+          <h1 className="text-step-2 font-semibold">Đang kiểm tra lượt giữ ghế</h1>
+          <p className="mt-2 text-dust">Thời gian giữ ghế vừa hết. Đang hỏi máy chủ xem đơn đặt vé đã được tạo hay ghế đã được trả lại…</p>
+        </div>
+      </Shell>
+    )
+  if (effectivePhase === 'uncertain')
+    return (
+      <Shell>
+        <Problem title="Chưa xác định được kết quả">
+          <p className="mt-2 text-dust">
+            Thời gian giữ ghế đã hết nhưng chưa nhận được kết quả từ máy chủ, nên chưa biết đơn đặt vé đã được tạo hay chưa. Hãy kiểm tra
+            lại, hoặc xem trong "Vé của tôi" trước khi đặt lại để tránh đặt trùng.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-5">
+            <button type="button" onClick={verifyExpiry} className={PRIMARY}>
+              Kiểm tra lại
+            </button>
+            <Link to="/bookings" className={TEXT_LINK}>Mở Vé của tôi</Link>
+          </div>
+        </Problem>
+      </Shell>
+    )
   if (effectivePhase === 'expired')
     return (
       <Shell>
@@ -194,6 +297,8 @@ function Checkout() {
       remaining={remaining}
       seatsUrl={seatsUrl}
       onHoldExpired={() => setPhase('expired')}
+      bookingRetryRef={bookingAttemptRef}
+      checkoutOpenRef={checkoutOpenRef}
     />
   )
 }
@@ -206,6 +311,8 @@ function Review({
   remaining,
   seatsUrl,
   onHoldExpired,
+  bookingRetryRef,
+  checkoutOpenRef,
 }: {
   hold: Hold
   context: ShowtimeContext
@@ -214,6 +321,8 @@ function Review({
   remaining: number
   seatsUrl: string
   onHoldExpired: () => void
+  bookingRetryRef: RefObject<{ quoteId: string; key: string } | null>
+  checkoutOpenRef: RefObject<boolean>
 }) {
   const navigate = useNavigate()
   const { verifySession } = useSession()
@@ -229,7 +338,6 @@ function Review({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [releasing, setReleasing] = useState(false)
   const [releaseFailure, setReleaseFailure] = useState(false)
-  const bookingRetry = useRef<{ quoteId: string; key: string } | null>(null)
   const releaseKey = useRef<string | null>(null)
   const confirming = useRef(false)
 
@@ -252,7 +360,7 @@ function Review({
           void verifySession(true)
           return true
         }
-        if (error.status === 404 || error.body.code === 'HOLD_EXPIRED' || error.body.code === 'HOLD_NOT_FOUND') {
+        if (error.status === 404 || error.body.code === 'HOLD_EXPIRED' || error.body.code === 'RESOURCE_NOT_FOUND') {
           onHoldExpired()
           return true
         }
@@ -310,11 +418,14 @@ function Review({
     setFailure(null)
     try {
       if (refreshNeeded) return await refreshQuote()
-      if (bookingRetry.current?.quoteId !== quote.id) {
-        bookingRetry.current = { quoteId: quote.id, key: generateIdempotencyKey('booking') }
+      if (bookingRetryRef.current?.quoteId !== quote.id) {
+        bookingRetryRef.current = { quoteId: quote.id, key: generateIdempotencyKey('booking') }
       }
-      const booking = await createBooking(hold.id, quote.id, bookingRetry.current.key)
-      bookingRetry.current = null
+      const booking = await createBooking(hold.id, quote.id, bookingRetryRef.current.key)
+      bookingRetryRef.current = null
+      // Answer after the customer left checkout: leave them where they went. (Review itself may
+      // be unmounted by the expiry check while checkout is still open; that still navigates.)
+      if (!checkoutOpenRef.current) return
       navigate(`/bookings/${booking.id}`)
     } catch (e) {
       const apiErr = e instanceof ApiHttpError ? e : null
@@ -322,13 +433,13 @@ function Review({
       if (apiErr && (apiErr.status === 401 || body?.code === 'UNAUTHENTICATED' || body?.code === 'AUTH_REQUIRED')) {
         void verifySession(true)
       } else if (body?.code === 'QUOTE_STALE' || body?.code === 'QUOTE_EXPIRED') {
-        bookingRetry.current = null
+        bookingRetryRef.current = null
         await refreshQuote(body.context?.currentQuote)
       } else if (body?.code === 'HOLD_EXPIRED') {
-        bookingRetry.current = null
+        bookingRetryRef.current = null
         onHoldExpired()
       } else if (body?.code === 'HOLD_HAS_BOOKING' || body?.code === 'HOLD_ALREADY_CONSUMED') {
-        bookingRetry.current = null
+        bookingRetryRef.current = null
         if (await recoverBooking()) return
         setFailure('Lượt giữ ghế này đã được xử lý. Vui lòng kiểm tra lại đơn đặt vé.')
       } else {
@@ -348,7 +459,7 @@ function Review({
     try {
       await releaseHold(hold.id, releaseKey.current)
       releaseKey.current = null
-      navigate(seatsUrl)
+      navigate(seatsUrl, { state: seatNotice('released', quote) })
     } catch (error) {
       if (error instanceof ApiHttpError && (error.status === 401 || error.body.code === 'UNAUTHENTICATED' || error.body.code === 'AUTH_REQUIRED')) {
         void verifySession(true)
@@ -356,7 +467,7 @@ function Review({
       }
       if (error instanceof ApiHttpError && error.body.code === 'HOLD_EXPIRED') {
         releaseKey.current = null
-        navigate(seatsUrl)
+        navigate(seatsUrl, { state: seatNotice('expired', quote) })
       } else if (!(await recoverBooking())) {
         setReleaseFailure(true)
       }
@@ -754,6 +865,11 @@ function DiscountCode({
 }
 
 /** 3.2.2.1: the hold ran out before the booking was created. */
+/** Tells the seat page why the customer is back and which seats were returned (UCS 3.2.2.2). */
+function seatNotice(kind: 'released' | 'expired', quote: Quote): SeatPageState {
+  return { seatNotice: { kind, seats: quote.items.map((i) => i.seatLabel) } }
+}
+
 function HoldExpired({ seats, seatsUrl }: { seats: string[]; seatsUrl: string }) {
   return (
     <Problem title="Hết thời gian giữ ghế">
@@ -761,7 +877,7 @@ function HoldExpired({ seats, seatsUrl }: { seats: string[]; seatsUrl: string })
         {seats.length > 0 ? `Ghế ${seats.join(', ')} đã được trả lại` : 'Lượt giữ ghế này không còn'} và chưa có đơn đặt vé nào
         được tạo. Mời bạn chọn lại ghế.
       </p>
-      <Link to={seatsUrl} className={`${PRIMARY} mt-5 inline-flex`}>
+      <Link to={seatsUrl} state={{ seatNotice: { kind: 'expired', seats } } satisfies SeatPageState} className={`${PRIMARY} mt-5 inline-flex`}>
         Chọn lại ghế
       </Link>
     </Problem>

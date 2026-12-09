@@ -28,3 +28,25 @@ export function getSessionApi(token?: string | null, signal?: AbortSignal): Prom
 export function logoutApi(token?: string | null): Promise<void> {
   return apiRequest<void>('/auth/session', { method: 'DELETE', token })
 }
+
+/** Own profile (operationId: getProfile). CUSTOMER only: STAFF/ADMIN get 403 ROLE_FORBIDDEN. */
+export function getProfileApi(signal?: AbortSignal): Promise<User> {
+  return apiRequest<User>('/me/profile', { signal })
+}
+
+/** Changes the display name, 1..100 characters (operationId: updateProfile, ProfileInput). */
+export function updateProfileApi(displayName: string, idempotencyKey: string): Promise<User> {
+  return apiRequest<User>('/me/profile', { method: 'PATCH', body: { displayName }, idempotencyKey })
+}
+
+/**
+ * Changes the password (operationId: updateCredentials, CredentialInput: new password 12..128).
+ * 204 on success, and the server revokes every session of the account, this one included.
+ * A wrong current password is 401 INVALID_CREDENTIALS: not a lost session.
+ */
+export function updateCredentialsApi(
+  body: { currentPassword: string; newPassword: string },
+  idempotencyKey: string,
+): Promise<void> {
+  return apiRequest<void>('/me/credentials', { method: 'PUT', body, idempotencyKey })
+}
