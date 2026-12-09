@@ -419,6 +419,7 @@ opacity fade, no movement; the 60 s beat is dropped.
 - **Do** use real UC01–UC03 data only; a missing image becomes a titled dark
   tile.
 - **Do** give every loading view a skeleton in the real layout's shape.
+- **Do** keep skeletons static across customer, admin, and staff screens. Avoid looping effects.
 - **Do** keep motion to 150–250 ms on `transform` / `opacity`, and respect
   `prefers-reduced-motion`: entrances become a 200 ms fade with no movement,
   transform transitions snap, colour fades stay (`index.css`).

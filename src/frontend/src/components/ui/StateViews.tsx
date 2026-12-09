@@ -22,7 +22,7 @@ export function LoadingSkeleton({
   return (
     <div role="status" aria-label={label}>
       <span className="sr-only">{label}</span>
-      <div aria-hidden="true" className={`${grid} motion-safe:animate-pulse`}>
+      <div aria-hidden="true" className={grid}>
         {Array.from({ length: rows }, (_, i) => (
           <div key={i} className={block} />
         ))}
