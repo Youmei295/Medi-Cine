@@ -536,7 +536,7 @@ function Review({
               <p
                 role="timer"
                 aria-live={lowTime ? 'polite' : 'off'}
-                className={`flex items-baseline justify-between rounded-control px-4 py-3 transition-colors duration-200 ${lowTime ? 'animate-timer-beat bg-velvet/15 text-velvet' : 'bg-lamp/10 text-lamp'}`}
+                className={`flex items-baseline justify-between rounded-control px-4 py-3 transition-colors duration-200 ${lowTime ? 'animate-timer-beat bg-velvet/5 text-velvet' : 'bg-lamp/10 text-lamp'}`}
               >
                 <span>Còn giữ ghế</span>
                 <span className="tabular text-step-1 font-semibold">{formatCountdown(remaining)}</span>

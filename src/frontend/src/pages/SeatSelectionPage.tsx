@@ -560,7 +560,7 @@ export default function SeatSelectionPage() {
                     // Timer and actions replace the hold button together, once per hold.
                     <div className="animate-panel-in">
                       <p
-                        className={`mt-5 flex items-baseline justify-between rounded-control px-4 py-3 transition-colors duration-200 ${remaining <= 60 ? 'animate-timer-beat bg-velvet/15 text-velvet' : 'bg-lamp/10 text-lamp'}`}
+                        className={`mt-5 flex items-baseline justify-between rounded-control px-4 py-3 transition-colors duration-200 ${remaining <= 60 ? 'animate-timer-beat bg-velvet/5 text-velvet' : 'bg-lamp/10 text-lamp'}`}
                         role="timer"
                         aria-live={remaining <= 60 ? 'polite' : 'off'}
                       >

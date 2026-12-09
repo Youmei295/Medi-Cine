@@ -10,6 +10,7 @@ colors:
   dust: "#9db5b2"
   lamp: "#f4b23e"
   velvet: "#e07280"
+  moss: "#6ec49c"
 typography:
   display:
     fontFamily: "Anybody, Commissioner, system-ui, sans-serif"
@@ -79,9 +80,9 @@ components:
 
 # Design System: MEDI-CINE Customer Web App
 
-> Status: v0.1, 20/11/2026, end of Phase 2. Written from the shipped code in
+> Status: v0.2, 09/12/2026. Written from the shipped code in
 > `src/frontend/` (tokens: `src/index.css` `@theme`), not from intentions.
-> Rules and their sources: `docs/analysis and design/UI_Design_Brief.md` v0.2.
+> Rules and their sources: `docs/analysis and design/UI_Design_Brief.md`.
 > Product context: `PRODUCT.md`. Home = the Taste Skill variant with the
 > user's changes (D25).
 
@@ -117,7 +118,10 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
 ### Tertiary
 
 - **Ghế nhung / velvet `#e07280` (`velvet`)** — errors, seat conflicts, a hold
-  with less than 60 s left. 5.84:1 on `house`, 5.04:1 on `wall`.
+  with 60 s or less left. 5.84:1 on `house`, 5.04:1 on `wall`.
+- **Rêu / moss `#6ec49c` (`moss`)** — confirmed, valid or successful states only:
+  `SUCCESS`, `UNUSED`, `VALID`, `ACTIVE`, `NOW_SHOWING`, and success notices.
+  8.52:1 on `house`, 7.35:1 on `wall`.
 
 ### Neutral
 
@@ -138,6 +142,8 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
 
 - **The Lamp Rule.** If something is amber it is an action, a selection,
   focus or time. Never decoration, never a heading colour.
+- Warning notices and pending and coming-soon badges use neutral colours,
+  with an icon and text to identify the state.
 - **The Scrim Rule.** Text over a poster or still sits on a `house` scrim. With
   a worst-case white image, `dust` needs ≥ 85 % `house` behind it and `screen`
   ≥ 75 % (computed 20/11/2026). Re-check on real screenshots in Phase 5.
@@ -267,7 +273,7 @@ destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
 ### Price summary and status (screens 4–5b)
 
 - **Summary panel:** `wall` panel, sticky on desktop. Hold countdown on top
-  (`lamp/10` box, `lamp` text; under 60 s `velvet/15` + `velvet`,
+  (`lamp/10` box, `lamp` text; at 60 s or less `velvet/5` + `velvet`,
   `aria-live` polite); then Tạm tính, Giảm giá (with the code), a
   `seat-line` rule, Phải trả in `step-2` (label and amount on one baseline);
   primary + secondary buttons. The booking page's details end the same way:

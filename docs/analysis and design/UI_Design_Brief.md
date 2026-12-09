@@ -9,8 +9,8 @@ and [checkout screenshots/evidence](../test/gateway-checkout-handoff.md).
 
 | | |
 |---|---|
-| Version | 0.9 (§8 Home movie switch added, Phase 7; v0.8 §3.1 gradient rule: backdrop top fade, seat-map scroll fade; v0.7 §6 Phase 4 note: how each state opens; v0.6 §5 seat types revised: VIP mark, double-width SWEETBOX, OQ-05; v0.5 Phase 3 implementation notes on screens 1, 3, 5, D26; v0.4 details backdrop not blurred; v0.3 Home revised, D25; v0.2 palette revised after benchmark, §13) |
-| Date | 20/11/2026 |
+| Version | 0.10 |
+| Date | 09/12/2026 |
 | Author | Vân Hoàng Nhật (24120209), Group 04 |
 | Scope | PA4-b UI prototype: UC01 Browse Movies and View Movie Details, UC02 Select Seats, UC03 Book Movie Tickets (+ login prompt from UC06) |
 | Sources | Use-Case Specification v1.1, SAD v1.1 §4.1, Vision v1.2, `docs/api/openapi.yaml`, `PRODUCT.md`, `CLAUDE.md` (D10–D23) |
@@ -18,6 +18,20 @@ and [checkout screenshots/evidence](../test/gateway-checkout-handoff.md).
 This brief is the single source of visual and interaction rules for every
 screen, including the Home page built with Taste Skill (D20). Code reads the
 tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
+
+## Revision history
+
+| Version | Change |
+|---|---|
+| 0.10 | §3.1 adds moss for confirmed, valid or successful states (D34) and clarifies neutral warnings and badges. |
+| 0.9 | §8 adds the Home movie switch (Phase 7). |
+| 0.8 | §3.1 adds the backdrop top fade and seat-map scroll fade. |
+| 0.7 | §6 records how each Phase 4 state opens. |
+| 0.6 | §5 revises VIP and double-width SWEETBOX seats (OQ-05). |
+| 0.5 | Phase 3 implementation notes for screens 1, 3 and 5 (D26). |
+| 0.4 | The details backdrop keeps the still clear. |
+| 0.3 | Home revised (D25). |
+| 0.2 | Palette revised after the benchmark (§13). |
 
 ## 1. Job, audience, outcome
 
@@ -67,9 +81,10 @@ instead. The seat page keeps its small blurred band behind the map.
 | `--color-screen` | Màn bạc (silver screen) | `#E4EEEC` | Primary text, the screen arc |
 | `--color-dust` | Bụi sáng (dust in the beam) | `#9DB5B2` | Secondary text, captions |
 | `--color-lamp` | Đèn chiếu (projector lamp) | `#F4B23E` | Primary action, selected seats, focus ring, countdown |
-| `--color-velvet` | Ghế nhung (velvet seat) | `#E07280` | Errors, conflicts, expiring hold (< 60 s) |
+| `--color-velvet` | Ghế nhung (velvet seat) | `#E07280` | Errors, conflicts, expiring hold (≤ 60 s) |
+| `--color-moss` | Rêu (moss) | `#6EC49C` | Confirmed, valid or successful states only: `SUCCESS`, `UNUSED`, `VALID`, `ACTIVE`, `NOW_SHOWING`, and success notices |
 
-Contrast, computed with the WCAG 2.1 formula (20/11/2026):
+Contrast, computed with the WCAG 2.1 formula:
 
 | Pair | Ratio | Needed | Result |
 |---|---|---|---|
@@ -77,6 +92,7 @@ Contrast, computed with the WCAG 2.1 formula (20/11/2026):
 | `dust` on `house` / `wall` | 8.22 / 7.09 | 4.5 (text) | Pass |
 | `lamp` on `house` / `wall`; `house` text on `lamp` | 9.57 / 8.26; 9.57 | 4.5 (text) | Pass |
 | `velvet` on `house` / `wall` | 5.84 / 5.04 | 4.5 (text) | Pass |
+| `moss` on `house` / `wall` | 8.52 / 7.35 | 4.5 (text) | Pass |
 | `seat-line` on `house` / `wall` | 4.13 / 3.56 | 3.0 (UI boundary, 1.4.11) | Pass |
 | `aisle` on `house` / `wall` | 1.60 / 1.38 | 3.0 | Fails → decoration only |
 
@@ -92,6 +108,8 @@ Rules:
   `house` (dark on amber).
 - `lamp` is never used for decoration; if something is amber, it is either
   the main action, a selected seat, focus, or time.
+- Warning notices and pending and coming-soon badges use neutral colours,
+  an icon and a written label.
 - No gradients as decoration. The only gradients are the projector beam
   (amber, low opacity) on the seat map, the dark fades over backdrops
   (including a top fade that sinks title art printed on some stills), and
