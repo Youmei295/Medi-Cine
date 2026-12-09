@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { downloadTicketPdfApi, getTicketApi, getTicketQrImageApi } from '../../api/tickets'
-import { getApiErrorMessage } from '../../lib/apiErrorMessages'
+import { apiErrorSentence, getApiErrorMessage } from '../../lib/apiErrorMessages'
 import { formatDate, formatDuration, formatTime } from '../../lib/format'
 import type { Movie, MovieDetails, Ticket } from '../../types/api'
 import { Button, Notice, StatusBadge } from '../ui'
@@ -167,9 +167,9 @@ export function ETicketCard({
         if (!active || controller.signal.aborted) return
         const copy = getApiErrorMessage(error, {
           overrides: TICKET_ERROR_OVERRIDES,
-          fallback: ['Không tải được mã QR', 'Không tải được mã QR. Hãy thử lại.'],
+          fallback: ['Ảnh mã QR chưa tải xong', 'Hãy thử lại.'],
         })
-        if (copy) setQrResult({ key: qrKey, state: { status: 'error', message: copy.message } })
+        if (copy) setQrResult({ key: qrKey, state: { status: 'error', message: apiErrorSentence(copy) } })
       })
 
     return () => {
@@ -259,9 +259,9 @@ export function ETicketCard({
       if (controller.signal.aborted) return
       const copy = getApiErrorMessage(error, {
         overrides: TICKET_ERROR_OVERRIDES,
-        fallback: ['Không tải được vé', 'Chưa tải được tệp PDF. Bạn vẫn có thể xem vé ở trang này và thử tải lại.'],
+        fallback: ['Tệp PDF chưa tải xong', 'Bạn vẫn xem được vé ở trang này và có thể thử tải lại.'],
       })
-      if (copy) setPdfError(copy.message)
+      if (copy) setPdfError(apiErrorSentence(copy))
     } finally {
       if (pdfControllerRef.current === controller) {
         pdfControllerRef.current = null
@@ -294,9 +294,9 @@ export function ETicketCard({
       if (controller.signal.aborted) return
       const copy = getApiErrorMessage(error, {
         overrides: TICKET_ERROR_OVERRIDES,
-        fallback: ['Không cập nhật được trạng thái vé', 'Hãy thử cập nhật trạng thái vé sau.'],
+        fallback: ['Chưa lấy được trạng thái mới', 'Hãy thử cập nhật lại sau.'],
       })
-      if (copy) setRefreshError(copy.message)
+      if (copy) setRefreshError(apiErrorSentence(copy))
     } finally {
       if (refreshControllerRef.current === controller) {
         refreshControllerRef.current = null

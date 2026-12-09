@@ -15,7 +15,7 @@ import {
   Panel,
   StatusBadge,
 } from '../components/ui'
-import { getApiErrorMessage } from '../lib/apiErrorMessages'
+import { apiErrorSentence, getApiErrorMessage } from '../lib/apiErrorMessages'
 import { formatDate, formatTime, formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
 import { defaultRouteForRole } from '../lib/roles'
@@ -301,7 +301,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
           }
         }
         const copy = getApiErrorMessage(error)
-        if (copy) setResult({ key: requestKey, state: { kind: 'error', message: copy.message } })
+        if (copy) setResult({ key: requestKey, state: { kind: 'error', message: apiErrorSentence(copy) } })
       }
     }
 
@@ -584,7 +584,7 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
           }
         }
         const copy = getApiErrorMessage(error)
-        if (copy) setResult({ key: requestKey, state: { kind: 'error', message: copy.message } })
+        if (copy) setResult({ key: requestKey, state: { kind: 'error', message: apiErrorSentence(copy) } })
       })
 
     return () => {

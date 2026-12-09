@@ -118,3 +118,8 @@ export function getApiErrorMessage(
   const [title, message] = copy ?? options.fallback ?? GENERAL_ERROR
   return { title, message }
 }
+
+/** One line for callers that already show their own heading: what happened, then what to do. */
+export function apiErrorSentence(copy: ApiErrorMessage): string {
+  return `${copy.title}. ${copy.message}`
+}
