@@ -15,6 +15,7 @@ import {
   Panel,
   StatusBadge,
 } from '../components/ui'
+import { getApiErrorMessage } from '../lib/apiErrorMessages'
 import { formatDate, formatTime, formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
 import { defaultRouteForRole } from '../lib/roles'
@@ -298,16 +299,9 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
             setResult({ key: requestKey, state: { kind: 'unpaid', booking } })
             return
           }
-          setResult({ key: requestKey, state: { kind: 'error', message: error.body.message } })
-          return
         }
-        setResult({
-          key: requestKey,
-          state: {
-            kind: 'error',
-            message: 'Không kết nối được tới máy chủ. Vui lòng thử lại.',
-          },
-        })
+        const copy = getApiErrorMessage(error)
+        if (copy) setResult({ key: requestKey, state: { kind: 'error', message: copy.message } })
       }
     }
 
@@ -399,7 +393,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
       <Shell>
         <ErrorState
           title="Không tải được vé điện tử"
-          description={`Thanh toán đã xác nhận và dữ liệu vé của bạn vẫn được giữ an toàn. ${stickyState.message}`}
+          description={stickyState.message}
           onRetry={reload}
           secondaryAction={
             <Link
@@ -588,16 +582,9 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
             setResult({ key: requestKey, state: { kind: 'unpaid' } })
             return
           }
-          setResult({ key: requestKey, state: { kind: 'error', message: error.body.message } })
-          return
         }
-        setResult({
-          key: requestKey,
-          state: {
-            kind: 'error',
-            message: 'Không kết nối được tới máy chủ. Vui lòng thử lại.',
-          },
-        })
+        const copy = getApiErrorMessage(error)
+        if (copy) setResult({ key: requestKey, state: { kind: 'error', message: copy.message } })
       })
 
     return () => {
@@ -689,7 +676,7 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
       <Shell>
         <ErrorState
           title="Không tải được vé điện tử"
-          description={`Thanh toán đã xác nhận và dữ liệu vé của bạn vẫn được giữ an toàn. ${stickyState.message}`}
+          description={stickyState.message}
           onRetry={reload}
           secondaryAction={
             <Link

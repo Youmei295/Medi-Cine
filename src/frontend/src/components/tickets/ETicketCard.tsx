@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiHttpError } from '../../api/client'
 import { downloadTicketPdfApi, getTicketApi, getTicketQrImageApi } from '../../api/tickets'
+import { getApiErrorMessage } from '../../lib/apiErrorMessages'
 import { formatDate, formatDuration, formatTime } from '../../lib/format'
 import type { Movie, MovieDetails, Ticket } from '../../types/api'
 import { Button, Notice, StatusBadge } from '../ui'
@@ -10,6 +10,9 @@ const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const THIRTY_MINUTES_MS = 30 * 60 * 1000
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000
 const DEFAULT_SHOW_DURATION_MIN = 120
+const TICKET_ERROR_OVERRIDES = {
+  RESOURCE_NOT_FOUND: ['Không tìm thấy vé', 'Mở lại vé từ mục Vé của tôi.'],
+} as const
 
 const LOCAL_BACKDROP_BY_TITLE: Record<string, string> = {
   'night runner': '/backdrops/night-runner.jpg',
@@ -162,11 +165,11 @@ export function ETicketCard({
       })
       .catch((error: unknown) => {
         if (!active || controller.signal.aborted) return
-        const message =
-          error instanceof ApiHttpError
-            ? error.body.message
-            : 'Không tải được mã QR. Vui lòng thử lại.'
-        setQrResult({ key: qrKey, state: { status: 'error', message } })
+        const copy = getApiErrorMessage(error, {
+          overrides: TICKET_ERROR_OVERRIDES,
+          fallback: ['Không tải được mã QR', 'Không tải được mã QR. Hãy thử lại.'],
+        })
+        if (copy) setQrResult({ key: qrKey, state: { status: 'error', message: copy.message } })
       })
 
     return () => {
@@ -254,11 +257,11 @@ export function ETicketCard({
       triggerBlobDownload(blob, `ticket-${ticket.id}.pdf`)
     } catch (error: unknown) {
       if (controller.signal.aborted) return
-      const message =
-        error instanceof ApiHttpError
-          ? error.body.message
-          : 'Không thể tải tệp PDF ngay lúc này. Thông tin vé vẫn được giữ nguyên.'
-      setPdfError(message)
+      const copy = getApiErrorMessage(error, {
+        overrides: TICKET_ERROR_OVERRIDES,
+        fallback: ['Không tải được vé', 'Chưa tải được tệp PDF. Bạn vẫn có thể xem vé ở trang này và thử tải lại.'],
+      })
+      if (copy) setPdfError(copy.message)
     } finally {
       if (pdfControllerRef.current === controller) {
         pdfControllerRef.current = null
@@ -289,11 +292,11 @@ export function ETicketCard({
       onTicketUpdated?.(latest)
     } catch (error: unknown) {
       if (controller.signal.aborted) return
-      const message =
-        error instanceof ApiHttpError
-          ? error.body.message
-          : 'Không cập nhật được trạng thái vé. Vui lòng thử lại.'
-      setRefreshError(message)
+      const copy = getApiErrorMessage(error, {
+        overrides: TICKET_ERROR_OVERRIDES,
+        fallback: ['Không cập nhật được trạng thái vé', 'Hãy thử cập nhật trạng thái vé sau.'],
+      })
+      if (copy) setRefreshError(copy.message)
     } finally {
       if (refreshControllerRef.current === controller) {
         refreshControllerRef.current = null
