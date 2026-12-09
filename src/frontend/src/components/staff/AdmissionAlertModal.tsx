@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef } from 'react'
 import { ApiHttpError } from '../../api/client'
+import { getApiErrorMessage } from '../../lib/apiErrorMessages'
 import { formatTime, formatWeekdayDay } from '../../lib/format'
 import type { AdmissionPreview, TicketLookup } from '../../types/api'
 import { Button } from '../ui'
+import { ADMISSION_ERROR_COPY } from './ValidationResultPanel'
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const WINDOW_BEFORE_MS = 30 * 60_000
@@ -35,13 +37,12 @@ export type AdmissionAlertScenario =
     }
 
 interface AlertContent {
-  tone: 'lamp' | 'velvet'
-  kicker: string
+  tone: 'warning' | 'error'
   title: string
   summary: string
   infoTitle: string
   infoPrimary: string
-  infoSecondary: string
+  infoSecondary?: string
   guidance: string
   primaryLabel: string
   primaryAction: 'reset' | 'picker'
@@ -50,7 +51,9 @@ interface AlertContent {
 }
 
 function formatTicketSummary(ticket: TicketLookup): string {
-  return `Mã vé ${ticket.ticketId}, ${ticket.movieTitle}, ${ticket.roomName}, ghế ${ticket.seatLabel}`
+  return [`Mã vé ${ticket.ticketId}`, ticket.movieTitle.trim() || 'Phim chưa có tên', ticket.roomName.trim(), `ghế ${ticket.seatLabel}`]
+    .filter(Boolean)
+    .join(', ')
 }
 
 function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
@@ -60,17 +63,13 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
 
     if (preview.result === 'USED' || preview.reason === 'ALREADY_USED') {
       return {
-        tone: 'lamp',
-        kicker: 'Không thể xác nhận vào rạp',
+        tone: 'warning',
         title: 'Vé đã được sử dụng',
-        summary: 'Vé này đã được xác nhận vào rạp trước đó.',
+        summary: preview.usedAt ? `Vé đã được soát lúc ${formatServerClock(preview.usedAt)}.` : 'Vé này đã được soát trước đó.',
         infoTitle: 'Thông tin đối chiếu',
         infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã đã quét: ${ticketIdentifier}`,
-        infoSecondary: preview.usedAt
-          ? `Đã xác nhận lúc ${formatServerClock(preview.usedAt)}.`
-          : 'Mỗi vé chỉ có thể sử dụng một lần.',
-        guidance:
-          'Vui lòng kiểm tra lại vé với khách hoặc liên hệ quản lý nếu cần đối chiếu. Nhân viên không thể ghi đè điều kiện soát vé.',
+        infoSecondary: 'Mỗi vé chỉ có thể sử dụng một lần.',
+        guidance: 'Đối chiếu vé với khách hoặc liên hệ quản lý nếu cần.',
         primaryLabel: 'Quét vé khác',
         primaryAction: 'reset',
         secondaryLabel: 'Đóng và xem thông tin vé',
@@ -80,17 +79,15 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
 
     if (preview.reason === 'WRONG_SHOWTIME') {
       return {
-        tone: 'velvet',
-        kicker: 'Không thể xác nhận vào rạp',
+        tone: 'error',
         title: 'Vé không thuộc suất đang chọn',
         summary: 'Không thể xác nhận vé cho suất chiếu hiện tại.',
         infoTitle: 'Đối chiếu suất chiếu',
         infoPrimary: ticket
-          ? `Vé của khách: ${ticket.movieTitle}, ${formatTime(ticket.startsAt)}, ${ticket.roomName}`
+          ? `Vé của khách: ${[ticket.movieTitle.trim() || 'Phim chưa có tên', formatTime(ticket.startsAt), ticket.roomName.trim()].filter(Boolean).join(', ')}`
           : `Mã đã quét: ${ticketIdentifier}`,
         infoSecondary: `Đang soát: ${selectedShowtimeSummary ?? 'Suất chiếu hiện tại'}`,
-        guidance:
-          'Hướng dẫn khách đến đúng phòng hoặc đổi suất chiếu nếu bạn đang chọn nhầm suất. Nhân viên không thể ghi đè điều kiện soát vé.',
+        guidance: 'Hướng dẫn khách đến đúng phòng hoặc đổi suất chiếu nếu bạn đang chọn nhầm suất.',
         primaryLabel: 'Đóng và đổi suất chiếu',
         primaryAction: 'picker',
         secondaryLabel: 'Quét vé khác',
@@ -100,15 +97,13 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
 
     if (preview.reason === 'NOT_FOUND') {
       return {
-        tone: 'velvet',
-        kicker: 'Không tìm thấy vé',
+        tone: 'error',
         title: 'Không nhận diện được mã vé',
         summary: 'Mã vé không khớp với bất kỳ vé nào trong hệ thống.',
         infoTitle: 'Kiểm tra lại mã vé',
         infoPrimary: `Mã đã kiểm tra: ${ticketIdentifier}`,
         infoSecondary: `Giờ máy chủ: ${formatServerClock(preview.serverTime)}.`,
-        guidance:
-          'Kiểm tra lại mã, thử quét lần nữa hoặc nhập mã vé thủ công. Nhân viên không thể ghi đè điều kiện soát vé.',
+        guidance: 'Kiểm tra lại mã, thử quét lần nữa hoặc nhập mã vé thủ công.',
         primaryLabel: 'Thử quét lại',
         primaryAction: 'reset',
         secondaryLabel: 'Nhập mã thủ công',
@@ -124,19 +119,17 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
       const closeIso = startsMs !== null ? new Date(startsMs + WINDOW_AFTER_MS).toISOString() : null
 
       return {
-        tone: isBeforeWindow ? 'lamp' : 'velvet',
-        kicker: isBeforeWindow ? 'Chưa thể xác nhận' : 'Không thể xác nhận vào rạp',
+        tone: isBeforeWindow ? 'warning' : 'error',
         title: isBeforeWindow ? 'Chưa đến giờ nhận khách' : 'Đã quá giờ nhận khách',
         summary: isBeforeWindow && ticket && openIso
-          ? `Suất chiếu bắt đầu lúc ${formatTime(ticket.startsAt)}. Cổng nhận khách mở lúc ${formatTime(openIso)} theo giờ máy chủ.`
+          ? `Cổng nhận khách mở lúc ${formatTime(openIso)} cho suất chiếu ${formatTime(ticket.startsAt)}.`
           : ticket && closeIso
             ? `Cổng nhận khách đã đóng lúc ${formatTime(closeIso)} (15 phút sau giờ chiếu) theo giờ máy chủ.`
             : 'Ngoài khung giờ nhận khách cho phép (30 phút trước đến 15 phút sau giờ chiếu).',
         infoTitle: 'Thông tin đối chiếu',
         infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã đã kiểm tra: ${ticketIdentifier}`,
         infoSecondary: `Giờ máy chủ: ${formatServerClock(preview.serverTime)}.`,
-        guidance:
-          'Khung giờ nhận khách được tính theo đồng hồ máy chủ. Nhân viên không thể ghi đè điều kiện soát vé.',
+        guidance: 'Khung giờ nhận khách được tính theo đồng hồ máy chủ.',
         primaryLabel: 'Quét vé khác',
         primaryAction: 'reset',
         secondaryLabel: 'Đóng và xem chi tiết',
@@ -146,14 +139,13 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
 
     if (preview.reason === 'SHOWTIME_CANCELLED') {
       return {
-        tone: 'velvet',
-        kicker: 'Không thể xác nhận vào rạp',
+        tone: 'error',
         title: 'Suất chiếu đã bị huỷ',
         summary: 'Suất chiếu của vé này đã bị huỷ nên hệ thống chặn hoàn toàn việc nhận khách.',
         infoTitle: 'Thông tin đối chiếu',
         infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã đã kiểm tra: ${ticketIdentifier}`,
         infoSecondary: `Giờ máy chủ: ${formatServerClock(preview.serverTime)}.`,
-        guidance: 'Mời khách liên hệ quầy hỗ trợ hoặc quản lý để được xử lý vé. Nhân viên không thể ghi đè điều kiện soát vé.',
+        guidance: 'Mời khách liên hệ quầy hỗ trợ hoặc quản lý để được xử lý vé.',
         primaryLabel: 'Quét vé khác',
         primaryAction: 'reset',
         secondaryLabel: 'Đóng và xem chi tiết',
@@ -163,14 +155,13 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
 
     if (preview.reason === 'TICKET_CANCELLED') {
       return {
-        tone: 'velvet',
-        kicker: 'Không thể xác nhận vào rạp',
+        tone: 'error',
         title: 'Vé đã bị huỷ',
         summary: 'Vé này đã bị huỷ và không còn giá trị vào rạp.',
         infoTitle: 'Thông tin đối chiếu',
         infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã đã kiểm tra: ${ticketIdentifier}`,
         infoSecondary: `Giờ máy chủ: ${formatServerClock(preview.serverTime)}.`,
-        guidance: 'Vui lòng kiểm tra lại với khách hoặc liên hệ quản lý nếu cần hỗ trợ. Nhân viên không thể ghi đè điều kiện soát vé.',
+        guidance: 'Kiểm tra lại với khách hoặc liên hệ quản lý nếu cần hỗ trợ.',
         primaryLabel: 'Quét vé khác',
         primaryAction: 'reset',
         secondaryLabel: 'Đóng và xem chi tiết',
@@ -179,14 +170,13 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
     }
 
     return {
-      tone: 'velvet',
-      kicker: 'Không thể xác nhận vào rạp',
+      tone: 'error',
       title: 'Vé chưa hoàn tất thanh toán',
       summary: 'Giao dịch đặt vé chưa được xác nhận thanh toán hợp lệ.',
       infoTitle: 'Thông tin đối chiếu',
       infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã đã kiểm tra: ${ticketIdentifier}`,
       infoSecondary: `Giờ máy chủ: ${formatServerClock(preview.serverTime)}.`,
-      guidance: 'Hướng dẫn khách kiểm tra lại trạng thái thanh toán hoặc liên hệ quản lý. Nhân viên không thể ghi đè điều kiện soát vé.',
+      guidance: 'Hướng dẫn khách kiểm tra lại trạng thái thanh toán hoặc liên hệ quản lý.',
       primaryLabel: 'Quét vé khác',
       primaryAction: 'reset',
       secondaryLabel: 'Đóng và xem chi tiết',
@@ -197,18 +187,21 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
   // Confirm error (409 / 404 non-retryable)
   const { error, preview, ticketIdentifier, selectedShowtimeSummary } = scenario
   const code = error.body.code
+  const copy = getApiErrorMessage(error, {
+    overrides: ADMISSION_ERROR_COPY,
+    fallback: ['Chưa xác nhận được lượt vào rạp', 'Kiểm tra lại thông tin vé hoặc nhờ quản lý hỗ trợ.'],
+  }) ?? { title: 'Chưa xác nhận được lượt vào rạp', message: 'Kiểm tra lại thông tin vé.' }
   const ticket = preview?.ticket ?? null
 
   if (code === 'TICKET_ALREADY_USED') {
     return {
-      tone: 'lamp',
-      kicker: 'Không thể xác nhận vào rạp',
-      title: 'Vé đã được sử dụng',
-      summary: 'Vé vừa được xác nhận ở một lượt quét khác trước khi bạn kịp ghi nhận.',
+      tone: 'warning',
+      title: copy.title,
+      summary: copy.message,
       infoTitle: 'Thông tin đối chiếu',
       infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã vé: ${ticketIdentifier}`,
-      infoSecondary: `Mã lỗi từ máy chủ: ${error.status} ${code}`,
-      guidance: 'Vui lòng đối chiếu trực tiếp với khách hoặc liên hệ quản lý. Nhân viên không thể ghi đè điều kiện soát vé.',
+
+      guidance: 'Đối chiếu trực tiếp với khách hoặc liên hệ quản lý.',
       primaryLabel: 'Quét vé khác',
       primaryAction: 'reset',
       secondaryLabel: 'Đóng và xem thông tin vé',
@@ -218,16 +211,15 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
 
   if (code === 'WRONG_SHOWTIME') {
     return {
-      tone: 'velvet',
-      kicker: 'Không thể xác nhận vào rạp',
-      title: 'Vé không thuộc suất đang chọn',
-      summary: 'Không thể xác nhận vé cho suất chiếu hiện tại.',
+      tone: 'error',
+      title: copy.title,
+      summary: copy.message,
       infoTitle: 'Đối chiếu suất chiếu',
       infoPrimary: ticket
-        ? `Vé của khách: ${ticket.movieTitle}, ${formatTime(ticket.startsAt)}, ${ticket.roomName}`
+        ? `Vé của khách: ${[ticket.movieTitle.trim() || 'Phim chưa có tên', formatTime(ticket.startsAt), ticket.roomName.trim()].filter(Boolean).join(', ')}`
         : `Mã vé: ${ticketIdentifier}`,
       infoSecondary: `Đang soát: ${selectedShowtimeSummary ?? 'Suất chiếu hiện tại'}`,
-      guidance: 'Đổi sang đúng suất chiếu hoặc hướng dẫn khách đến đúng phòng. Nhân viên không thể ghi đè điều kiện soát vé.',
+      guidance: 'Đổi sang đúng suất chiếu hoặc hướng dẫn khách đến đúng phòng.',
       primaryLabel: 'Đóng và đổi suất chiếu',
       primaryAction: 'picker',
       secondaryLabel: 'Quét vé khác',
@@ -237,14 +229,13 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
 
   if (code === 'TICKET_NOT_FOUND') {
     return {
-      tone: 'velvet',
-      kicker: 'Không tìm thấy vé',
-      title: 'Không nhận diện được mã vé',
-      summary: 'Máy chủ không tìm thấy vé khớp với mã đang xác nhận.',
+      tone: 'error',
+      title: copy.title,
+      summary: copy.message,
       infoTitle: 'Kiểm tra lại mã vé',
       infoPrimary: `Mã đã gửi: ${ticketIdentifier}`,
-      infoSecondary: `Mã lỗi từ máy chủ: ${error.status} ${code}`,
-      guidance: 'Thử quét lại mã QR hoặc nhập mã thủ công. Nhân viên không thể ghi đè điều kiện soát vé.',
+
+      guidance: 'Thử quét lại mã QR hoặc nhập mã thủ công.',
       primaryLabel: 'Thử quét lại',
       primaryAction: 'reset',
       secondaryLabel: 'Nhập mã thủ công',
@@ -252,22 +243,14 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
     }
   }
 
-  const titleByCode: Record<string, string> = {
-    SHOWTIME_CANCELLED: 'Suất chiếu đã bị huỷ',
-    OUTSIDE_ADMISSION_WINDOW: 'Ngoài giờ nhận khách',
-    TICKET_CANCELLED: 'Vé đã bị huỷ',
-    UNPAID_TICKET: 'Vé chưa hoàn tất thanh toán',
-  }
-
   return {
-    tone: 'velvet',
-    kicker: 'Không thể xác nhận vào rạp',
-    title: titleByCode[code] ?? 'Không thể xác nhận vào rạp',
-    summary: error.body.message || 'Máy chủ từ chối xác nhận do thay đổi trạng thái vé hoặc suất chiếu.',
+    tone: 'error',
+    title: copy.title,
+    summary: copy.message,
     infoTitle: 'Thông tin đối chiếu',
     infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã vé: ${ticketIdentifier}`,
-    infoSecondary: `Mã lỗi từ máy chủ: ${error.status} ${code}`,
-    guidance: 'Kiểm tra lại thông tin cùng khách hoặc liên hệ quản lý hỗ trợ. Nhân viên không thể ghi đè điều kiện soát vé.',
+
+    guidance: 'Kiểm tra lại thông tin cùng khách hoặc liên hệ quản lý hỗ trợ.',
     primaryLabel: 'Quét vé khác',
     primaryAction: 'reset',
     secondaryLabel: 'Đóng và xem chi tiết',
@@ -295,6 +278,7 @@ export function AdmissionAlertModal({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const primaryRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
+  const summaryId = useId()
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -334,7 +318,10 @@ export function AdmissionAlertModal({
   return (
     <dialog
       ref={dialogRef}
+      role="alertdialog"
+      aria-modal="true"
       aria-labelledby={titleId}
+      aria-describedby={summaryId}
       onCancel={(e) => {
         e.preventDefault()
         onClose()
@@ -349,27 +336,26 @@ export function AdmissionAlertModal({
           <div className="flex items-start gap-3">
             <span
               aria-hidden="true"
-              className={`flex size-10 shrink-0 items-center justify-center rounded-full border text-step-1 font-bold ${
-                content.tone === 'lamp' ? 'border-lamp text-lamp' : 'border-velvet text-velvet'
+              className={`grid size-10 shrink-0 place-items-center rounded-control border ${
+                content.tone === 'warning' ? 'border-seat-line text-screen' : 'border-velvet text-velvet'
               }`}
             >
-              !
+              <svg viewBox="0 0 16 16" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 2 14 13H2zm0 4v3m0 2h.01" />
+              </svg>
             </span>
             <div className="min-w-0">
-              <p className={`text-caption font-semibold ${content.tone === 'lamp' ? 'text-lamp' : 'text-velvet'}`}>
-                {content.kicker}
-              </p>
               <h2 id={titleId} className="mt-0.5 display-wide text-step-2 font-bold text-screen">
                 {content.title}
               </h2>
-              <p className="mt-1 text-caption text-dust">{content.summary}</p>
+              <p id={summaryId} className="mt-1 text-caption text-dust">{content.summary}</p>
             </div>
           </div>
 
           <div className="mt-5 rounded-control bg-house p-3.5 text-caption">
             <p className="font-semibold text-screen">{content.infoTitle}</p>
-            <p className="mt-1 text-dust break-words">{content.infoPrimary}</p>
-            <p className="mt-1 tabular text-dust">{content.infoSecondary}</p>
+            <p className="mt-1 text-dust wrap-anywhere">{content.infoPrimary}</p>
+            {content.infoSecondary && <p className="mt-1 tabular text-dust">{content.infoSecondary}</p>}
           </div>
 
           <p className="mt-4 text-step-0 text-screen">{content.guidance}</p>
