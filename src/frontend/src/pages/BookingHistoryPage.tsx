@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import type { Booking, BookingStatus } from '../types/api'
 import { ApiHttpError } from '../api/client'
 import { listMyBookings } from '../api/bookings'
+import { getBookingFailureMessage } from '../lib/bookingFailureMessages'
 import { useSession } from '../lib/session'
 import { dateKey, formatDate, formatTime, formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
@@ -26,17 +27,6 @@ const FILTERS: { value: BookingStatus | null; label: string }[] = [
 ]
 
 const STATUSES = new Set<string>(['PENDING', 'SUCCESS', 'FAILED', 'EXPIRED'])
-
-// Backend failure reasons (booking.rs, payment.rs, modules/payment) in plain Vietnamese.
-const REASONS: Record<string, string> = {
-  HOLD_EXPIRED: 'Hết thời hạn thanh toán nên ghế đã được trả lại.',
-  BOOKING_EXPIRED: 'Hết thời hạn thanh toán nên ghế đã được trả lại.',
-  PAYMENT_EXPIRED: 'Hết thời hạn thanh toán nên ghế đã được trả lại.',
-  SHOWTIME_CANCELLED: 'Suất chiếu đã bị huỷ nên đơn không còn hiệu lực.',
-  PROVIDER_PAYMENT_FAILED: 'Thanh toán không thành công nên ghế đã được trả lại.',
-  PAYMENT_DECLINED: 'Giao dịch bị từ chối nên ghế đã được trả lại.',
-  BOOKING_FAILED: 'Thanh toán không thành công nên ghế đã được trả lại.',
-}
 
 type ListState =
   | { status: 'loading' }
@@ -220,7 +210,8 @@ function BookingCard({ booking: b }: { booking: Booking }) {
   const seats = q.items?.length ? q.items.map((i) => i.seatLabel).join(', ') : q.seatLabel || 'Chưa có thông tin ghế'
   const seatCount = q.items?.length ?? 0
   const canPay = b.status === 'PENDING' && b.remainingSeconds > 0
-  const closed = b.status === 'FAILED' || b.status === 'EXPIRED'
+  const status = b.status
+  const closed = status === 'FAILED' || status === 'EXPIRED'
   const titleId = `booking-${b.id}`
 
   return (
@@ -255,8 +246,7 @@ function BookingCard({ booking: b }: { booking: Booking }) {
 
       {closed && (
         <p className="mt-4 max-w-prose text-dust">
-          {REASONS[b.failureReason ?? ''] ??
-            (b.status === 'EXPIRED' ? 'Hết thời hạn thanh toán nên ghế đã được trả lại.' : 'Thanh toán không thành công nên ghế đã được trả lại.')}{' '}
+          {getBookingFailureMessage(status, b.failureReason)}{' '}
           Đơn này không có vé.
         </p>
       )}
