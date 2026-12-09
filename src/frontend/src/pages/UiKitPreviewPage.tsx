@@ -188,7 +188,7 @@ export default function UiKitPreviewPage() {
           <LoadingSkeleton layout="cards" rows={2} label="Đang tải thẻ phim" />
           <h4 className="text-caption font-semibold text-dust">Tóm tắt phim</h4>
           <LoadingSkeleton layout="text" rows={3} label="Đang tải tóm tắt phim" />
-          <EmptyState title="Chưa có suất chiếu" description="Thử chọn một ngày khác trong lịch chiếu." />
+          <EmptyState title="Chưa có suất chiếu" description="Thử chọn ngày chiếu khác." />
           <ErrorState title="Không tải được suất chiếu" description="Máy chủ chưa phản hồi. Kiểm tra kết nối rồi thử lại." onRetry={() => undefined} />
         </SurfacePair>
       </section>
