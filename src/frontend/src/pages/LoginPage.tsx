@@ -108,7 +108,7 @@ export default function LoginPage() {
                     onClick={() => switchMode(m)}
                     // Not a box inside the panel (DESIGN.md: panels never hold panels): an underline tab.
                     className={`-mb-px border-b-2 pb-2.5 pt-1 font-semibold transition-colors duration-150 ${
-                      mode === m ? 'border-screen text-screen' : 'border-transparent text-dust hover:text-screen'
+                      mode === m ? 'border-lamp text-screen' : 'border-transparent text-dust hover:text-screen'
                     }`}
                   >
                     {m === 'login' ? 'Đăng nhập' : 'Đăng ký'}

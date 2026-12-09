@@ -481,6 +481,8 @@ function Review({
 
   const priceChanged = previousTotal !== null
   const lowTime = remaining <= 60
+  // One name for the action in the button and the note under it (brief §6).
+  const confirmLabel = priceChanged ? 'Đồng ý giá mới và tiếp tục' : 'Tiếp tục thanh toán'
   const confirmReasonId = useId()
   const blockedReason = busy ? null : (
     (releasing && 'Đang trả ghế về sơ đồ…')
@@ -598,19 +600,19 @@ function Review({
                 aria-describedby={blockedReason ? confirmReasonId : undefined}
                 className={`mt-5 w-full ${busy ? 'disabled:cursor-wait!' : ''}`}
               >
-                {busy ? 'Đang xử lý…' : failure ? 'Thử lại' : priceChanged ? 'Đồng ý giá mới và tiếp tục' : 'Tiếp tục thanh toán'}
+                {busy ? 'Đang xử lý…' : failure ? 'Thử lại' : confirmLabel}
               </Button>
               {blockedReason && <p id={confirmReasonId} className="mt-2 text-caption text-dust">{blockedReason}</p>}
               <button
                 type="button"
                 onClick={() => dialogRef.current?.showModal()}
                 disabled={busy || promotionBusy}
-                className="mt-2 w-full rounded-control border border-seat-line px-5 py-3 text-screen transition-colors hover:border-screen disabled:opacity-60"
+                className="mt-2 w-full rounded-control border border-seat-line px-5 py-3 text-screen transition-colors hover:border-lamp disabled:opacity-60"
               >
                 Quay lại chọn ghế
               </button>
               <p className="mt-4 text-pretty text-caption text-dust">
-                Bấm "Tiếp tục thanh toán" để tạo đơn chờ thanh toán. Đơn chưa phải vé: vé chỉ có sau khi thanh toán thành
+                Bấm “{confirmLabel}” để tạo đơn chờ thanh toán. Đơn chưa phải vé: vé chỉ có sau khi thanh toán thành
                 công.
               </p>
             </div>
@@ -633,7 +635,7 @@ function Review({
         </p>
         {releaseFailure && <p role="alert" className="mt-2 text-velvet">Chưa bỏ giữ được ghế. Vui lòng thử lại.</p>}
         <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="rounded-control border border-seat-line px-5 py-3 text-screen hover:border-screen">
+          <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="rounded-control border border-seat-line px-5 py-3 text-screen hover:border-lamp">
             Ở lại trang này
           </button>
           <button type="button" onClick={releaseAndGoBack} disabled={releasing} aria-busy={releasing || undefined} className={PRIMARY}>
@@ -714,16 +716,11 @@ function PriceLines({ quote }: { quote: Quote }) {
 
 function promotionErrorResult(error: unknown, priceNote = BASE_PRICE_UNCHANGED): CodeResult {
   const apiError = error instanceof ApiHttpError ? error : null
-  const reason = apiError?.body.details.find((detail) => detail?.field === 'promotionCode')?.reason
   const checkAgain = 'Kiểm tra mã hoặc dùng mã khác.'
-  const invalid = reason === 'EXPIRED' ? 'Mã giảm giá đã hết hạn'
-    : reason === 'NOT_STARTED' ? 'Mã giảm giá chưa đến thời gian sử dụng'
-      : reason === 'NOT_FOUND' ? 'Không tìm thấy mã giảm giá'
-        : 'Mã giảm giá không dùng được'
-  const ineligible = reason === 'MIN_SUBTOTAL' ? 'Đơn chưa đạt giá trị tối thiểu của mã'
-    : reason === 'SEAT_TYPE' ? 'Mã không áp dụng cho loại ghế đã chọn'
-      : reason === 'NOT_FOR_SHOWTIME' ? 'Mã không áp dụng cho suất chiếu này'
-        : 'Đơn này chưa đủ điều kiện giảm giá'
+  // The backend sends only the code: PROMOTION_INVALID covers unknown, inactive and out-of-window
+  // codes, PROMOTION_INELIGIBLE covers movie, showtime, seat type and minimum order. Say no more.
+  const invalid = 'Mã giảm giá không dùng được'
+  const ineligible = 'Đơn này chưa đủ điều kiện giảm giá'
   const service = ['Chưa kiểm tra được mã giảm giá', 'Thử lại sau.'] as const
   const copy = getApiErrorMessage(error, {
     overrides: {
@@ -898,7 +895,7 @@ function DiscountCode({
             type="submit"
             disabled={busy || disabled}
             aria-busy={busy || undefined}
-            className="shrink-0 rounded-control border border-seat-line px-5 font-semibold text-screen transition-colors hover:border-screen disabled:opacity-60"
+            className="shrink-0 rounded-control border border-seat-line px-5 font-semibold text-screen transition-colors hover:border-lamp disabled:opacity-60"
           >
             {busy ? 'Đang kiểm tra…' : 'Áp dụng'}
           </button>
@@ -974,4 +971,4 @@ function Shell({ children }: { children: ReactNode }) {
 
 const PRIMARY =
   'rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985]'
-const TEXT_LINK = 'text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen'
+const TEXT_LINK = 'text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp'

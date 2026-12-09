@@ -151,7 +151,7 @@ function Showtimes({ movie, options, today }: { movie: MovieDetails; options: Sh
                       )
                     }
                     className={`flex min-w-28 flex-col items-start rounded-control border px-4 py-2.5 text-left transition-colors duration-150 ${
-                      selected ? 'border-lamp bg-lamp text-house' : 'border-seat-line text-screen hover:border-screen'
+                      selected ? 'border-lamp bg-lamp text-house' : 'border-seat-line text-screen hover:border-lamp'
                     }`}
                   >
                     <span className="font-semibold">{d.key === today ? 'Hôm nay' : weekday}</span>
@@ -221,7 +221,7 @@ function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: stri
     <Link
       to={`/showtimes/${showtime.id}/seats`}
       aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}${roomName ? `, ${roomName}` : ''}, còn ${availableSeats} ghế trống`}
-      className="flex min-w-32 max-w-52 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-screen active:translate-y-px active:scale-[.985]"
+      className="flex min-w-32 max-w-52 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"
     >
       <span className="tabular text-step-2 font-bold leading-tight">{time}</span>
       {roomName && <span className="wrap-anywhere text-caption text-screen">{roomName}</span>}
@@ -243,7 +243,7 @@ function NoShowtimes({ movie }: { movie: MovieDetails }) {
       <p className="mt-2 text-dust">
         {soon ? 'Lịch chiếu sẽ hiện ở đây khi rạp mở bán vé.' : 'Các suất mới sẽ hiện ở đây khi rạp xếp lịch.'}
       </p>
-      <Link to="/movies" className="mt-5 inline-block text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen">
+      <Link to="/movies" className="mt-5 inline-block text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
         Xem các phim đang chiếu
       </Link>
     </div>
@@ -273,7 +273,7 @@ function LoadError({ notFound, onRetry }: { notFound: boolean; onRetry: () => vo
               Thử lại
             </button>
           )}
-          <Link to="/movies" className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen">
+          <Link to="/movies" className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
             Về danh sách phim
           </Link>
         </div>

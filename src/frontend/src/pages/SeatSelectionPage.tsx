@@ -433,7 +433,7 @@ export default function SeatSelectionPage() {
               <span className="rounded-control border border-seat-line px-2 text-caption leading-6 text-screen">{showtime.format}</span>
             </p>
           </div>
-          <Link to={`/movies/${movie.id}`} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen">
+          <Link to={`/movies/${movie.id}`} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
             Đổi suất
           </Link>
         </header>
@@ -657,7 +657,7 @@ function HoldUrgency() {
 
 function NoticeRetry({ onRetry }: { onRetry: () => void }) {
   return (
-    <button type="button" onClick={onRetry} className="mt-2 block font-semibold text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen">
+    <button type="button" onClick={onRetry} className="mt-2 block font-semibold text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
       Kiểm tra lại
     </button>
   )
@@ -686,7 +686,7 @@ function LoadError({ kind, onRetry }: { kind: 'notFound' | 'failed'; onRetry: ()
             className={
               notFound
                 ? 'rounded-control bg-lamp px-5 py-3 font-semibold text-house'
-                : 'text-screen underline decoration-seat-line underline-offset-4 hover:decoration-screen'
+                : 'text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp'
             }
           >
             Về danh sách phim
