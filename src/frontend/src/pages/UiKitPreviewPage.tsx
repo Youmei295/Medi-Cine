@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import {
   Button,
   ConfirmDialog,
@@ -16,6 +16,7 @@ import {
   Textarea,
   type Column,
   type KnownStatus,
+  type NoticeTone,
 } from '../components/ui'
 import { formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
@@ -29,9 +30,9 @@ interface SampleRow {
 }
 
 const SAMPLE_ROWS: SampleRow[] = [
-  { id: 'BK-7F3K2', title: 'Bò Sữa Bay · 19:30 Phòng 1', status: 'SUCCESS', seats: 2, amount: 247_500 },
-  { id: 'BK-9M2P4', title: 'Đấu Trường Sinh Tử · 21:00 IMAX', status: 'PENDING', seats: 3, amount: 360_000 },
-  { id: 'BK-4C8N1', title: 'Vượt Kỷ Băng Hà · 14:30 Phòng 2', status: 'EXPIRED', seats: 1, amount: 75_000 },
+  { id: 'BK-7F3K2', title: 'Bò Sữa Bay, 19:30 tại Phòng 1', status: 'SUCCESS', seats: 2, amount: 247_500 },
+  { id: 'BK-9M2P4', title: 'Đấu Trường Sinh Tử, 21:00 tại phòng IMAX', status: 'PENDING', seats: 3, amount: 360_000 },
+  { id: 'BK-4C8N1', title: 'Vượt Kỷ Băng Hà, 14:30 tại Phòng 2', status: 'EXPIRED', seats: 1, amount: 75_000 },
 ]
 
 const ALL_STATUSES: KnownStatus[] = [
@@ -52,18 +53,60 @@ const ALL_STATUSES: KnownStatus[] = [
   'COMING_SOON',
 ]
 
-/**
- * Visual review page for the shared UI primitives kit (/dev/ui-kit).
- * Helps the team verify tokens, contrast, spacing and components before building all 15+ screens.
- */
-export default function UiKitPreviewPage() {
-  usePageTitle('Bộ thành phần giao diện dùng chung')
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [sampleName, setSampleName] = useState('Phòng chiếu IMAX 01')
-  const [sampleError, setSampleError] = useState('Tên phòng đã tồn tại trong hệ thống.')
+const NOTICE_SAMPLES: { tone: NoticeTone; title: string; detail: string }[] = [
+  { tone: 'error', title: 'Không thể giữ ghế G5', detail: 'Ghế G5 vừa được khách khác chọn. Mời bạn chọn ghế trống khác trên sơ đồ.' },
+  { tone: 'warning', title: 'Suất chiếu đang có 12 ghế đã bán', detail: 'Khi huỷ suất chiếu, rạp sẽ hoàn tiền cho khách đã thanh toán.' },
+  { tone: 'success', title: 'Đã thanh toán vé', detail: `Bạn đã thanh toán ${formatVnd(247_500)} cho hai vé phim Bò Sữa Bay.` },
+  { tone: 'info', title: 'Đang phát hành vé điện tử', detail: 'Vé sẽ xuất hiện trong lịch sử đặt vé khi phát hành xong.' },
+]
+
+function SurfacePair({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <section className="min-w-0 space-y-4 bg-house p-4 sm:p-6">
+        <h3 className="font-semibold text-screen">Nền trang</h3>
+        {children}
+      </section>
+      <section className="min-w-0 space-y-4 bg-wall p-4 sm:p-6">
+        <h3 className="font-semibold text-screen">Nền bảng điều khiển</h3>
+        {children}
+      </section>
+    </div>
+  )
+}
+
+function FieldSamples() {
   const nameId = useId()
   const formatId = useId()
   const noteId = useId()
+  const prefixId = useId()
+  const [name, setName] = useState('Phòng IMAX 01')
+  const [format, setFormat] = useState('IMAX')
+  const [note, setNote] = useState('')
+  return (
+    <div className="grid gap-5">
+      <p id={prefixId} className="text-caption text-dust">Rạp đã có một phòng IMAX.</p>
+      <Field id={`${nameId}-field`} label="Tên phòng chiếu" required hint="Dùng tên phòng in trên vé." error={name === 'Phòng IMAX 01' ? 'Tên phòng đã tồn tại.' : undefined}>
+        <Input id={nameId} aria-describedby={`${prefixId} ${nameId}-hint ${nameId}-error`} value={name} onChange={(event) => setName(event.target.value)} />
+      </Field>
+      <Field id={formatId} label="Định dạng chiếu" hint="Chọn định dạng mà phòng hỗ trợ." error={format === 'IMAX' ? 'Suất chiếu mẫu chỉ còn phòng 2D.' : undefined}>
+        <Select required value={format} onChange={(event) => setFormat(event.target.value)}>
+          <option value="2D">2D tiêu chuẩn</option>
+          <option value="3D">3D</option>
+          <option value="IMAX">IMAX</option>
+        </Select>
+      </Field>
+      <Field id={noteId} label="Lý do đổi phòng" required hint="Ghi lý do để nhân viên đối chiếu." error={note.trim().length < 10 ? 'Nhập ít nhất 10 ký tự.' : undefined}>
+        <Textarea value={note} onChange={(event) => setNote(event.target.value)} />
+      </Field>
+    </div>
+  )
+}
+
+/** Visual review page for the shared UI primitives kit (/dev/ui-kit). */
+export default function UiKitPreviewPage() {
+  usePageTitle('Bộ thành phần giao diện dùng chung')
+  const [dialogOpen, setDialogOpen] = useState(false)
 
   const columns: Column<SampleRow>[] = [
     { key: 'id', header: 'Mã đơn', tabular: true, render: (r) => <span className="font-semibold">{r.id}</span> },
@@ -74,18 +117,14 @@ export default function UiKitPreviewPage() {
   ]
 
   return (
-    <div className="mx-auto grid max-w-content gap-10 px-4 py-10 sm:px-6">
+    <div className="mx-auto grid max-w-content grid-cols-1 gap-10 px-4 py-10 wrap-anywhere sm:px-6">
       <header>
-        <h1 className="display-wide text-step-4 font-extrabold">Bộ thành phần giao diện dùng chung</h1>
-        <p className="mt-2 max-w-prose text-dust">
-          Trang kiểm tra nhanh các thành phần trong <code className="text-screen">src/components/ui/</code> theo bảng màu
-          Phòng chiếu (DESIGN.md) để cả 3 thành viên giữ giao diện đồng bộ.
-        </p>
+        <h1 className="display-wide text-step-3 font-extrabold sm:text-step-4">Bộ thành phần giao diện dùng chung</h1>
       </header>
 
-      <section className="grid gap-4">
-        <h2 className="display-wide text-step-2 font-bold">1. Nút bấm (Button)</h2>
-        <Panel className="flex flex-wrap items-center gap-3">
+      <section className="grid grid-cols-1 gap-4">
+        <h2 className="display-wide text-step-2 font-bold">Nút bấm</h2>
+        <Panel className="flex flex-wrap items-center gap-3 [&>button]:min-w-0 [&>button]:max-w-full">
           <Button variant="primary">Lưu thay đổi</Button>
           <Button variant="secondary">Quay lại</Button>
           <Button variant="danger">Huỷ suất chiếu</Button>
@@ -102,81 +141,66 @@ export default function UiKitPreviewPage() {
         </Panel>
       </section>
 
-      <section className="grid gap-4">
-        <h2 className="display-wide text-step-2 font-bold">2. Nhãn trạng thái (StatusBadge — icon + chữ)</h2>
-        <Panel className="flex flex-wrap gap-2.5">
-          {ALL_STATUSES.map((st) => (
-            <StatusBadge key={st} status={st} />
-          ))}
-        </Panel>
-      </section>
-
-      <section className="grid gap-4">
-        <h2 className="display-wide text-step-2 font-bold">3. Biểu mẫu (Field, Input, Select, Textarea)</h2>
-        <Panel className="grid gap-5 sm:grid-cols-2">
-          <Field id={nameId} label="Tên phòng chiếu" required error={sampleError || undefined}>
-            <Input
-              value={sampleName}
-              onChange={(e) => {
-                setSampleName(e.target.value)
-                setSampleError('')
-              }}
-            />
-          </Field>
-          <Field id={formatId} label="Định dạng chiếu" hint="Khớp danh mục phòng của rạp.">
-            <Select defaultValue="IMAX">
-              <option value="2D">2D tiêu chuẩn</option>
-              <option value="3D">3D</option>
-              <option value="IMAX">IMAX</option>
-            </Select>
-          </Field>
-          <div className="sm:col-span-2">
-            <Field id={noteId} label="Ghi chú nội bộ">
-              <Textarea placeholder="Nhập ghi chú nếu có…" />
-            </Field>
+      <section className="grid grid-cols-1 gap-4">
+        <h2 className="display-wide text-step-2 font-bold">Nhãn trạng thái</h2>
+        <SurfacePair>
+          <div className="flex flex-wrap gap-2.5">
+            {ALL_STATUSES.map((status) => <StatusBadge key={status} status={status} />)}
           </div>
-        </Panel>
+        </SurfacePair>
       </section>
 
-      <section className="grid gap-4">
-        <h2 className="display-wide text-step-2 font-bold">4. Hộp thông báo (Notice)</h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          <Notice tone="error" title="Không thể giữ ghế G5">
-            Ghế G5 vừa được khách khác chọn. Mời bạn chọn ghế trống khác trên sơ đồ.
-          </Notice>
-          <Notice tone="warning" title="Suất chiếu đang có 12 ghế đã bán">
-            Huỷ suất chiếu sẽ đóng bán vé ngay và xếp hàng hoàn tiền cho khách đã thanh toán.
-          </Notice>
-          <Notice tone="success" title="Vé hợp lệ — Có thể vào rạp">
-            Ghế D8 (VIP) · Bò Sữa Bay · 19:30 Phòng 1.
-          </Notice>
-          <Notice tone="info" title="Đang phát hành vé điện tử">
-            Hệ thống sẽ tự kiểm tra lại sau 3 giây.
-          </Notice>
-        </div>
+      <section className="grid grid-cols-1 gap-4">
+        <h2 className="display-wide text-step-2 font-bold">Biểu mẫu</h2>
+        <SurfacePair><FieldSamples /></SurfacePair>
       </section>
 
-      <section className="grid gap-4">
-        <h2 className="display-wide text-step-2 font-bold">5. Bảng dữ liệu & phân trang cursor (DataTable)</h2>
+      <section className="grid grid-cols-1 gap-4">
+        <h2 className="display-wide text-step-2 font-bold">Thông báo</h2>
+        <SurfacePair>
+          {NOTICE_SAMPLES.map(({ tone, title, detail }) => (
+            <div key={tone} className="grid gap-2">
+              <Notice tone={tone} title={title} />
+              <Notice tone={tone} title={title} action={tone === 'warning' && (
+                <Button variant="secondary" size="sm" onClick={() => setDialogOpen(true)}>Xem thông tin suất chiếu</Button>
+              )}>
+                {detail}
+              </Notice>
+            </div>
+          ))}
+        </SurfacePair>
+      </section>
+
+      <section className="grid grid-cols-1 gap-4">
+        <h2 className="display-wide text-step-2 font-bold">Bảng dữ liệu và phân trang</h2>
         <div>
           <DataTable columns={columns} rows={SAMPLE_ROWS} rowKey={(r) => r.id} caption="Danh sách đơn mẫu" />
           <CursorPagination hasMore loading={false} onLoadMore={() => undefined} />
         </div>
       </section>
 
-      <section className="grid gap-4">
-        <h2 className="display-wide text-step-2 font-bold">6. Trạng thái tải, rỗng và lỗi (StateViews)</h2>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <LoadingSkeleton rows={2} />
-          <EmptyState title="Chưa có dữ liệu" description="Chưa có bản ghi nào khớp bộ lọc hiện tại." />
-          <ErrorState title="Không tải được dữ liệu" description="Máy chủ chưa phản hồi. Kiểm tra kết nối rồi thử lại." onRetry={() => undefined} />
-        </div>
+      <section className="grid grid-cols-1 gap-4">
+        <h2 className="display-wide text-step-2 font-bold">Trạng thái tải, rỗng và lỗi</h2>
+        <SurfacePair>
+          <h4 className="text-caption font-semibold text-dust">Danh sách suất chiếu</h4>
+          <LoadingSkeleton rows={2} label="Đang tải danh sách suất chiếu" />
+          <h4 className="text-caption font-semibold text-dust">Thẻ phim</h4>
+          <LoadingSkeleton layout="cards" rows={2} label="Đang tải thẻ phim" />
+          <h4 className="text-caption font-semibold text-dust">Tóm tắt phim</h4>
+          <LoadingSkeleton layout="text" rows={3} label="Đang tải tóm tắt phim" />
+          <EmptyState title="Chưa có suất chiếu" description="Thử chọn một ngày khác trong lịch chiếu." />
+          <ErrorState title="Không tải được suất chiếu" description="Máy chủ chưa phản hồi. Kiểm tra kết nối rồi thử lại." onRetry={() => undefined} />
+        </SurfacePair>
       </section>
 
       <ConfirmDialog
         open={dialogOpen}
         title="Huỷ suất chiếu này?"
-        description="Suất 19:30 Phòng 1 hiện có 2 ghế đang giữ và 10 vé đã thanh toán. Thao tác này không thể hoàn tác."
+        description={
+          <Notice tone="warning" title="Suất phim Bò Sữa Bay lúc 19:30">
+            Phòng 1 có 2 ghế đang giữ và 10 vé đã thanh toán. Vé đã bán sẽ được hoàn tiền khi huỷ suất chiếu.
+          </Notice>
+        }
         cancelLabel="Ở lại trang này"
         confirmLabel="Xác nhận huỷ suất"
         confirmVariant="danger"
