@@ -108,7 +108,7 @@ export default function LoginPage() {
                     onClick={() => switchMode(m)}
                     // Not a box inside the panel (DESIGN.md: panels never hold panels): an underline tab.
                     className={`-mb-px border-b-2 pb-2.5 pt-1 font-semibold transition-colors duration-150 ${
-                      mode === m ? 'border-lamp text-screen' : 'border-transparent text-dust hover:text-screen'
+                      mode === m ? 'border-screen text-screen' : 'border-transparent text-dust hover:text-screen'
                     }`}
                   >
                     {m === 'login' ? 'Đăng nhập' : 'Đăng ký'}
@@ -372,6 +372,7 @@ interface BookingInfo {
 /** What the customer was doing: movie, time, room and the seats picked (not held yet). */
 function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn: boolean }) {
   const { movie, showtime } = booking.context
+  const roomName = showtime.roomName?.trim()
   return (
     <div className="mt-3 text-dust">
       <p>
@@ -379,6 +380,7 @@ function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn:
         <span className="tabular">
           {formatTime(showtime.startsAt)} {formatWeekdayDay(showtime.startsAt)}
         </span>
+        {roomName && <>, {roomName}</>}
       </p>
       {booking.seatLabels.length > 0 && (
         <p className="mt-2 text-caption">
