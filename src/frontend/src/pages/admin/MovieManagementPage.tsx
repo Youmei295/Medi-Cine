@@ -21,12 +21,13 @@ import {
   Panel,
   Select,
   StatusBadge,
+  Textarea,
   type Column,
 } from '../../components/ui'
 import { useCapabilities } from '../../lib/capabilities'
 import { formatDuration } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
-import type { Movie, MovieInput, MovieStatus, MovieUpdate, ScreenFormat } from '../../types/api'
+import type { Movie, MovieDetails, MovieInput, MovieStatus, MovieUpdate, ScreenFormat } from '../../types/api'
 
 const PAGE_SIZE = 20
 const ALL_FORMATS: ScreenFormat[] = ['2D', '3D', 'IMAX']
@@ -39,12 +40,14 @@ const MOVIE_STATUS_OPTIONS: { value: MovieStatus; label: string }[] = [
 
 interface MovieFormValues {
   title: string
+  synopsis: string
   genresText: string
   durationMinutes: string
   supportedFormats: ScreenFormat[]
   ageRating: string
   status: MovieStatus
   posterUrl: string
+  backdropUrl: string
   trailerUrl: string
 }
 
@@ -55,6 +58,7 @@ interface FormErrors {
   supportedFormats?: string
   ageRating?: string
   posterUrl?: string
+  backdropUrl?: string
   trailerUrl?: string
 }
 
@@ -68,25 +72,29 @@ interface SubmitError {
 function emptyForm(defaultAgeRating: string): MovieFormValues {
   return {
     title: '',
+    synopsis: '',
     genresText: '',
     durationMinutes: '120',
     supportedFormats: ['2D'],
     ageRating: defaultAgeRating,
     status: 'NOW_SHOWING',
     posterUrl: '',
+    backdropUrl: '',
     trailerUrl: '',
   }
 }
 
-function movieToForm(movie: Movie): MovieFormValues {
+function movieToForm(movie: MovieDetails): MovieFormValues {
   return {
     title: movie.title,
+    synopsis: movie.synopsis ?? '',
     genresText: movie.genres.join(', '),
     durationMinutes: String(movie.durationMinutes),
     supportedFormats: movie.supportedFormats.slice(),
     ageRating: movie.ageRating,
     status: movie.status,
     posterUrl: movie.posterUrl ?? '',
+    backdropUrl: movie.backdropUrl ?? '',
     trailerUrl: movie.trailerUrl ?? '',
   }
 }
@@ -118,6 +126,8 @@ function isValidHttpsUrl(raw: string): boolean {
   }
 }
 
+const BUNDLED_BACKDROP = /^\/backdrops\/[A-Za-z0-9][A-Za-z0-9_-]*[.](?:avif|jpe?g|png|webp)$/
+
 function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { errors: FormErrors; parsed?: MovieInput } {
   const errors: FormErrors = {}
   const title = values.title.trim()
@@ -145,6 +155,11 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
   if (!isValidHttpsUrl(values.posterUrl)) {
     errors.posterUrl = 'Đường dẫn poster phải bắt đầu bằng https:// (tối đa 2048 ký tự).'
   }
+  const backdropUrl = values.backdropUrl.trim()
+  const bundledBackdrop = backdropUrl.length <= 2048 && BUNDLED_BACKDROP.test(backdropUrl)
+  if (!isValidHttpsUrl(backdropUrl) && !bundledBackdrop) {
+    errors.backdropUrl = 'Nhập URL HTTPS hoặc đường dẫn ảnh có sẵn trong /backdrops/ (tối đa 2048 ký tự).'
+  }
   if (!isValidHttpsUrl(values.trailerUrl)) {
     errors.trailerUrl = 'Đường dẫn trailer phải bắt đầu bằng https:// (tối đa 2048 ký tự).'
   }
@@ -155,12 +170,14 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
     errors,
     parsed: {
       title,
+      synopsis: values.synopsis.trim() || null,
       genres,
       durationMinutes: duration,
       supportedFormats: values.supportedFormats,
       ageRating: values.ageRating,
       status: values.status,
       posterUrl: values.posterUrl.trim() || null,
+      backdropUrl: backdropUrl || null,
       trailerUrl: values.trailerUrl.trim() || null,
     },
   }
@@ -584,11 +601,13 @@ export default function MovieManagementPage() {
   const statusFilterId = useId()
   const genreFilterId = useId()
   const titleId = useId()
+  const synopsisId = useId()
   const genresId = useId()
   const durationId = useId()
   const ageId = useId()
   const statusId = useId()
   const posterId = useId()
+  const backdropId = useId()
   const trailerId = useId()
 
   return (
@@ -679,6 +698,13 @@ export default function MovieManagementPage() {
               </Field>
             </div>
 
+            <Field id={synopsisId} label="Tóm tắt phim" hint="Có thể để trống.">
+              <Textarea
+                value={formValues.synopsis}
+                onChange={(e) => setFormValues((prev) => ({ ...prev, synopsis: e.target.value }))}
+              />
+            </Field>
+
             <div className="grid gap-5 md:grid-cols-3">
               <Field
                 id={durationId}
@@ -768,6 +794,21 @@ export default function MovieManagementPage() {
                   value={formValues.posterUrl}
                   placeholder="https://example.com/posters/movie.jpg"
                   onChange={(e) => setFormValues((prev) => ({ ...prev, posterUrl: e.target.value }))}
+                />
+              </Field>
+
+              <Field
+                id={backdropId}
+                label="Đường dẫn ảnh nền"
+                hint="Dùng ảnh ngang. Bạn có thể để trống."
+                error={formErrors.backdropUrl}
+              >
+                <Input
+                  type="text"
+                  inputMode="url"
+                  value={formValues.backdropUrl}
+                  placeholder="https://example.com/backdrops/movie.jpg"
+                  onChange={(e) => setFormValues((prev) => ({ ...prev, backdropUrl: e.target.value }))}
                 />
               </Field>
 

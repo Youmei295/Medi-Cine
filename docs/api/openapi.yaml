@@ -191,6 +191,7 @@ paths:
                   supportedFormats:
                   - 2D
                   posterUrl: null
+                  backdropUrl: /backdrops/night-runner.jpg
                   trailerUrl: null
                   ageRating: T13
                   status: NOW_SHOWING
@@ -279,12 +280,14 @@ paths:
                 averageRating: null
                 reviewCount: 0
                 title: Example Film
+                synopsis: A retired projectionist returns to save the last cinema in town.
                 genres:
                 - Drama
                 durationMinutes: 120
                 supportedFormats:
                 - 2D
                 posterUrl: null
+                backdropUrl: /backdrops/night-runner.jpg
                 trailerUrl: null
                 ageRating: T13
                 status: NOW_SHOWING
@@ -5061,6 +5064,7 @@ paths:
               supportedFormats:
               - 2D
               posterUrl: null
+              backdropUrl: /backdrops/night-runner.jpg
               trailerUrl: null
               ageRating: T13
               status: NOW_SHOWING
@@ -11171,6 +11175,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        synopsis:
+          description: Optional short plot summary. Blank text or null is stored as no summary.
+          anyOf:
+          - type: string
+          - type: 'null'
         title:
           type: string
           minLength: 1
@@ -11206,6 +11215,17 @@ components:
             maxLength: 2048
             pattern: ^https://
           - type: 'null'
+        backdropUrl:
+          description: Optional widescreen artwork. Use HTTPS or a bundled /backdrops/ image.
+          anyOf:
+          - type: string
+            format: uri
+            maxLength: 2048
+            pattern: ^https://
+          - type: string
+            maxLength: 2048
+            pattern: '^/backdrops/[A-Za-z0-9][A-Za-z0-9_-]*[.](avif|jpe?g|png|webp)$'
+          - type: 'null'
         trailerUrl:
           anyOf:
           - type: string
@@ -11239,6 +11259,9 @@ components:
       type: object
       additionalProperties: false
       properties:
+        synopsis:
+          description: A short plot summary returned by movie detail reads. Null when none is available.
+          type: [string, 'null']
         id:
           $ref: '#/components/schemas/Id'
         version:
@@ -11290,6 +11313,17 @@ components:
             maxLength: 2048
             pattern: ^https://
           - type: 'null'
+        backdropUrl:
+          description: Optional widescreen artwork. Use HTTPS or a bundled /backdrops/ image.
+          anyOf:
+          - type: string
+            format: uri
+            maxLength: 2048
+            pattern: ^https://
+          - type: string
+            maxLength: 2048
+            pattern: '^/backdrops/[A-Za-z0-9][A-Za-z0-9_-]*[.](avif|jpe?g|png|webp)$'
+          - type: 'null'
         trailerUrl:
           anyOf:
           - type: string
@@ -11329,6 +11363,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        synopsis:
+          description: Omit to preserve the summary. Send null or blank text to clear it.
+          anyOf:
+          - type: string
+          - type: 'null'
         expectedVersion:
           type: integer
           minimum: 1
@@ -11367,6 +11406,17 @@ components:
             format: uri
             maxLength: 2048
             pattern: ^https://
+          - type: 'null'
+        backdropUrl:
+          description: Optional widescreen artwork. Use HTTPS or a bundled /backdrops/ image. On update, omit to keep the current value, or send null to clear it.
+          anyOf:
+          - type: string
+            format: uri
+            maxLength: 2048
+            pattern: ^https://
+          - type: string
+            maxLength: 2048
+            pattern: '^/backdrops/[A-Za-z0-9][A-Za-z0-9_-]*[.](avif|jpe?g|png|webp)$'
           - type: 'null'
         trailerUrl:
           anyOf:
