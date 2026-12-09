@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { loginApi, registerCustomerApi } from '../api/auth'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
 import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
 import { Button, Field, Input, Notice } from '../components/ui'
+import { getApiErrorMessage } from '../lib/apiErrorMessages'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { formatTime, formatWeekdayDay } from '../lib/format'
@@ -154,10 +155,17 @@ function AuthForm({
   const [formError, setFormError] = useState<ReactNode>(null)
   const [busy, setBusy] = useState(false)
   const summaryRef = useRef<HTMLDivElement>(null)
+  const focusSummary = useRef(false)
   const registerRetryRef = useRef<{ inputKey: string; key: string } | null>(null)
   const registeredRef = useRef<string | null>(null)
   const ids = { displayName: useId(), email: useId(), password: useId() }
   const register = mode === 'register'
+
+  useLayoutEffect(() => {
+    if (busy || !focusSummary.current) return
+    focusSummary.current = false
+    summaryRef.current?.focus()
+  }, [busy, errors, formError])
 
   function validate(): Errors {
     const e: Errors = {}
@@ -176,7 +184,7 @@ function AuthForm({
     const found = validate()
     setErrors(found)
     if (Object.keys(found).length > 0) {
-      requestAnimationFrame(() => summaryRef.current?.focus())
+      focusSummary.current = true
       return
     }
     setBusy(true)
@@ -196,6 +204,7 @@ function AuthForm({
       const destination = hasExplicitRedirect ? redirect : defaultRouteForRole(nextSession.user.role)
       navigate(destination, { replace: true })
     } catch (e) {
+      focusSummary.current = true
       const apiErr = e instanceof ApiHttpError ? e : null
       const code = apiErr?.body.code ?? null
       if (apiErr && (apiErr.status === 409 || apiErr.status === 422)) {
@@ -248,16 +257,22 @@ function AuthForm({
         if (Object.keys(mapped).length > 0) {
           setFormError(null)
         } else {
-          setFormError(apiErr?.body.message.trim() || 'Thông tin nhập chưa hợp lệ. Vui lòng kiểm tra lại.')
+          const copy = getApiErrorMessage(e, {
+            overrides: {
+              LIMIT_EXCEEDED: ['Thông tin nhập quá dài', 'Rút ngắn thông tin đã nhập rồi thử lại.'],
+            },
+          })
+          setFormError(copy && `${copy.title}. ${copy.message}`)
         }
       } else if (code === 'INVALID_CREDENTIALS') {
         setFormError('Email hoặc mật khẩu không đúng hoặc tài khoản đã bị khoá. Kiểm tra lại rồi thử lần nữa.')
       } else if (code === 'RATE_LIMITED') {
-        setFormError('Bạn thử đăng nhập quá nhiều lần. Vui lòng đợi một phút rồi thử lại.')
+        setFormError(`Bạn thử ${register ? 'đăng ký' : 'đăng nhập'} quá nhiều lần. Vui lòng đợi một phút rồi thử lại.`)
       } else {
-        setFormError(`Không ${register ? 'tạo được tài khoản' : 'đăng nhập được'}. Kiểm tra kết nối rồi thử lại.`)
+        const title = register ? 'Chưa tạo được tài khoản' : 'Chưa đăng nhập được'
+        const copy = getApiErrorMessage(e, { fallback: [title, 'Hãy thử lại sau.'] })
+        setFormError(copy && `${copy.title}. ${copy.message}`)
       }
-      requestAnimationFrame(() => summaryRef.current?.focus())
     } finally {
       setBusy(false)
     }
