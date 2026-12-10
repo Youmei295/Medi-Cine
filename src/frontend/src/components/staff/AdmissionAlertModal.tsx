@@ -200,7 +200,6 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
       summary: copy.message,
       infoTitle: 'Thông tin đối chiếu',
       infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã vé: ${ticketIdentifier}`,
-
       guidance: 'Đối chiếu trực tiếp với khách hoặc liên hệ quản lý.',
       primaryLabel: 'Quét vé khác',
       primaryAction: 'reset',
@@ -234,7 +233,6 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
       summary: copy.message,
       infoTitle: 'Kiểm tra lại mã vé',
       infoPrimary: `Mã đã gửi: ${ticketIdentifier}`,
-
       guidance: 'Thử quét lại mã QR hoặc nhập mã thủ công.',
       primaryLabel: 'Thử quét lại',
       primaryAction: 'reset',
@@ -249,7 +247,6 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
     summary: copy.message,
     infoTitle: 'Thông tin đối chiếu',
     infoPrimary: ticket ? formatTicketSummary(ticket) : `Mã vé: ${ticketIdentifier}`,
-
     guidance: 'Kiểm tra lại thông tin cùng khách hoặc liên hệ quản lý hỗ trợ.',
     primaryLabel: 'Quét vé khác',
     primaryAction: 'reset',

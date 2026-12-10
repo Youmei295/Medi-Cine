@@ -302,6 +302,16 @@ export default function CheckInPage() {
       next.set(ticket.showtimeId, ticket.roomName)
       return next
     })
+    // Other showtimes in the same room can show the name too (STAFF cannot list rooms).
+    const matchedShowtime = showtimesRef.current.find((s) => s.id === ticket.showtimeId)
+    if (matchedShowtime) {
+      setRoomsById((prev) => {
+        if (prev.get(matchedShowtime.roomId) === ticket.roomName) return prev
+        const next = new Map(prev)
+        next.set(matchedShowtime.roomId, ticket.roomName)
+        return next
+      })
+    }
   }, [])
 
   const getShowtimeSummary = useCallback((showtimeId: string): string => {
