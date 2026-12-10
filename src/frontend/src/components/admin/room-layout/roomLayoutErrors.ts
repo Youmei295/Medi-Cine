@@ -26,14 +26,15 @@ type RoomField = 'name' | 'format' | 'operationalStatus' | 'rows' | 'columns'
 type SeatField = 'label' | 'type' | 'operationalStatus'
 type FieldIds = Partial<Record<RoomField, string>>
 type ErrorLink = { id: string; message: string }
-type SeatIssue = { seat: SeatConfig; message: string; field?: SeatField }
+export type SeatIssue = { seat: SeatConfig; message: string; field?: SeatField }
 
 export interface RoomFormFailure {
   code?: string
   message?: string
   links: ErrorLink[]
   fieldErrors: Partial<Record<string, string>>
-  seatIssues: ReadonlyMap<string, SeatIssue>
+  // Every issue of a cell: the API may reject the label and the type of one seat at once.
+  seatIssues: ReadonlyMap<string, readonly SeatIssue[]>
 }
 
 export function isRoomDimension(value: number) {
@@ -85,8 +86,15 @@ export function roomWriteError(error: unknown, ids: FieldIds) {
 }
 
 function layoutFailure(result: RoomFormFailure, gridId: string, issues: SeatIssue[]): RoomFormFailure {
-  const seatIssues = new Map(issues.map((issue) => [cellKey(issue.seat.row, issue.seat.number), issue]))
-  const links = [...seatIssues.values()].map(({ seat, message }) => ({
+  const seatIssues = new Map<string, SeatIssue[]>()
+  for (const issue of issues) {
+    const key = cellKey(issue.seat.row, issue.seat.number)
+    const list = seatIssues.get(key) ?? []
+    // The same seat can be reported twice with the same copy (e.g. two API details for one field).
+    if (!list.some((known) => known.field === issue.field && known.message === issue.message)) list.push(issue)
+    seatIssues.set(key, list)
+  }
+  const links = [...seatIssues.values()].flat().map(({ seat, message }) => ({
     id: gridCellId(gridId, seat.row, seat.number),
     message: `Ô ${seatPosition(seat.row, seat.number)}: ${message}`,
   }))

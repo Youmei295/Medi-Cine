@@ -70,7 +70,8 @@ export function FormErrorSummary({ errors, message }: {
         {errors.length > 0 && (
           <ul className="list-disc space-y-1 pl-5">
             {errors.map(({ id, message: issue }) => (
-              <li key={id}>
+              // One field can carry several issues (e.g. a seat's label and type), so the id alone is not unique.
+              <li key={`${id}:${issue}`}>
                 <a
                   href={`#${id}`}
                   className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp"

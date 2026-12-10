@@ -124,7 +124,7 @@ interface GridProps {
   seats: ReadonlyMap<string, SeatConfig>
   duplicates: ReadonlySet<string>
   selected: string | null
-  cellErrors?: ReadonlyMap<string, { message: string }>
+  cellErrors?: ReadonlyMap<string, readonly { message: string }[]>
   feedback: { sequence: number; text: string } | null
   onPaint: (row: number, col: number, rightHalf: boolean) => void
 }
@@ -235,7 +235,7 @@ export default function RoomLayoutGrid({ id, roomName, rows, columns, seats, dup
                         key={key} gridId={id} row={r} col={c} seat={seat} width={width}
                         selected={selected === key} duplicate={seat ? duplicates.has(seat.label.trim()) : false}
                         tabbable={r === row && c === activeCol}
-                        error={cellErrors?.get(key)?.message}
+                        error={cellErrors?.get(key)?.map((issue) => issue.message).join(' ')}
                       />
                     )
                   })}

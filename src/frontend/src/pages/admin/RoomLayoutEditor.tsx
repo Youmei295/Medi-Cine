@@ -618,7 +618,9 @@ export default function RoomLayoutEditor() {
   const seatTypeId = useId()
   const seatStatusId = useId()
   const gridId = useId()
-  const selectedIssue = selectedCell ? layoutError?.seatIssues.get(selectedCell) : undefined
+  const selectedIssues = selectedCell ? layoutError?.seatIssues.get(selectedCell) : undefined
+  const seatFieldError = (field: 'label' | 'type' | 'operationalStatus') =>
+    selectedIssues?.find((issue) => issue.field === field)?.message
 
   const reloadRoom = activeRoom && (
     <Button
@@ -925,14 +927,14 @@ export default function RoomLayoutEditor() {
                     </Button>
                   </div>
                   <div className="mt-3 grid gap-4 sm:grid-cols-3">
-                    <Field id={seatLabelId} label="Nhãn ghế" error={selectedIssue?.field === 'label' ? selectedIssue.message : undefined}>
+                    <Field id={seatLabelId} label="Nhãn ghế" error={seatFieldError('label')}>
                       <Input
                         value={selectedSeat.label}
                         maxLength={20}
                         onChange={(e) => updateSelectedSeat({ label: e.target.value })}
                       />
                     </Field>
-                    <Field id={seatTypeId} label="Loại ghế" error={seatTypeError ?? (selectedIssue?.field === 'type' ? selectedIssue.message : undefined)}>
+                    <Field id={seatTypeId} label="Loại ghế" error={seatTypeError ?? seatFieldError('type')}>
                       <Select
                         value={selectedSeat.type}
                         onChange={(e) => updateSelectedSeat({ type: e.target.value as SeatType })}
@@ -942,7 +944,7 @@ export default function RoomLayoutEditor() {
                         <option value="SWEETBOX">{SEAT_TYPE_LABEL.SWEETBOX} (2 người)</option>
                       </Select>
                     </Field>
-                    <Field id={seatStatusId} label="Trạng thái ghế" error={selectedIssue?.field === 'operationalStatus' ? selectedIssue.message : undefined}>
+                    <Field id={seatStatusId} label="Trạng thái ghế" error={seatFieldError('operationalStatus')}>
                       <Select
                         value={selectedSeat.operationalStatus}
                         onChange={(e) =>
