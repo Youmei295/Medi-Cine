@@ -21,7 +21,7 @@ export function RequireCustomer({ children, what }: { children: ReactNode; what:
     return (
       <ErrorState
         title="Không kiểm tra được phiên đăng nhập"
-        description="Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Vui lòng thử lại."
+        description="Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Kiểm tra kết nối rồi thử lại."
         onRetry={() => void retrySession()}
       />
     )
