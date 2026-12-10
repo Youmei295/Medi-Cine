@@ -4,7 +4,6 @@ import {
   type ComponentPropsWithRef,
   type ReactElement,
   type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
 } from 'react'
 
 export interface FieldProps {
@@ -85,6 +84,6 @@ export function Select({ className = '', ...props }: SelectHTMLAttributes<HTMLSe
   return <select className={`h-11 ${className}`.trim()} {...props} />
 }
 
-export function Textarea({ className = '', rows = 3, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className = '', rows = 3, ...props }: ComponentPropsWithRef<'textarea'>) {
   return <textarea rows={rows} className={`py-2.5 ${className}`.trim()} {...props} />
 }

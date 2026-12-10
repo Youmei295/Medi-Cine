@@ -41,9 +41,9 @@ export function EmptyState({
   title: string
   description: string
   action?: ReactNode
-  headingLevel?: 1 | 2
+  headingLevel?: 1 | 2 | 3
 }) {
-  const Heading = headingLevel === 1 ? 'h1' : 'h2'
+  const Heading = `h${headingLevel}` as const
   return (
     <Panel className="max-w-prose">
       <Heading className="display-wide text-step-2 font-bold">{title}</Heading>
@@ -104,9 +104,9 @@ export function ErrorState({
   description: string
   onRetry?: () => void
   secondaryAction?: ReactNode
-  headingLevel?: 1 | 2
+  headingLevel?: 1 | 2 | 3
 }) {
-  const Heading = headingLevel === 1 ? 'h1' : 'h2'
+  const Heading = `h${headingLevel}` as const
   return (
     <Panel role="alert" className="max-w-prose border-velvet/70">
       <Heading className="display-wide text-step-2 font-bold text-velvet">{title}</Heading>
