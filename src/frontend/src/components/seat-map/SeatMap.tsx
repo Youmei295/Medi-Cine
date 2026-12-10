@@ -86,6 +86,9 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
   }
 
   const rows = [...new Set(seats.map((s) => s.row))].sort((a, b) => a - b)
+  // A couple seat in the room's last column still needs its second half (seed rooms do this),
+  // so the grid grows by one column instead of drawing the seat under the right row letter.
+  const columns = seats.reduce((max, s) => Math.max(max, s.number + seatSpan(s.type) - 1), seatMap.columns)
 
   return (
     <div className="relative">
@@ -148,7 +151,7 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
               aria-label={`Sơ đồ ghế, ${seatMap.rows} hàng, hàng A gần màn hình nhất`}
               aria-readonly={locked || undefined}
               className="relative mx-auto grid w-max gap-x-1.5 gap-y-2"
-              style={{ gridTemplateColumns: `1.75rem repeat(${seatMap.columns}, var(--seat)) 1.75rem` }}
+              style={{ gridTemplateColumns: `1.75rem repeat(${columns}, var(--seat)) 1.75rem` }}
             >
           {rows.map((row) => {
             const letter = ROW_LETTERS[row - 1]
@@ -213,7 +216,7 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
                       </div>
                     )
                   })}
-                <span aria-hidden="true" className="sticky right-0 z-10 self-stretch grid place-items-center bg-house text-center text-caption text-dust" style={{ gridColumn: seatMap.columns + 2, gridRow: row }}>
+                <span aria-hidden="true" className="sticky right-0 z-10 self-stretch grid place-items-center bg-house text-center text-caption text-dust" style={{ gridColumn: columns + 2, gridRow: row }}>
                   {letter}
                 </span>
               </div>
