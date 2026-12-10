@@ -185,6 +185,31 @@ export interface Room {
   operationalStatus?: RoomOperationalStatus
 }
 
+// ---- Reviews (UC14) ----
+/** Public review: only the display name of the author (listMovieReviews, submitMovieReview). */
+export interface Review {
+  id: Id
+  movieId: Id
+  displayName: string
+  /** Integer 1–5 (Q-06). */
+  rating: number
+  /** Empty string when the author wrote no text. */
+  text: string
+  createdAt: Timestamp
+}
+
+export interface ReviewInput {
+  rating: number
+  text?: string
+}
+
+export type ReviewEligibilityReason = 'ELIGIBLE' | 'NO_USED_TICKET' | 'ALREADY_REVIEWED'
+
+export interface ReviewEligibility {
+  eligible: boolean
+  reason: ReviewEligibilityReason
+}
+
 // ---- Admin Rooms & Layout (UC08) ----
 export interface SeatConfig {
   id: Id
