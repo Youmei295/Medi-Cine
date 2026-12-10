@@ -64,6 +64,7 @@ function CheckingSession() {
   usePageTitle('Đang kiểm tra phiên đăng nhập')
   return (
     <Centered>
+      <h1 className="sr-only">Xác minh quyền truy cập</h1>
       <p role="status" className="text-dust">
         Đang kiểm tra phiên đăng nhập…
       </p>

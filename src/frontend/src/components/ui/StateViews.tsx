@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from './Button'
+import { Notice } from './Notice'
 import { Panel } from './Panel'
 
 const SKELETON_LAYOUTS = {
@@ -35,17 +36,59 @@ export function EmptyState({
   title,
   description,
   action,
+  headingLevel = 2,
 }: {
   title: string
   description: string
   action?: ReactNode
+  headingLevel?: 1 | 2
 }) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2'
   return (
     <Panel className="max-w-prose">
-      <h2 className="display-wide text-step-2 font-bold">{title}</h2>
+      <Heading className="display-wide text-step-2 font-bold">{title}</Heading>
       <p className="mt-2 text-dust">{description}</p>
       {action && <div className="mt-5">{action}</div>}
     </Panel>
+  )
+}
+
+export function FormErrorSummary({ errors, message }: {
+  errors: readonly { id: string; message: string }[]
+  message?: string
+}) {
+  const summaryRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    summaryRef.current?.focus()
+  }, [errors, message])
+
+  return (
+    <div ref={summaryRef} tabIndex={-1} role="group" aria-label="Tóm tắt lỗi biểu mẫu">
+      <Notice tone="error" title="Kiểm tra lại thông tin đã nhập">
+        {message && <p>{message}</p>}
+        {errors.length > 0 && (
+          <ul className="list-disc space-y-1 pl-5">
+            {errors.map(({ id, message: issue }) => (
+              <li key={id}>
+                <a
+                  href={`#${id}`}
+                  className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp"
+                  onClick={(event) => {
+                    const field = document.getElementById(id)
+                    if (!field) return
+                    event.preventDefault()
+                    field.focus()
+                  }}
+                >
+                  {issue}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Notice>
+    </div>
   )
 }
 
