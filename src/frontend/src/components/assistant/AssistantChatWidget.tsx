@@ -3,6 +3,7 @@ import { useLocation } from 'react-router'
 import { askAssistantApi } from '../../api/assistant'
 import { ApiHttpError } from '../../api/client'
 import { getMovieApi, getShowtimeApi } from '../../api/discovery'
+import { formatRetryWait } from '../../lib/apiErrorMessages'
 import { useCapabilities } from '../../lib/capabilities'
 import { formatDuration, formatTime, formatWeekdayDay } from '../../lib/format'
 import type { Movie, Showtime } from '../../types/api'
@@ -122,12 +123,12 @@ function mapAssistantError(err: unknown): AssistantErrorState {
           showCatalogueFallback: false,
         }
       case 'RATE_LIMITED': {
-        const wait = err.retryAfterSeconds
+        const wait = formatRetryWait(err.retryAfterSeconds)
         return {
           tone: 'info',
           title: 'Bạn đang hỏi quá nhanh',
           detail: wait
-            ? `Thử lại sau khoảng ${wait} giây, hoặc xem danh mục phim trong lúc chờ.`
+            ? `Thử lại sau khoảng ${wait}, hoặc xem danh mục phim trong lúc chờ.`
             : 'Thử lại sau ít phút, hoặc xem danh mục phim trong lúc chờ.',
           showCatalogueFallback: true,
         }

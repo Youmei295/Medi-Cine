@@ -74,12 +74,17 @@ const CODE_MESSAGES = {
   ZERO_PAYABLE_UNSUPPORTED: ['Đơn giảm về 0 đồng chưa thanh toán được', 'Đổi mã giảm giá hoặc tiếp tục với giá vé hiện tại.'],
 } satisfies Record<string, Copy>
 
+/** "45 giây" / "10 phút" for a Retry-After value; null when it is missing or not plausible (> 1 h). */
+export function formatRetryWait(seconds: number | null): string | null {
+  if (seconds === null || !Number.isSafeInteger(seconds) || seconds <= 0 || seconds > 3600) return null
+  return seconds < 60 ? `${seconds} giây` : `${Math.ceil(seconds / 60)} phút`
+}
+
 function byStatus(error: ApiHttpError): Copy | undefined {
   if (error.network) return NETWORK_ERROR
   if (error.status === 503) {
-    const seconds = error.retryAfterSeconds
-    if (seconds !== null && Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 3600) {
-      const wait = seconds < 60 ? `${seconds} giây` : `${Math.ceil(seconds / 60)} phút`
+    const wait = formatRetryWait(error.retryAfterSeconds)
+    if (wait) {
       return [TEMPORARILY_UNAVAILABLE[0], `Chờ khoảng ${wait} rồi thử lại.`]
     }
     return TEMPORARILY_UNAVAILABLE
