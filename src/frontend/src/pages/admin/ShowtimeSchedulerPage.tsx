@@ -655,7 +655,7 @@ export default function ShowtimeSchedulerPage() {
               </div>
             )}
             {s.cancellationStatus === 'COMPLETED' && (
-              <p className="mt-1 flex items-center gap-1.5 text-caption text-moss"><CancellationMark completed />Đã huỷ xong</p>
+              <p className="mt-1 flex items-center gap-1.5 text-caption text-dust"><CancellationMark completed />Đã huỷ xong</p>
             )}
           </div>
         ),
@@ -1212,7 +1212,7 @@ function CancellationImpactDialog({
           </Field>
 
           <div className="mt-2 flex flex-wrap justify-end gap-3">
-            <Button {...{ ref: cancelBtnRef }} variant="secondary" disabled={busy} onClick={onCancel}>
+            <Button ref={cancelBtnRef} variant="secondary" disabled={busy} onClick={onCancel}>
               Ở lại
             </Button>
             <Button variant="danger" busy={busy} busyLabel="Đang huỷ suất…" onClick={onConfirm}>
