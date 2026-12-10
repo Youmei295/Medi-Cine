@@ -113,8 +113,12 @@ export function invalidLayout(gridId: string, seats: SeatConfig[], duplicates: R
   }
   // Existing layouts may retain their legacy footprints, but new ones may not.
   for (const { seat, other, message } of overlaps) {
-    issues.push({ seat, field: 'type', message })
-    if (other) issues.push({ seat: other, message })
+    // Coordinates distinguish overlapping pairs even when their seat labels match.
+    const detail = other
+      ? `${message} Kiểm tra ô ${seatPosition(seat.row, seat.number)} và ô ${seatPosition(other.row, other.number)}.`
+      : message
+    issues.push({ seat, field: 'type', message: detail })
+    if (other) issues.push({ seat: other, message: detail })
   }
   if (!seats.length) return roomFormFailure([], 'Phòng chiếu cần ít nhất một ghế trước khi lưu sơ đồ.')
   return issues.length ? layoutFailure(roomFormFailure([]), gridId, issues) : null

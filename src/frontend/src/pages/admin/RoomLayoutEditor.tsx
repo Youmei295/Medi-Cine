@@ -392,7 +392,6 @@ export default function RoomLayoutEditor() {
 
   const handleCellClick = (row: number, col: number, rightHalf: boolean) => {
     const key = cellKey(row, col)
-    setLayoutError(null)
     setSeatTypeError(undefined)
     const existing = seatGrid.get(key)
     const position = seatPosition(row, col)
@@ -404,6 +403,7 @@ export default function RoomLayoutEditor() {
       return
     }
 
+    setLayoutError(null)
     if (brush === 'OUT_OF_SERVICE' && !existing) {
       announceGrid(`Ô ${position} là lối đi. Chọn một ghế để đổi trạng thái.`)
       return
