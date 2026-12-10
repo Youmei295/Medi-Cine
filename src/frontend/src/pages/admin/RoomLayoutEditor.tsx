@@ -48,7 +48,6 @@ import type {
 const PAGE_SIZE = 20
 const FORMATS: ScreenFormat[] = ['2D', '3D', 'IMAX']
 
-
 function newSeatUuid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
