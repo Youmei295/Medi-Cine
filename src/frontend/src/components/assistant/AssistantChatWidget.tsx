@@ -7,11 +7,12 @@ import { useCapabilities } from '../../lib/capabilities'
 import { formatDuration, formatTime, formatWeekdayDay } from '../../lib/format'
 import type { Movie, Showtime } from '../../types/api'
 import AgeBadge from '../movie/AgeBadge'
-import { Button, LinkButton, Notice } from '../ui'
+import { Button, LinkButton, LoadingSkeleton, Notice } from '../ui'
 
 const MAX_QUERY_LENGTH = 1000
 const MAX_STORED_MESSAGES = 40
 const STORAGE_KEY = 'medicine.assistant.thread.v1'
+const LOADING_REPLY = 'Đang tìm phim và suất chiếu phù hợp…'
 
 const EXAMPLE_PROMPTS = [
   'Phim đang chiếu nào hay tối nay?',
@@ -553,16 +554,18 @@ export default function AssistantChatWidget() {
 
             {loading && (
               <div
-                role="status"
-                aria-live="polite"
-                className="max-w-[85%] rounded-control border border-aisle bg-house px-3.5 py-3 text-caption text-dust"
+                aria-hidden="true"
+                className="w-4/5 space-y-2 rounded-control border border-aisle bg-house px-3.5 py-3 text-caption text-dust"
               >
-                Đang tìm phim và suất chiếu phù hợp…
+                <p>{LOADING_REPLY}</p>
+                <LoadingSkeleton label={LOADING_REPLY} layout="text" rows={2} />
               </div>
             )}
 
             <div ref={endRef} />
           </div>
+          {/* Announce loading outside the log so it isn't also read as a new chat message. */}
+          <div role="status" className="sr-only">{loading ? LOADING_REPLY : null}</div>
 
           <footer className="border-t border-aisle px-3.5 py-3">
             {messages.length > 0 && (
