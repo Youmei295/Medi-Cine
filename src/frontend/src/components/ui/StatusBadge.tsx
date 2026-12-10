@@ -60,7 +60,9 @@ export function StatusBadge({
   className?: string
 }) {
   // A status the contract adds later must not crash a whole table: show a neutral badge instead.
-  const meta: StatusMeta = STATUS_MAP[status] ?? { label: 'Trạng thái khác', tone: 'neutral', icon: 'dot' }
+  const meta: StatusMeta = Object.hasOwn(STATUS_MAP, status)
+    ? STATUS_MAP[status]
+    : { label: 'Trạng thái khác', tone: 'neutral', icon: 'dot' }
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-control border px-2.5 py-0.5 text-caption font-semibold ${TONE_CLASS[meta.tone]} ${className}`.trim()}
