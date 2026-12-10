@@ -39,6 +39,12 @@ export function placementError(seats: Seats, row: number, col: number, columns: 
   return null
 }
 
+// True when an existing seat changes to a type no wider than its own: that edit cannot add an
+// overlap, so a legacy layout (a seat under a couple seat) can still be edited.
+export function keepsFootprint(seat: SeatConfig | undefined, type: SeatType) {
+  return seat !== undefined && seatSpan(type) <= seatSpan(seat.type)
+}
+
 export interface CoupleIssue {
   key: string
   seat: SeatConfig

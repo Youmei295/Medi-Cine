@@ -7,7 +7,7 @@ import {
   updateRoomApi,
 } from '../../api/adminRooms'
 import RoomLayoutGrid, { RoomLayoutLegend, RoomLayoutTools, type BrushTool } from '../../components/admin/room-layout/RoomLayoutGrid'
-import { cellKey, coveringSeat, coupleIssues, placementError, rowCode, seatPosition } from '../../components/admin/room-layout/roomLayoutGeometry'
+import { cellKey, coveringSeat, coupleIssues, keepsFootprint, placementError, rowCode, seatPosition } from '../../components/admin/room-layout/roomLayoutGeometry'
 import {
   invalidLayout,
   invalidRoomFields,
@@ -410,8 +410,9 @@ export default function RoomLayoutEditor() {
     }
     if (brush !== 'AISLE' && brush !== 'OUT_OF_SERVICE') {
       const error = placementError(seatGrid, row, col + Number(rightHalf), draftCols, brush)
-      // The loaded seat may retain its existing shape and footprint.
-      if (error && (rightHalf || existing?.type !== brush)) {
+      // An existing seat may keep or shrink its footprint (a legacy overlap gets no worse),
+      // so only a new seat or a wider type has to fit.
+      if (error && (rightHalf || !keepsFootprint(existing, brush))) {
         announceGrid(error)
         return
       }
@@ -451,7 +452,7 @@ export default function RoomLayoutEditor() {
     if (!selectedCell || !selectedSeat) return
     if (patch.type && patch.type !== selectedSeat.type) {
       const error = placementError(seatGrid, selectedSeat.row, selectedSeat.number, draftCols, patch.type)
-      if (error) {
+      if (error && !keepsFootprint(selectedSeat, patch.type)) {
         setSeatTypeError(error)
         announceGrid(error)
         return
