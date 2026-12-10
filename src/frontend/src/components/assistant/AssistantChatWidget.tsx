@@ -117,7 +117,7 @@ function mapAssistantError(err: unknown): AssistantErrorState {
         return {
           tone: 'warning',
           title: 'Câu hỏi chưa hợp lệ',
-          detail: 'Vui lòng nhập câu hỏi ngắn gọn (tối đa 1.000 ký tự) về thể loại, độ tuổi hoặc thời gian xem phim.',
+          detail: 'Rút gọn câu hỏi (tối đa 1.000 ký tự) và hỏi về thể loại, độ tuổi hoặc giờ xem phim.',
           showCatalogueFallback: false,
         }
       case 'RATE_LIMITED': {
@@ -126,15 +126,16 @@ function mapAssistantError(err: unknown): AssistantErrorState {
           tone: 'info',
           title: 'Bạn đang hỏi quá nhanh',
           detail: wait
-            ? `Vui lòng thử lại sau khoảng ${wait} giây, hoặc duyệt danh mục phim trong lúc chờ.`
-            : 'Vui lòng thử lại sau ít phút, hoặc duyệt danh mục phim trong lúc chờ.',
+            ? `Thử lại sau khoảng ${wait} giây, hoặc xem danh mục phim trong lúc chờ.`
+            : 'Thử lại sau ít phút, hoặc xem danh mục phim trong lúc chờ.',
           showCatalogueFallback: true,
         }
       }
       case 'FEATURE_DISABLED':
+      case 'AI_UNAVAILABLE':
         return {
           tone: 'info',
-          title: 'Trợ lý AI hiện đang tắt',
+          title: 'Trợ lý gợi ý phim đang tạm nghỉ',
           detail: 'Bạn vẫn có thể tìm kiếm và lọc toàn bộ danh mục phim bình thường.',
           showCatalogueFallback: true,
         }
@@ -226,7 +227,8 @@ export default function AssistantChatWidget() {
   // Keep the latest reply visible when messages arrive or the panel opens.
   useEffect(() => {
     if (!open || !visible) return
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    endRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'end' })
   }, [open, visible, messages, loading])
 
   const submitQuery = useCallback(async (rawQuery: string) => {
@@ -374,7 +376,7 @@ export default function AssistantChatWidget() {
                   onClick={handleClearThread}
                   className="rounded-control px-2 py-1.5 text-caption font-medium text-dust underline decoration-seat-line underline-offset-4 hover:text-screen"
                 >
-                  Xoá
+                  Xoá hội thoại
                 </button>
               )}
               <button
@@ -480,13 +482,14 @@ export default function AssistantChatWidget() {
                           Bạn có thể thử câu hỏi khác hoặc duyệt danh mục phim đang chiếu của rạp.
                         </Notice>
                       ) : (
-                        <ul className="space-y-2.5" aria-label="Phim được gợi ý">
+                        <ul className="divide-y divide-aisle border-y border-aisle" aria-label="Phim được gợi ý">
                           {msg.recommendations.map((rec) => {
-                            const movieTitle = rec.movie?.title ?? `Phim (${rec.movieId})`
+                            // Never show the raw id: an unloaded movie still links to its detail page.
+                            const movieTitle = rec.movie?.title ?? 'Chưa tải được tên phim'
                             return (
                               <li
                                 key={`${msg.id}-${rec.movieId}-${rec.showtimeId ?? 'movie'}`}
-                                className="rounded-control border border-seat-line bg-house p-3.5"
+                                className="py-3.5"
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <h3 className="font-semibold text-screen">{movieTitle}</h3>
@@ -504,36 +507,38 @@ export default function AssistantChatWidget() {
                                   </div>
                                 )}
 
-                                <p className="mt-2 text-caption text-screen/90">{rec.reason}</p>
+                                <p className="mt-2 text-caption text-pretty text-screen [overflow-wrap:anywhere]">{rec.reason}</p>
 
                                 {rec.showtime && (
-                                  <p className="mt-2 flex flex-wrap items-center gap-x-2 text-caption font-medium text-lamp">
+                                  <p className="mt-2 flex flex-wrap items-center gap-x-2 text-caption text-dust">
                                     <span>Suất gợi ý:</span>
-                                    <span className="tabular font-semibold">{formatTime(rec.showtime.startsAt)}</span>
-                                    <span>{formatWeekdayDay(rec.showtime.startsAt)}</span>
-                                    <span className="text-dust">({rec.showtime.format})</span>
+                                    {/* Lamp Rule: amber for the time only. */}
+                                    <span className="tabular font-semibold text-lamp">{formatTime(rec.showtime.startsAt)}</span>
+                                    <span className="text-screen">{formatWeekdayDay(rec.showtime.startsAt)}</span>
+                                    <span>{rec.showtime.format}</span>
                                   </p>
                                 )}
 
                                 <div className="mt-3 flex flex-wrap gap-2">
-                                  <LinkButton
-                                    to={`/movies/${encodeURIComponent(rec.movieId)}`}
-                                    variant="secondary"
-                                    size="sm"
-                                    onClick={handleDiscoveryLinkClick}
-                                  >
-                                    Xem chi tiết
-                                  </LinkButton>
+                                  {/* One primary button per panel (Gửi); per-movie links stay secondary. */}
                                   {rec.showtimeId && (
                                     <LinkButton
                                       to={`/showtimes/${encodeURIComponent(rec.showtimeId)}/seats`}
-                                      variant="primary"
+                                      variant="secondary"
                                       size="sm"
                                       onClick={() => setOpen(false)}
                                     >
-                                      Chọn ghế
+                                      Chọn ghế suất này
                                     </LinkButton>
                                   )}
+                                  <LinkButton
+                                    to={`/movies/${encodeURIComponent(rec.movieId)}`}
+                                    variant={rec.showtimeId ? 'ghost' : 'secondary'}
+                                    size="sm"
+                                    onClick={handleDiscoveryLinkClick}
+                                  >
+                                    Xem chi tiết phim
+                                  </LinkButton>
                                 </div>
                               </li>
                             )
@@ -588,33 +593,37 @@ export default function AssistantChatWidget() {
               </div>
             )}
 
-            {inputHint && (
-              <p role="alert" className="mb-2 text-caption text-velvet">
-                {inputHint}
-              </p>
-            )}
-
-            <form onSubmit={handleSubmit} className="flex items-center gap-2">
-              <label htmlFor={inputId} className="sr-only">
-                Nhập câu hỏi về phim hoặc suất chiếu
+            <form onSubmit={handleSubmit} noValidate>
+              <label htmlFor={inputId} className="block text-caption font-semibold text-screen">
+                Câu hỏi về phim hoặc suất chiếu
               </label>
-              <input
-                ref={inputRef}
-                id={inputId}
-                type="text"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value)
-                  if (inputHint) setInputHint(null)
-                }}
-                maxLength={MAX_QUERY_LENGTH}
-                autoComplete="off"
-                placeholder="Hỏi về thể loại, giờ chiếu…"
-                className="h-11 min-w-0 flex-1 rounded-control border border-seat-line bg-house px-3 text-step-0 text-screen placeholder:text-dust"
-              />
-              <Button type="submit" size="sm" busy={loading} busyLabel="Đang gửi" className="h-11 shrink-0 px-4">
-                Gửi
-              </Button>
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  ref={inputRef}
+                  id={inputId}
+                  type="text"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    if (inputHint) setInputHint(null)
+                  }}
+                  maxLength={MAX_QUERY_LENGTH}
+                  autoComplete="off"
+                  placeholder="Ví dụ: phim hài tối nay"
+                  aria-invalid={inputHint ? true : undefined}
+                  aria-describedby={inputHint ? `${inputId}-error` : undefined}
+                  className={`h-11 min-w-0 flex-1 rounded-control border bg-house px-3 text-step-0 text-screen placeholder:text-dust ${inputHint ? 'border-velvet' : 'border-seat-line'}`}
+                />
+                <Button type="submit" size="sm" busy={loading} busyLabel="Đang gửi" className="h-11 shrink-0 px-4">
+                  Gửi
+                </Button>
+              </div>
+              {inputHint && (
+                // role="alert": focus is already in the input, so the new error must announce itself.
+                <p id={`${inputId}-error`} role="alert" className="mt-1.5 text-caption text-velvet">
+                  {inputHint}
+                </p>
+              )}
             </form>
           </footer>
         </section>
