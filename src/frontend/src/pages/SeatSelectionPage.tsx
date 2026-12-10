@@ -423,16 +423,17 @@ export default function SeatSelectionPage() {
         <BookingSteps current={2} />
 
         <header className="mt-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <h1 className="display-wide text-step-4 font-bold">{movie.title}</h1>
             <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-dust">
+              {showtime.roomName?.trim() && <span className="wrap-anywhere">{showtime.roomName.trim()}</span>}
               <span className="tabular">
                 {formatTime(showtime.startsAt)}, {formatDate(showtime.startsAt)}
               </span>
               <span className="rounded-control border border-seat-line px-2 text-caption leading-6 text-screen">{showtime.format}</span>
             </p>
           </div>
-          <Link to={`/movies/${movie.id}`} className="text-lamp underline-offset-4 hover:underline">
+          <Link to={`/movies/${movie.id}`} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
             Đổi suất
           </Link>
         </header>
@@ -485,9 +486,10 @@ export default function SeatSelectionPage() {
                       {hold && (
                         <span
                           role="timer"
-                          className={`tabular whitespace-nowrap text-caption transition-colors duration-200 ${remaining <= 60 ? 'text-velvet' : 'text-lamp'}`}
+                          className={`inline-flex flex-wrap items-baseline gap-x-1 tabular text-caption transition-colors duration-200 ${remaining <= 60 ? 'text-velvet' : 'text-lamp'}`}
                         >
-                          Giữ ghế {formatCountdown(remaining)}
+                          {remaining <= 60 ? <HoldUrgency /> : 'Giữ ghế'}
+                          <span>{formatCountdown(remaining)}</span>
                         </span>
                       )}
                     </p>
@@ -560,12 +562,12 @@ export default function SeatSelectionPage() {
                     // Timer and actions replace the hold button together, once per hold.
                     <div className="animate-panel-in">
                       <p
-                        className={`mt-5 flex items-baseline justify-between rounded-control px-4 py-3 transition-colors duration-200 ${remaining <= 60 ? 'animate-timer-beat bg-velvet/15 text-velvet' : 'bg-lamp/10 text-lamp'}`}
-                        role="timer"
-                        aria-live={remaining <= 60 ? 'polite' : 'off'}
+                        className={`mt-5 flex flex-wrap items-baseline justify-between gap-x-3 rounded-control px-4 py-3 transition-colors duration-200 ${remaining <= 60 ? 'motion-safe:animate-timer-beat bg-velvet/5 text-velvet' : 'bg-lamp/10 text-lamp'}`}
                       >
-                        <span>Đang giữ ghế cho bạn</span>
-                        <span className="tabular text-step-1 font-semibold">{formatCountdown(remaining)}</span>
+                        <span aria-live={remaining <= 60 ? 'polite' : 'off'}>
+                          {remaining <= 60 ? <HoldUrgency /> : 'Đang giữ ghế cho bạn'}
+                        </span>
+                        <span role="timer" className="tabular text-step-1 font-semibold">{formatCountdown(remaining)}</span>
                       </p>
                       <button
                         type="button"
@@ -625,7 +627,7 @@ function LiveStatus({ status }: { status: LiveSeatsStatus }) {
     <div className="mt-6 text-caption text-dust">
       {status === 'live' && (
         <p className="flex items-center gap-2">
-          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-lamp" />
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-dust" />
           Sơ đồ ghế đang cập nhật trực tiếp.
         </p>
       )}
@@ -640,6 +642,18 @@ function LiveStatus({ status }: { status: LiveSeatsStatus }) {
 }
 
 type HoldCheck = { kind: 'found'; hold: Hold } | { kind: 'gone' } | { kind: 'signedOut' } | { kind: 'unknown' }
+
+function HoldUrgency() {
+  return (
+    <span className="inline-flex items-center gap-1.5 font-semibold">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <circle cx="10" cy="10" r="7.25" />
+        <path d="M10 6v4.2l2.6 1.6" strokeLinecap="round" />
+      </svg>
+      Sắp hết giờ
+    </span>
+  )
+}
 
 function NoticeRetry({ onRetry }: { onRetry: () => void }) {
   return (

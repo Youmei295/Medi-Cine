@@ -7,8 +7,7 @@ import MoviePoster from './MoviePoster'
 /**
  * Poster tile (brief §4 screens 0–1): the poster is the tile, no card box.
  * Hover: poster zooms 1.03 inside its frame, 2 px amber ring, tile lifts 2 px.
- * Now showing shows duration; coming soon shows the release date when available,
- * falling back to duration when the API does not provide a release date.
+ * Now showing shows duration; coming soon shows the release date or its announcement status.
  */
 export default function PosterTile({ movie, comingSoon = false }: { movie: MovieDetails; comingSoon?: boolean }) {
   return (
@@ -22,8 +21,10 @@ export default function PosterTile({ movie, comingSoon = false }: { movie: Movie
       </h3>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-dust">
         <AgeBadge rating={movie.ageRating} />
-        {comingSoon && movie.releaseDate ? (
-          <span className="tabular text-screen">Khởi chiếu {formatReleaseDate(movie.releaseDate)}</span>
+        {comingSoon ? (
+          <span className="tabular text-screen">
+            {movie.releaseDate ? `Khởi chiếu ${formatReleaseDate(movie.releaseDate)}` : 'Khởi chiếu chưa công bố'}
+          </span>
         ) : (
           <span className="tabular">{formatDuration(movie.durationMinutes)}</span>
         )}

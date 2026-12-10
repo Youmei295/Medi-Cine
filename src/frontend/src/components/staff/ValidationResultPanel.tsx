@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react'
 import type { ConfirmAdmissionResult } from '../../api/admission'
-import { ApiHttpError } from '../../api/client'
+import type { ApiHttpError } from '../../api/client'
+import { getApiErrorMessage, type ApiErrorMessage } from '../../lib/apiErrorMessages'
 import { formatTime, formatWeekdayDay } from '../../lib/format'
 import type { AdmissionPreview, TicketLookup } from '../../types/api'
-import { Button, LoadingSkeleton, Notice, StatusBadge } from '../ui'
+import { Button, LoadingSkeleton, StatusBadge } from '../ui'
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const WINDOW_BEFORE_MS = 30 * 60_000
@@ -35,65 +37,77 @@ interface MappedConfirmError {
   retryable: boolean
 }
 
+// oxlint-disable-next-line react/only-export-components -- Shared presentation copy for staff results and their dialog.
+export const ADMISSION_ERROR_COPY = {
+  TICKET_ALREADY_USED: ['Vé đã được sử dụng', 'Đối chiếu lượt soát trước đó với khách.'],
+  SHOWTIME_CANCELLED: ['Suất chiếu đã bị huỷ', 'Hướng dẫn khách đến quầy hỗ trợ để kiểm tra đơn vé.'],
+  OUTSIDE_ADMISSION_WINDOW: ['Ngoài giờ nhận khách', 'Đối chiếu giờ nhận khách trước khi kiểm tra vé lại.'],
+  WRONG_SHOWTIME: ['Vé không thuộc suất đang chọn', 'Chọn đúng suất hoặc hướng dẫn khách đến đúng phòng.'],
+  TICKET_CANCELLED: ['Vé đã bị huỷ', 'Hướng dẫn khách đến quầy hỗ trợ để đối chiếu vé.'],
+  UNPAID_TICKET: ['Vé chưa thanh toán', 'Hướng dẫn khách đến quầy để kiểm tra thanh toán.'],
+  TICKET_NOT_FOUND: ['Không tìm thấy vé', 'Đối chiếu mã vé với khách rồi thử lại.'],
+  IDEMPOTENCY_IN_PROGRESS: ['Lượt xác nhận đang được xử lý', 'Bấm Thử lại xác nhận để kiểm tra kết quả của lượt này.'],
+  IDEMPOTENCY_KEY_REUSED: ['Cần kiểm tra vé lại', 'Kiểm tra lại mã vé để bắt đầu một lượt xác nhận mới.'],
+  ADMISSION_ATTEMPT_REUSED: ['Lượt xác nhận này đã được dùng', 'Kiểm tra lại mã vé trước khi bắt đầu lượt xác nhận mới.'],
+} as const
+
 function mapConfirmError(err: ApiHttpError): MappedConfirmError {
   const code = err.body.code
-  const prefix = `${err.status} ${code}`
+  const copy = getApiErrorMessage(err, {
+    overrides: {
+      ...ADMISSION_ERROR_COPY,
+      VALIDATION_ERROR: ['Không thể xác nhận với thông tin này', 'Kiểm tra lại suất chiếu và mã vé.'],
+      SERVICE_UNAVAILABLE: ['Chưa nhận được kết quả xác nhận', 'Bấm Thử lại xác nhận và chờ kết quả trước khi cho khách vào.'],
+    },
+    fallback: ['Chưa nhận được kết quả xác nhận', 'Bấm Thử lại xác nhận và chờ kết quả trước khi cho khách vào.'],
+  }) ?? { title: 'Chưa xác nhận được lượt vào rạp', message: 'Kiểm tra lại vé trước khi cho khách vào.' }
 
   if (err.status === 409) {
     switch (code) {
       case 'TICKET_ALREADY_USED':
         return {
-          title: `Vé đã được soát trước đó (${prefix})`,
-          message: 'Vé vừa được xác nhận bởi lượt quét khác hoặc không còn ở trạng thái chưa sử dụng.',
+          ...copy,
           retryable: false,
         }
       case 'SHOWTIME_CANCELLED':
         return {
-          title: `Suất chiếu đã bị huỷ (${prefix})`,
-          message: 'Suất chiếu vừa bị huỷ nên không thể xác nhận vào rạp. Nhân viên không thể ghi đè điều kiện này.',
+          ...copy,
           retryable: false,
         }
       case 'OUTSIDE_ADMISSION_WINDOW':
         return {
-          title: `Ngoài khung giờ soát vé (${prefix})`,
-          message: 'Đã vượt quá khung giờ cho phép từ 30 phút trước đến trước 15 phút sau giờ chiếu theo đồng hồ máy chủ.',
+          ...copy,
           retryable: false,
         }
       case 'WRONG_SHOWTIME':
         return {
-          title: `Vé sai suất chiếu (${prefix})`,
-          message: 'Vé không thuộc suất chiếu đang chọn soát vé.',
+          ...copy,
           retryable: false,
         }
       case 'TICKET_CANCELLED':
         return {
-          title: `Vé đã bị huỷ (${prefix})`,
-          message: 'Vé ở trạng thái đã huỷ và không thể vào rạp.',
+          ...copy,
           retryable: false,
         }
       case 'UNPAID_TICKET':
         return {
-          title: `Vé chưa thanh toán (${prefix})`,
-          message: 'Thanh toán của vé chưa được xác minh hoàn tất.',
+          ...copy,
           retryable: false,
         }
       case 'IDEMPOTENCY_IN_PROGRESS':
         return {
-          title: `Yêu cầu đang được xử lý (${prefix})`,
-          message: 'Yêu cầu xác nhận cho vé này đang được máy chủ xử lý. Bạn có thể bấm thử lại ngay.',
+          ...copy,
           retryable: true,
         }
       case 'IDEMPOTENCY_KEY_REUSED':
       case 'ADMISSION_ATTEMPT_REUSED':
         return {
-          title: `Mã phiên xác nhận bị trùng (${prefix})`,
-          message: 'Mã phiên xác nhận đã được dùng cho một giao dịch khác. Hãy kiểm tra lại vé để tạo lượt mới.',
+          ...copy,
           retryable: false,
         }
       default:
         return {
-          title: `Không thể xác nhận vào rạp (${prefix})`,
-          message: err.body.message || 'Yêu cầu bị từ chối do xung đột trạng thái.',
+          ...copy,
           retryable: false,
         }
     }
@@ -101,32 +115,27 @@ function mapConfirmError(err: ApiHttpError): MappedConfirmError {
 
   if (err.status === 404 && code === 'TICKET_NOT_FOUND') {
     return {
-      title: `Không tìm thấy vé (${prefix})`,
-      message: 'Mã vé hoặc chuỗi QR không khớp với vé nào trong hệ thống.',
+      ...copy,
       retryable: false,
     }
   }
 
   if (err.status === 422) {
     return {
-      title: `Dữ liệu xác nhận không hợp lệ (${prefix})`,
-      message: err.body.message || 'Vui lòng kiểm tra lại suất chiếu và mã vé.',
+      ...copy,
       retryable: false,
     }
   }
 
   if (err.status === 401 || err.status === 403) {
     return {
-      title: `Không đủ quyền thực hiện (${prefix})`,
-      message: 'Phiên đăng nhập đã hết hạn hoặc tài khoản không có quyền nhân viên soát vé.',
+      ...copy,
       retryable: false,
     }
   }
 
   return {
-    title: `Lỗi kết nối hoặc máy chủ (${prefix})`,
-    message:
-      'Có thể bấm "Thử lại xác nhận" để gửi lại đúng attemptId và Idempotency-Key này. Máy chủ đảm bảo không ghi nhận trùng vé.',
+    ...copy,
     retryable: true,
   }
 }
@@ -163,17 +172,51 @@ export type ValidationPanelData =
 
 export interface ValidationResultPanelProps {
   loading?: boolean
+  confirmationInDialog?: boolean
   error?: { title?: string; message: string } | null
   onRetryRequest?: () => void
   data: ValidationPanelData | null
 }
 
-export function ValidationResultPanel({
+export function ValidationResultPanel(props: ValidationResultPanelProps) {
+  const { loading = false, error, data, confirmationInDialog = false } = props
+  const confirmation = data?.mode === 'preview' ? data.confirmState : null
+  const confirmError = confirmation?.error ? mapConfirmError(confirmation.error) : null
+  let status = ''
+  let alert = ''
+
+  if (!loading) {
+    if (error) {
+      alert = error.title ?? 'Không thể kiểm tra vé'
+    } else if (data?.mode === 'lookup') {
+      status = `Đã tìm thấy vé ghế ${data.lookup.seatLabel}.`
+    } else if (confirmation?.result) {
+      status = `Đã cho vào lúc ${formatTime(confirmation.result.admission.recordedAt)}.`
+    } else if (confirmError && !confirmationInDialog) {
+      alert = confirmError.title
+    } else if (data?.mode === 'preview' && data.preview.result === 'VALID' && !confirmError && !confirmation?.busy) {
+      status = data.preview.ticket
+        ? `Vé ghế ${data.preview.ticket.seatLabel} hợp lệ, chờ xác nhận.`
+        : 'Vé hợp lệ, chờ xác nhận.'
+    }
+  }
+
+  return (
+    <>
+      <p role="status" aria-atomic="true" className="sr-only">{status}</p>
+      <p role="alert" aria-atomic="true" className="sr-only">{alert}</p>
+      <ValidationResultContent {...props} confirmError={confirmError} />
+    </>
+  )
+}
+
+function ValidationResultContent({
   loading = false,
   error = null,
   onRetryRequest,
   data,
-}: ValidationResultPanelProps) {
+  confirmError,
+}: ValidationResultPanelProps & { confirmError: MappedConfirmError | null }) {
   if (loading) {
     return (
       <div className="flex flex-1 flex-col gap-4">
@@ -186,8 +229,7 @@ export function ValidationResultPanel({
   if (error) {
     return (
       <div className="flex flex-1 flex-col justify-between gap-4">
-        <Notice
-          tone="error"
+        <ResultError
           title={error.title ?? 'Không thể kiểm tra vé'}
           action={
             onRetryRequest ? (
@@ -196,9 +238,8 @@ export function ValidationResultPanel({
               </Button>
             ) : undefined
           }
-        >
-          {error.message}
-        </Notice>
+          message={error.message}
+        />
         <p className="border-t border-aisle pt-3.5 text-caption text-dust">
           Vé hợp lệ sẽ có nút xác nhận. Vé sai suất hoặc đã sử dụng sẽ hiển thị lý do rõ ràng.
         </p>
@@ -212,9 +253,9 @@ export function ValidationResultPanel({
         <div className="flex flex-1 flex-col items-center justify-center px-3 py-6 text-center">
           <span
             aria-hidden="true"
-            className="flex size-11 items-center justify-center rounded-control border-2 border-lamp text-lamp"
+            className="flex size-11 items-center justify-center rounded-control border border-seat-line text-dust"
           >
-            <CheckIcon />
+            <MarkIcon kind="lookup" />
           </span>
           <strong className="mt-3 display-wide text-step-1 font-bold text-screen">Chờ quét mã vé</strong>
           <p className="mt-1.5 max-w-xs text-caption text-dust">
@@ -234,13 +275,14 @@ export function ValidationResultPanel({
     return (
       <div className="animate-panel-in flex flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-caption font-semibold text-lamp">Tra cứu chỉ đọc</p>
-          <StatusBadge status={lookup.status} />
+          <span className="rounded-control border border-seat-line px-2.5 py-0.5 text-caption font-semibold text-screen">
+            {lookup.status === 'UNUSED' ? 'Chưa sử dụng' : lookup.status === 'USED' ? 'Đã sử dụng' : 'Đã huỷ'}
+          </span>
         </div>
 
         <div className="flex items-center gap-2.5">
-          <StateMark tone="lamp" symbol="✓" />
-          <h3 className="display-wide text-step-1 font-bold text-screen">Thông tin vé</h3>
+          <StateMark kind="lookup" />
+          <h3 className="display-wide text-step-1 font-bold text-screen">Đã tìm thấy vé</h3>
         </div>
 
         <p className="text-caption text-dust">
@@ -250,19 +292,19 @@ export function ValidationResultPanel({
         <dl className="grid gap-3 rounded-control bg-house p-3.5 text-caption sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-dust">Mã vé</dt>
-            <dd className="tabular font-semibold text-screen break-all">{lookup.ticketId}</dd>
+            <dd className="tabular font-semibold text-screen wrap-anywhere">{lookup.ticketId}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Phim</dt>
-            <dd className="font-semibold text-screen">{lookup.movieTitle}</dd>
+            <dd className="font-semibold text-screen">{lookup.movieTitle.trim() || 'Phim chưa có tên'}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Phòng</dt>
-            <dd className="font-semibold text-screen">{lookup.roomName}</dd>
+            <dd className="font-semibold text-screen">{lookup.roomName.trim() || 'Chưa có thông tin phòng chiếu'}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Ghế</dt>
-            <dd className="tabular text-step-2 font-bold text-lamp">{lookup.seatLabel}</dd>
+            <dd className="tabular text-step-2 font-bold text-screen">{lookup.seatLabel}</dd>
           </div>
           <div className="min-w-0 sm:col-span-2">
             <dt className="text-dust">Suất chiếu</dt>
@@ -273,7 +315,7 @@ export function ValidationResultPanel({
         </dl>
 
         {!hasSelectedShowtime && (
-          <p className="text-caption text-lamp">
+          <p className="text-caption text-screen">
             Hãy chọn một suất chiếu ở thanh phía trên để kiểm tra điều kiện vào rạp cho vé này.
           </p>
         )}
@@ -308,7 +350,6 @@ export function ValidationResultPanel({
   } = data
 
   const confirmed = confirmState?.result ?? null
-  const confirmError = confirmState?.error ? mapConfirmError(confirmState.error) : null
   const ticket = preview.ticket
 
   // Case 2: Confirmed admission (201 Created vs 200 Replay)
@@ -316,40 +357,39 @@ export function ValidationResultPanel({
     return (
       <div className="animate-panel-in flex flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-caption font-semibold text-moss">Sau khi xác nhận</p>
           <StatusBadge
-            status={confirmed.replayed ? 'PENDING' : 'VALID'}
+            status={confirmed.replayed ? 'USED' : 'VALID'}
             labelOverride={confirmed.replayed ? 'Đã ghi nhận trước đó' : 'Ghi nhận mới'}
           />
         </div>
 
         <div className="flex items-center gap-2.5">
-          <StateMark tone="moss" symbol="✓" />
-          <h3 className="display-wide text-step-1 font-bold text-screen">Đã xác nhận vào rạp</h3>
+          <StateMark kind="confirmed" />
+          <h3 className="display-wide text-step-1 font-bold text-screen">Đã cho vào</h3>
         </div>
 
         <p className="animate-notice-in text-caption text-dust">
           Đã ghi nhận lúc{' '}
           <strong className="tabular text-screen">{formatRecordedClock(confirmed.admission.recordedAt)}</strong>. Mời
-          khách đến {ticket?.roomName ?? 'phòng chiếu'}.
+          khách đến {ticket?.roomName.trim() || 'phòng chiếu'}.
         </p>
 
         <dl className="grid gap-3 rounded-control bg-house p-3.5 text-caption sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-dust">Phim</dt>
-            <dd className="font-semibold text-screen">{ticket?.movieTitle ?? 'Đã ghi nhận'}</dd>
+            <dd className="font-semibold text-screen">{ticket?.movieTitle.trim() || 'Phim chưa có tên'}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Phòng</dt>
-            <dd className="font-semibold text-screen">{ticket?.roomName ?? 'Theo suất chiếu'}</dd>
+            <dd className="font-semibold text-screen">{ticket?.roomName.trim() || 'Chưa có thông tin phòng chiếu'}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Ghế</dt>
-            <dd className="tabular text-step-2 font-bold text-lamp">{ticket?.seatLabel ?? 'Chưa rõ'}</dd>
+            <dd className="tabular text-step-2 font-bold text-screen">{ticket?.seatLabel ?? 'Chưa rõ'}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Mã xác nhận</dt>
-            <dd className="tabular font-semibold text-screen break-all">{confirmed.admission.id}</dd>
+            <dd className="tabular font-semibold text-screen wrap-anywhere">{confirmed.admission.id}</dd>
           </div>
         </dl>
 
@@ -366,30 +406,30 @@ export function ValidationResultPanel({
   if (preview.result === 'VALID') {
     return (
       <div className="animate-panel-in flex flex-1 flex-col gap-4">
-        <p className="text-caption font-semibold text-moss">Chờ nhân viên xác nhận</p>
-
         <div className="flex items-center gap-2.5">
-          <StateMark tone="moss" symbol="✓" />
-          <h3 className="display-wide text-step-1 font-bold text-screen">Vé hợp lệ</h3>
+          <StateMark kind="waiting" />
+          <h3 className="display-wide text-step-1 font-bold text-screen">
+            {confirmError ? 'Chưa ghi nhận vào rạp' : 'Hợp lệ, chờ xác nhận'}
+          </h3>
         </div>
 
-        <p className="text-caption text-dust">Vé đúng suất chiếu và đang trong thời gian nhận khách.</p>
+        <p className="text-caption text-dust">Chưa ghi nhận vào rạp. Chờ xác nhận thành công rồi mới cho khách vào.</p>
 
         {ticket && (
           <dl className="grid gap-3 rounded-control bg-house p-3.5 text-caption sm:grid-cols-2">
             <div className="min-w-0">
               <dt className="text-dust">Phim và giờ chiếu</dt>
               <dd className="tabular font-semibold text-screen">
-                {ticket.movieTitle}, {formatTime(ticket.startsAt)}
+                {ticket.movieTitle.trim() || 'Phim chưa có tên'}, {formatTime(ticket.startsAt)}
               </dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Phòng</dt>
-              <dd className="font-semibold text-screen">{ticket.roomName}</dd>
+              <dd className="font-semibold text-screen">{ticket.roomName.trim() || 'Chưa có thông tin phòng chiếu'}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Ghế</dt>
-              <dd className="tabular text-step-2 font-bold text-lamp">{ticket.seatLabel}</dd>
+              <dd className="tabular text-step-2 font-bold text-screen">{ticket.seatLabel}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Giờ máy chủ</dt>
@@ -399,9 +439,7 @@ export function ValidationResultPanel({
         )}
 
         {confirmError && (
-          <Notice tone="error" title={confirmError.title}>
-            {confirmError.message}
-          </Notice>
+          <ResultError title={confirmError.title} message={confirmError.message} />
         )}
 
         <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
@@ -440,7 +478,7 @@ export function ValidationResultPanel({
         <p className="text-caption font-semibold text-velvet">Không thể xác nhận</p>
 
         <div className="flex items-center gap-2.5">
-          <StateMark tone="velvet" symbol="!" />
+          <StateMark kind="used" />
           <h3 className="display-wide text-step-1 font-bold text-screen">Vé đã được sử dụng</h3>
         </div>
 
@@ -448,33 +486,33 @@ export function ValidationResultPanel({
           {preview.usedAt
             ? `Vé này đã được xác nhận lúc ${formatServerClock(preview.usedAt)}.`
             : 'Vé này đã được xác nhận vào rạp trước đó.'}{' '}
-          Vui lòng đối chiếu với khách hoặc liên hệ quản lý.
+          Đối chiếu với khách hoặc liên hệ quản lý nếu cần.
         </p>
 
         {ticket && (
           <dl className="grid gap-3 rounded-control bg-house p-3.5 text-caption sm:grid-cols-2">
             <div className="min-w-0">
               <dt className="text-dust">Mã vé</dt>
-              <dd className="tabular font-semibold text-screen break-all">{ticket.ticketId}</dd>
+              <dd className="tabular font-semibold text-screen wrap-anywhere">{ticket.ticketId}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Suất chiếu</dt>
               <dd className="tabular font-semibold text-screen">
-                {ticket.movieTitle}, {formatTime(ticket.startsAt)}
+                {ticket.movieTitle.trim() || 'Phim chưa có tên'}, {formatTime(ticket.startsAt)}
               </dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Phòng</dt>
-              <dd className="font-semibold text-screen">{ticket.roomName}</dd>
+              <dd className="font-semibold text-screen">{ticket.roomName.trim() || 'Chưa có thông tin phòng chiếu'}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Ghế</dt>
-              <dd className="tabular text-step-1 font-bold text-lamp">{ticket.seatLabel}</dd>
+              <dd className="tabular text-step-1 font-bold text-screen">{ticket.seatLabel}</dd>
             </div>
           </dl>
         )}
 
-        <p className="text-caption text-dust">Nhân viên không thể ghi đè điều kiện soát vé.</p>
+        <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
         <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
           <Button variant="secondary" onClick={onReset}>
@@ -500,7 +538,7 @@ export function ValidationResultPanel({
         <p className="text-caption font-semibold text-velvet">Không thể xác nhận</p>
 
         <div className="flex items-center gap-2.5">
-          <StateMark tone="velvet" symbol="!" />
+          <StateMark kind="wrong" />
           <h3 className="display-wide text-step-1 font-bold text-screen">Vé không thuộc suất đang chọn</h3>
         </div>
 
@@ -511,17 +549,17 @@ export function ValidationResultPanel({
             <dt className="text-dust">Vé của khách</dt>
             <dd className="tabular font-semibold text-screen">
               {ticket
-                ? `${ticket.movieTitle}, ${formatTime(ticket.startsAt)}, ${ticket.roomName}`
+                ? `${ticket.movieTitle.trim() || 'Phim chưa có tên'}, ${formatTime(ticket.startsAt)}, ${ticket.roomName.trim() || 'Chưa có thông tin phòng chiếu'}`
                 : ticketIdentifier}
             </dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Đang soát</dt>
-            <dd className="tabular font-semibold text-lamp">{selectedShowtimeSummary ?? 'Suất chiếu hiện tại'}</dd>
+            <dd className="tabular font-semibold text-screen">{selectedShowtimeSummary ?? 'Suất chiếu hiện tại'}</dd>
           </div>
         </dl>
 
-        <p className="text-caption text-dust">Nhân viên không thể ghi đè điều kiện soát vé.</p>
+        <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
         <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
           <Button variant="secondary" onClick={onOpenShowtimePicker}>
@@ -548,12 +586,12 @@ export function ValidationResultPanel({
 
     return (
       <div className="animate-panel-in flex flex-1 flex-col gap-4">
-        <p className={`text-caption font-semibold ${isBeforeWindow ? 'text-lamp' : 'text-velvet'}`}>
+        <p className={`text-caption font-semibold ${isBeforeWindow ? 'text-dust' : 'text-velvet'}`}>
           {isBeforeWindow ? 'Chưa thể xác nhận' : 'Không thể xác nhận'}
         </p>
 
         <div className="flex items-center gap-2.5">
-          <StateMark tone={isBeforeWindow ? 'lamp' : 'velvet'} symbol="!" />
+          <StateMark kind={isBeforeWindow ? 'waiting' : 'late'} />
           <h3 className="display-wide text-step-1 font-bold text-screen">
             {isBeforeWindow ? 'Chưa đến giờ nhận khách' : 'Đã quá giờ nhận khách'}
           </h3>
@@ -571,15 +609,15 @@ export function ValidationResultPanel({
           <dl className="grid gap-3 rounded-control bg-house p-3.5 text-caption sm:grid-cols-2">
             <div className="min-w-0">
               <dt className="text-dust">Phim</dt>
-              <dd className="font-semibold text-screen">{ticket.movieTitle}</dd>
+              <dd className="font-semibold text-screen">{ticket.movieTitle.trim() || 'Phim chưa có tên'}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Phòng</dt>
-              <dd className="font-semibold text-screen">{ticket.roomName}</dd>
+              <dd className="font-semibold text-screen">{ticket.roomName.trim() || 'Chưa có thông tin phòng chiếu'}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Ghế</dt>
-              <dd className="tabular text-step-1 font-bold text-lamp">{ticket.seatLabel}</dd>
+              <dd className="tabular text-step-1 font-bold text-screen">{ticket.seatLabel}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-dust">Giờ máy chủ</dt>
@@ -588,7 +626,7 @@ export function ValidationResultPanel({
           </dl>
         )}
 
-        <p className="text-caption text-dust">Nhân viên không thể ghi đè điều kiện soát vé.</p>
+        <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
         <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
           <Button variant="secondary" onClick={onReset}>
@@ -609,7 +647,7 @@ export function ValidationResultPanel({
         <p className="text-caption font-semibold text-velvet">Không tìm thấy vé</p>
 
         <div className="flex items-center gap-2.5">
-          <StateMark tone="velvet" symbol="!" />
+          <StateMark kind="missing" />
           <h3 className="display-wide text-step-1 font-bold text-screen">Không nhận diện được mã vé</h3>
         </div>
 
@@ -620,7 +658,7 @@ export function ValidationResultPanel({
         <dl className="grid gap-3 rounded-control bg-house p-3.5 text-caption sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-dust">Mã đã kiểm tra</dt>
-            <dd className="tabular font-semibold text-screen break-all">{ticketIdentifier}</dd>
+            <dd className="tabular font-semibold text-screen wrap-anywhere">{ticketIdentifier}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Giờ máy chủ</dt>
@@ -652,17 +690,17 @@ export function ValidationResultPanel({
         : 'Vé chưa hoàn tất thanh toán'
   const cancelledDesc =
     preview.reason === 'SHOWTIME_CANCELLED'
-      ? 'Suất chiếu của vé này đã bị huỷ. Hệ thống chặn hoàn toàn việc xác nhận vào rạp.'
+      ? 'Suất chiếu của vé này đã bị huỷ. Hướng dẫn khách đến quầy hỗ trợ.'
       : preview.reason === 'TICKET_CANCELLED'
-        ? 'Vé này đã bị huỷ và không còn giá trị sử dụng.'
-        : 'Giao dịch đặt vé chưa hoàn tất thanh toán hoặc chưa được xác minh hợp lệ.'
+        ? 'Vé này đã bị huỷ. Hướng dẫn khách đến quầy để đối chiếu đơn vé.'
+        : 'Chưa có thanh toán được xác nhận. Hướng dẫn khách đến quầy để kiểm tra.'
 
   return (
     <div className="animate-panel-in flex flex-1 flex-col gap-4">
       <p className="text-caption font-semibold text-velvet">Không thể xác nhận</p>
 
       <div className="flex items-center gap-2.5">
-        <StateMark tone="velvet" symbol="!" />
+        <StateMark kind={preview.reason === 'UNPAID' ? 'unpaid' : 'blocked'} />
         <h3 className="display-wide text-step-1 font-bold text-screen">{cancelledTitle}</h3>
       </div>
 
@@ -672,15 +710,15 @@ export function ValidationResultPanel({
         <dl className="grid gap-3 rounded-control bg-house p-3.5 text-caption sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-dust">Phim</dt>
-            <dd className="font-semibold text-screen">{ticket.movieTitle}</dd>
+            <dd className="font-semibold text-screen">{ticket.movieTitle.trim() || 'Phim chưa có tên'}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Phòng</dt>
-            <dd className="font-semibold text-screen">{ticket.roomName}</dd>
+            <dd className="font-semibold text-screen">{ticket.roomName.trim() || 'Chưa có thông tin phòng chiếu'}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Ghế</dt>
-            <dd className="tabular text-step-1 font-bold text-lamp">{ticket.seatLabel}</dd>
+            <dd className="tabular text-step-1 font-bold text-screen">{ticket.seatLabel}</dd>
           </div>
           <div className="min-w-0">
             <dt className="text-dust">Giờ máy chủ</dt>
@@ -689,7 +727,7 @@ export function ValidationResultPanel({
         </dl>
       )}
 
-      <p className="text-caption text-dust">Nhân viên không thể ghi đè điều kiện soát vé.</p>
+      <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
       <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
         <Button variant="secondary" onClick={onReset}>
@@ -703,28 +741,50 @@ export function ValidationResultPanel({
   )
 }
 
-function StateMark({ tone, symbol }: { tone: 'moss' | 'lamp' | 'velvet'; symbol: '✓' | '!' }) {
-  const toneClass =
-    tone === 'moss'
-      ? 'border-moss text-moss'
-      : tone === 'lamp'
-        ? 'border-lamp text-lamp'
-        : 'border-velvet text-velvet'
+const MARK_PATHS = {
+  confirmed: 'M4 8.5 6.5 11 12 5.5',
+  waiting: 'M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0ZM8 4.5V8l2 1.5',
+  lookup: 'M10.5 6.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-1.2 3 3.7 3.7',
+  used: 'M8 2v2.5M8 11.5V14M2 8h2.5m7 0H14M4 4l8 8m0-8-8 8',
+  wrong: 'M3 5h10m-3-3 3 3-3 3M13 11H3m3-3-3 3 3 3',
+  late: 'M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0ZM5 8h6',
+  missing: 'M10.5 6.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-1.2 3 3.7 3.7M5 6.5h3',
+  blocked: 'M13.5 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0ZM4.1 11.9l7.8-7.8',
+  unpaid: 'M2.5 4h11v8h-11zm0 3h11M9.5 9.5h2',
+  error: 'M8 2 14 13H2zm0 4v3m0 2h.01',
+} as const
+
+type MarkKind = keyof typeof MARK_PATHS
+
+function MarkIcon({ kind }: { kind: MarkKind }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d={MARK_PATHS[kind]} />
+    </svg>
+  )
+}
+
+function StateMark({ kind }: { kind: MarkKind }) {
+  const tone = kind === 'confirmed'
+    ? 'border-moss text-moss'
+    : kind === 'waiting' || kind === 'lookup' ? 'border-seat-line text-screen' : 'border-velvet text-velvet'
 
   return (
-    <span
-      aria-hidden="true"
-      className={`flex size-8 shrink-0 items-center justify-center rounded-full border text-step-0 font-bold ${toneClass}`}
-    >
-      {symbol}
+    <span className={`grid size-8 shrink-0 place-items-center rounded-control border ${tone}`}>
+      <MarkIcon kind={kind} />
     </span>
   )
 }
 
-function CheckIcon() {
+function ResultError({ title, message, action }: ApiErrorMessage & { action?: ReactNode }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <div className="animate-notice-in wrap-anywhere rounded-panel border border-velvet bg-house px-4 py-3.5">
+      <div className="flex items-center gap-2 font-semibold text-velvet">
+        <MarkIcon kind="error" />
+        <p>{title}</p>
+      </div>
+      <p className="mt-1 text-caption text-dust">{message}</p>
+      {action && <div className="mt-3">{action}</div>}
+    </div>
   )
 }

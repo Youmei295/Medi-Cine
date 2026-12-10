@@ -7,6 +7,7 @@ import {
 } from '../../api/adminMovies'
 import { ApiHttpError } from '../../api/client'
 import AgeBadge from '../../components/movie/AgeBadge'
+import { FormErrorSummary } from '../../components/ui/StateViews'
 import {
   Button,
   ConfirmDialog,
@@ -24,6 +25,7 @@ import {
   Textarea,
   type Column,
 } from '../../components/ui'
+import { apiErrorSentence, getApiErrorMessage } from '../../lib/apiErrorMessages'
 import { useCapabilities } from '../../lib/capabilities'
 import { formatDuration } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
@@ -53,6 +55,8 @@ interface MovieFormValues {
 
 interface FormErrors {
   title?: string
+  synopsis?: string
+  status?: string
   genresText?: string
   durationMinutes?: string
   supportedFormats?: string
@@ -67,6 +71,7 @@ interface SubmitError {
   title: string
   message: string
   currentVersion?: number
+  validation?: boolean
 }
 
 function emptyForm(defaultAgeRating: string): MovieFormValues {
@@ -131,7 +136,7 @@ const BUNDLED_BACKDROP = /^\/backdrops\/[A-Za-z0-9][A-Za-z0-9_-]*[.](?:avif|jpe?
 function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { errors: FormErrors; parsed?: MovieInput } {
   const errors: FormErrors = {}
   const title = values.title.trim()
-  if (!title) errors.title = 'Vui lòng nhập tên phim.'
+  if (!title) errors.title = 'Nhập tên phim.'
   else if (title.length > 200) errors.title = 'Tên phim không vượt quá 200 ký tự.'
 
   const genres = parseGenres(values.genresText)
@@ -183,55 +188,55 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
   }
 }
 
+const MOVIE_ERROR_COPY = {
+  MOVIE_DUPLICATE: ['Phim đã tồn tại trong danh mục', 'Đã có phim trùng tên, thời lượng và độ tuổi. Kiểm tra danh sách hoặc sửa thông tin phim.'],
+  DURATION_SCHEDULE_CONFLICT: ['Thời lượng mới xung đột lịch chiếu', 'Điều chỉnh lịch chiếu trước khi tăng thời lượng phim.'],
+  VERSION_CONFLICT: ['Phim vừa được người khác cập nhật', 'Tải lại để xem bản mới rồi sửa tiếp.'],
+} as const
+
+const MOVIE_FIELD_ERRORS = {
+  title: ['title', 'Kiểm tra tên phim.'],
+  synopsis: ['synopsis', 'Kiểm tra phần tóm tắt phim.'],
+  genres: ['genresText', 'Kiểm tra danh sách thể loại.'],
+  durationMinutes: ['durationMinutes', 'Nhập thời lượng từ 1 đến 600 phút.'],
+  supportedFormats: ['supportedFormats', 'Chọn định dạng chiếu được hỗ trợ.'],
+  ageRating: ['ageRating', 'Chọn phân loại độ tuổi hợp lệ.'],
+  status: ['status', 'Chọn trạng thái phim hợp lệ.'],
+  posterUrl: ['posterUrl', 'Kiểm tra đường dẫn ảnh poster.'],
+  backdropUrl: ['backdropUrl', 'Kiểm tra đường dẫn ảnh nền.'],
+  trailerUrl: ['trailerUrl', 'Kiểm tra đường dẫn trailer.'],
+} as const satisfies Record<string, readonly [keyof FormErrors, string]>
+
+function movieValidationErrors(err: ApiHttpError): FormErrors {
+  const errors: FormErrors = {}
+  for (const { field } of err.body.details) {
+    const name = field.split(/[.[]/, 1)[0]
+    if (!Object.hasOwn(MOVIE_FIELD_ERRORS, name)) continue
+    const [key, message] = MOVIE_FIELD_ERRORS[name as keyof typeof MOVIE_FIELD_ERRORS]
+    errors[key] = message
+  }
+  return errors
+}
+
 function describeMovieMutationError(err: unknown): SubmitError {
+  const copy = getApiErrorMessage(err, {
+    overrides: MOVIE_ERROR_COPY,
+    fallback: ['Không thể lưu phim', 'Kiểm tra kết nối rồi thử lại.'],
+  }) ?? { title: 'Không thể lưu phim', message: 'Thử lưu lại thông tin phim.' }
   if (err instanceof ApiHttpError) {
-    const code = err.body.code
-    if (err.status === 409 && code === 'MOVIE_DUPLICATE') {
-      return {
-        code,
-        title: 'Phim đã tồn tại trong danh mục (409 MOVIE_DUPLICATE)',
-        message: 'Đã có phim trùng tên, thời lượng và độ tuổi. Hãy kiểm tra lại danh sách hoặc điều chỉnh thông tin phim.',
-      }
-    }
-    if (err.status === 409 && code === 'DURATION_SCHEDULE_CONFLICT') {
-      return {
-        code,
-        title: 'Thời lượng mới xung đột lịch chiếu (409 DURATION_SCHEDULE_CONFLICT)',
-        message:
-          'Không thể tăng thời lượng vì làm các suất chiếu sắp tới của phim này chồng lấn suất khác (tính cả thời gian dọn phòng). Hãy điều chỉnh lịch chiếu trước.',
-      }
-    }
-    if (err.status === 409 && code === 'VERSION_CONFLICT') {
-      const currentVersion = err.body.context?.currentVersion
-      return {
-        code,
-        title: 'Xung đột phiên bản dữ liệu (409 VERSION_CONFLICT)',
-        message:
-          currentVersion !== undefined
-            ? `Phim vừa được quản trị viên khác cập nhật lên phiên bản v${currentVersion}. Tải lại dữ liệu mới nhất trước khi lưu thay đổi.`
-            : 'Phim vừa được cập nhật ở nơi khác. Tải lại dữ liệu mới nhất trước khi lưu thay đổi.',
-        currentVersion,
-      }
-    }
-    if (err.status === 422) {
-      const detailText = err.body.details.map((d) => `${d.field}: ${d.reason}`).join('; ')
-      return {
-        code,
-        title: 'Dữ liệu phim chưa hợp lệ',
-        message: detailText || err.body.message,
-      }
-    }
     return {
-      code,
-      title: `Không thể lưu phim (${err.status} ${code})`,
-      message: err.body.message,
+      ...copy,
+      code: err.body.code,
+      currentVersion: err.body.context?.currentVersion,
+      validation: err.status === 422,
     }
   }
-  return {
-    code: 'UNKNOWN_ERROR',
-    title: 'Không thể lưu phim',
-    message: 'Không kết nối được tới máy chủ. Kiểm tra kết nối mạng rồi thử lại.',
-  }
+  return { ...copy, code: 'UNKNOWN_ERROR' }
+}
+
+function describeMovieReadError(err: unknown, title: string): string {
+  const copy = getApiErrorMessage(err, { fallback: [title, 'Kiểm tra kết nối rồi thử lại.'] })
+  return copy ? apiErrorSentence(copy) : 'Thử tải lại thông tin phim.'
 }
 
 /**
@@ -293,10 +298,7 @@ export default function MovieManagementPage() {
       })
       .catch((err: unknown) => {
         if (!alive) return
-        const message =
-          err instanceof ApiHttpError
-            ? err.body.message
-            : 'Máy chủ chưa phản hồi. Kiểm tra kết nối mạng rồi thử lại.'
+        const message = describeMovieReadError(err, 'Chưa tải được danh sách phim')
         setListState({
           attempt,
           status: 'error',
@@ -346,7 +348,7 @@ export default function MovieManagementPage() {
         })
       })
       .catch((err: unknown) => {
-        setLoadMoreError(err instanceof ApiHttpError ? err.body.message : 'Không tải thêm được trang tiếp theo.')
+        setLoadMoreError(describeMovieReadError(err, 'Chưa tải được trang phim tiếp theo'))
       })
       .finally(() => setLoadingMore(false))
   }, [nextCursor, loadingMore])
@@ -393,7 +395,7 @@ export default function MovieManagementPage() {
       setFeedback({
         tone: 'error',
         title: 'Không tải được chi tiết phim',
-        message: err instanceof ApiHttpError ? err.body.message : 'Vui lòng thử lại sau.',
+        message: describeMovieReadError(err, 'Chưa tải được thông tin phim'),
       })
     } finally {
       setLoadingMovieId(null)
@@ -431,10 +433,10 @@ export default function MovieManagementPage() {
 
     const { errors, parsed } = validateForm(formValues, ageRatings)
     setFormErrors(errors)
+    setSubmitError(null)
     if (!parsed) return
 
     setSubmitting(true)
-    setSubmitError(null)
     try {
       if (editorMode === 'create') {
         const created = await createMovieApi(parsed)
@@ -451,7 +453,7 @@ export default function MovieManagementPage() {
             : {
                 tone: 'success',
                 title: `Đã thêm phim “${created.title}”`,
-                message: `Phiên bản hiện tại: v${created.version}.`,
+                message: 'Phim đã có trong danh mục.',
               },
         )
       } else {
@@ -467,17 +469,18 @@ export default function MovieManagementPage() {
             ? {
                 tone: 'warning',
                 title: `Đã cập nhật phim “${updated.title}” (cần rà soát trùng tên)`,
-                message: `Đã lưu lên phiên bản v${updated.version}. Có phim khác cùng tên chuẩn hoá trong danh mục.`,
+                message: 'Có phim khác cùng tên trong danh mục. Kiểm tra hai phim để tránh nhầm lẫn.',
               }
             : {
                 tone: 'success',
                 title: `Đã cập nhật phim “${updated.title}”`,
-                message: `Phiên bản mới: v${updated.version}.`,
+                message: 'Thông tin vừa sửa đã được lưu.',
               },
         )
       }
     } catch (err: unknown) {
       setSubmitError(describeMovieMutationError(err))
+      if (err instanceof ApiHttpError && err.status === 422) setFormErrors(movieValidationErrors(err))
     } finally {
       setSubmitting(false)
     }
@@ -513,7 +516,7 @@ export default function MovieManagementPage() {
             upsertMovieInList(fresh)
             setDeactivateTarget(fresh)
           })
-          .catch(() => undefined)
+          .catch(() => undefined) // The existing conflict notice remains visible if this refresh also fails.
       }
     } finally {
       setDeactivating(false)
@@ -527,10 +530,10 @@ export default function MovieManagementPage() {
         header: 'Phim',
         render: (movie) => (
           <div>
-            <p className="font-semibold text-screen">{movie.title}</p>
-            <p className="mt-0.5 text-caption text-dust">{movie.genres.join(', ') || 'Chưa gắn thể loại'}</p>
+            <p className="wrap-anywhere font-semibold text-screen">{movie.title.trim() || 'Phim chưa có tên'}</p>
+            <p className="mt-0.5 wrap-anywhere text-caption text-dust">{movie.genres.join(', ') || 'Chưa gắn thể loại'}</p>
             {movie.titleReviewRequired && (
-              <p className="mt-1 text-caption font-semibold text-lamp">Cần rà soát trùng tên</p>
+              <p className="mt-1 text-caption font-semibold text-screen">Cần rà soát trùng tên</p>
             )}
           </div>
         ),
@@ -555,13 +558,6 @@ export default function MovieManagementPage() {
         key: 'status',
         header: 'Trạng thái',
         render: (movie) => <StatusBadge status={movie.status} />,
-      },
-      {
-        key: 'version',
-        header: 'Phiên bản',
-        align: 'right',
-        tabular: true,
-        render: (movie) => <span className="text-dust">v{movie.version}</span>,
       },
       {
         key: 'actions',
@@ -609,6 +605,18 @@ export default function MovieManagementPage() {
   const posterId = useId()
   const backdropId = useId()
   const trailerId = useId()
+  const formatsId = useId()
+  const errorLinks = useMemo(() => {
+    const ids: Record<keyof FormErrors, string> = {
+      title: titleId, synopsis: synopsisId, genresText: genresId, durationMinutes: durationId,
+      supportedFormats: formatsId, ageRating: ageId, status: statusId,
+      posterUrl: posterId, backdropUrl: backdropId, trailerUrl: trailerId,
+    }
+    return (Object.keys(formErrors) as (keyof FormErrors)[]).flatMap((key) => {
+      const message = formErrors[key]
+      return message ? [{ id: ids[key], message }] : []
+    })
+  }, [formErrors, titleId, synopsisId, genresId, durationId, formatsId, ageId, statusId, posterId, backdropId, trailerId])
 
   return (
     <div className="grid gap-6">
@@ -637,13 +645,13 @@ export default function MovieManagementPage() {
         <Panel>
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-aisle pb-4">
             <div>
-              <h2 className="display-wide text-step-2 font-bold">
+              <h2 className="display-wide wrap-anywhere text-step-2 font-bold">
                 {editorMode === 'create' ? 'Thêm phim mới' : `Chỉnh sửa phim: ${editorMode.title}`}
               </h2>
               <p className="mt-1 text-caption text-dust">
                 {editorMode === 'create'
                   ? 'Điền thông tin phim theo chuẩn phân loại của rạp.'
-                  : `Đang chỉnh sửa dựa trên phiên bản v${editorMode.version} (expectedVersion sẽ được gửi khi lưu).`}
+                  : 'Lưu để cập nhật thông tin phim trong danh mục.'}
               </p>
             </div>
             <Button variant="ghost" size="sm" disabled={submitting} onClick={() => setEditorMode(null)}>
@@ -651,7 +659,7 @@ export default function MovieManagementPage() {
             </Button>
           </div>
 
-          {submitError && (
+          {submitError && !submitError.validation && (
             <div className="mt-4 grid gap-3">
               <Notice tone="error" title={submitError.title}>
                 {submitError.message}
@@ -673,6 +681,9 @@ export default function MovieManagementPage() {
           )}
 
           <form onSubmit={(e) => void handleSubmit(e)} noValidate className="mt-5 grid gap-5">
+            {(errorLinks.length > 0 || submitError?.validation) && (
+              <FormErrorSummary errors={errorLinks} message={errorLinks.length === 0 ? submitError?.message : undefined} />
+            )}
             <div className="grid gap-5 md:grid-cols-2">
               <Field id={titleId} label="Tên phim" required error={formErrors.title}>
                 <Input
@@ -698,7 +709,7 @@ export default function MovieManagementPage() {
               </Field>
             </div>
 
-            <Field id={synopsisId} label="Tóm tắt phim" hint="Có thể để trống.">
+            <Field id={synopsisId} label="Tóm tắt phim" hint="Có thể để trống." error={formErrors.synopsis}>
               <Textarea
                 value={formValues.synopsis}
                 onChange={(e) => setFormValues((prev) => ({ ...prev, synopsis: e.target.value }))}
@@ -736,7 +747,7 @@ export default function MovieManagementPage() {
                 </Select>
               </Field>
 
-              <Field id={statusId} label="Trạng thái" required>
+              <Field id={statusId} label="Trạng thái" required error={formErrors.status}>
                 <Select
                   value={formValues.status}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, status: e.target.value as MovieStatus }))}
@@ -750,7 +761,12 @@ export default function MovieManagementPage() {
               </Field>
             </div>
 
-            <fieldset>
+            <fieldset
+              id={formatsId}
+              tabIndex={-1}
+              aria-invalid={formErrors.supportedFormats ? true : undefined}
+              aria-describedby={formErrors.supportedFormats ? `${formatsId}-error` : undefined}
+            >
               <legend className="font-semibold text-screen">
                 Định dạng hỗ trợ
                 <span aria-hidden="true" className="ml-1 text-velvet">
@@ -778,7 +794,7 @@ export default function MovieManagementPage() {
                 })}
               </div>
               {formErrors.supportedFormats && (
-                <p className="mt-1.5 text-caption text-velvet">{formErrors.supportedFormats}</p>
+                <p id={`${formatsId}-error`} className="mt-1.5 text-caption text-velvet">{formErrors.supportedFormats}</p>
               )}
             </fieldset>
 

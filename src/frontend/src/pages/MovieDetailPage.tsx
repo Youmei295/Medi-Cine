@@ -205,12 +205,14 @@ function DayShowtimes({ list, dayLabel }: { list: ShowtimeOption[]; dayLabel: st
 function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: string }) {
   const { showtime, availableSeats, soldOut } = option
   const time = formatTime(showtime.startsAt)
+  const roomName = showtime.roomName?.trim()
 
   // Sold out: not a link, and says so in words (not colour alone, brief §4 screen 2).
   if (soldOut)
     return (
-      <p className="flex min-w-32 flex-col rounded-control border border-dashed border-seat-line px-5 py-3 text-dust">
+      <p className="flex min-w-32 max-w-52 flex-col rounded-control border border-dashed border-seat-line px-5 py-3 text-dust">
         <span className="tabular text-step-2 font-bold leading-tight line-through decoration-1">{time}</span>
+        {roomName && <span className="wrap-anywhere text-caption">{roomName}</span>}
         <span className="text-caption font-semibold text-screen">Hết vé</span>
       </p>
     )
@@ -218,10 +220,11 @@ function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: stri
   return (
     <Link
       to={`/showtimes/${showtime.id}/seats`}
-      aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}, còn ${availableSeats} ghế trống`}
-      className="flex min-w-32 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"
+      aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}${roomName ? `, ${roomName}` : ''}, còn ${availableSeats} ghế trống`}
+      className="flex min-w-32 max-w-52 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"
     >
       <span className="tabular text-step-2 font-bold leading-tight">{time}</span>
+      {roomName && <span className="wrap-anywhere text-caption text-screen">{roomName}</span>}
       <span className="tabular text-caption text-dust">Còn {availableSeats} ghế</span>
     </Link>
   )
@@ -233,14 +236,14 @@ function NoShowtimes({ movie }: { movie: MovieDetails }) {
   return (
     <div className="mt-6 max-w-prose rounded-panel border border-aisle bg-wall p-6">
       <p className="text-step-1 font-semibold">
-        {soon && movie.releaseDate
-          ? `Phim khởi chiếu ngày ${formatReleaseDate(movie.releaseDate)}`
+        {soon
+          ? movie.releaseDate ? `Phim khởi chiếu ngày ${formatReleaseDate(movie.releaseDate)}` : 'Khởi chiếu chưa công bố'
           : 'Phim chưa có suất chiếu'}
       </p>
       <p className="mt-2 text-dust">
         {soon ? 'Lịch chiếu sẽ hiện ở đây khi rạp mở bán vé.' : 'Các suất mới sẽ hiện ở đây khi rạp xếp lịch.'}
       </p>
-      <Link to="/movies" className="mt-5 inline-block text-screen underline decoration-lamp underline-offset-4">
+      <Link to="/movies" className="mt-5 inline-block text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
         Xem các phim đang chiếu
       </Link>
     </div>

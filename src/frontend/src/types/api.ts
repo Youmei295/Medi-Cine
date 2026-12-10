@@ -121,7 +121,7 @@ export interface MovieUpdate {
 export interface MovieDetails extends Movie {
   synopsis?: string | null
   /** YYYY-MM-DD, local release date from mock data. */
-  releaseDate?: string
+  releaseDate?: string | null
 }
 
 export interface Showtime {
@@ -129,6 +129,8 @@ export interface Showtime {
   version: number
   movieId: Id
   roomId: Id
+  /** Optional until the public Showtime contract exposes the room name (OQ-03). */
+  roomName?: string
   startsAt: Timestamp
   endsAt: Timestamp
   cleaningMinutes: number

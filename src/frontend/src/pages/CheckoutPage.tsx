@@ -16,7 +16,9 @@ import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
+import { Button, Notice } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
+import { apiErrorSentence, getApiErrorMessage } from '../lib/apiErrorMessages'
 import type { SeatPageState } from '../lib/seatPageState'
 import { holdLive } from '../lib/holdStatus'
 
@@ -34,6 +36,7 @@ type Phase = 'loading' | 'ready' | 'verifying' | 'uncertain' | 'expired' | 'forb
 type CodeResult = { tone: 'ok' | 'error'; text: string } | null
 
 const CODE_PATTERN = /^[A-Z0-9_-]{1,40}$/
+const BASE_PRICE_UNCHANGED = 'Giá vé giữ nguyên, chưa giảm.'
 
 export default function CheckoutPage() {
   const { session, status, retrySession, signOut } = useSession()
@@ -407,7 +410,7 @@ function Review({
           if (await recoverBooking()) return
         }
       }
-      setFailure('Chưa lấy được báo giá mới. Kiểm tra kết nối rồi thử lại.')
+      setFailure('Kiểm tra kết nối rồi bấm “Thử lại” để lấy giá mới.')
     }
   }
 
@@ -441,10 +444,10 @@ function Review({
       } else if (body?.code === 'HOLD_HAS_BOOKING' || body?.code === 'HOLD_ALREADY_CONSUMED') {
         bookingRetryRef.current = null
         if (await recoverBooking()) return
-        setFailure('Lượt giữ ghế này đã được xử lý. Vui lòng kiểm tra lại đơn đặt vé.')
+        setFailure('Các ghế này đã được xử lý. Kiểm tra đơn trong mục Vé của tôi.')
       } else {
         if (await recoverBooking()) return
-        setFailure('Kiểm tra kết nối rồi bấm "Thử lại" để kiểm tra hoặc tiếp tục tạo đơn.')
+        setFailure('Kiểm tra kết nối rồi bấm “Thử lại” để tiếp tục.')
       }
     } finally {
       confirming.current = false
@@ -478,6 +481,15 @@ function Review({
 
   const priceChanged = previousTotal !== null
   const lowTime = remaining <= 60
+  // One name for the action in the button and the note under it (brief §6).
+  const confirmLabel = priceChanged ? 'Đồng ý giá mới và tiếp tục' : 'Tiếp tục thanh toán'
+  const confirmReasonId = useId()
+  const blockedReason = busy ? null : (
+    (releasing && 'Đang trả ghế về sơ đồ…')
+    || (promotionBusy && 'Đang kiểm tra mã giảm giá…')
+    || (promotionNeedsReset && 'Hãy lấy lại giá vé chưa giảm trước khi tiếp tục.')
+    || null
+  )
 
   return (
     <div className="relative isolate">
@@ -508,7 +520,7 @@ function Review({
 
             {/* Phones: the hold time stays near the top (brief §7). */}
             <p role="timer" className={`tabular mt-4 transition-colors duration-200 lg:hidden ${lowTime ? 'text-velvet' : 'text-lamp'}`}>
-              Còn giữ ghế {formatCountdown(remaining)}
+              {lowTime ? <HoldUrgency /> : 'Còn giữ ghế'} {formatCountdown(remaining)}
             </p>
 
             {/* Not "vé": no ticket exists before payment (P1, brief §5). */}
@@ -534,19 +546,17 @@ function Review({
               {/* Shown at every width: on phones this panel is where the customer decides,
                   far below the timer line under the title. */}
               <p
-                role="timer"
-                aria-live={lowTime ? 'polite' : 'off'}
-                className={`flex items-baseline justify-between rounded-control px-4 py-3 transition-colors duration-200 ${lowTime ? 'animate-timer-beat bg-velvet/15 text-velvet' : 'bg-lamp/10 text-lamp'}`}
+                className={`flex flex-wrap items-baseline justify-between gap-x-3 rounded-control px-4 py-3 transition-colors duration-200 ${lowTime ? 'motion-safe:animate-timer-beat bg-velvet/5 text-velvet' : 'bg-lamp/10 text-lamp'}`}
               >
-                <span>Còn giữ ghế</span>
-                <span className="tabular text-step-1 font-semibold">{formatCountdown(remaining)}</span>
+                <span aria-live={lowTime ? 'polite' : 'off'}>{lowTime ? <HoldUrgency /> : 'Còn giữ ghế'}</span>
+                <span role="timer" className="tabular text-step-1 font-semibold">{formatCountdown(remaining)}</span>
               </p>
 
               <dl className="mt-5 grid grid-cols-[1fr_auto] gap-y-2 lg:mt-5">
                 <dt className="text-dust">Tạm tính</dt>
                 <dd className="tabular text-right">{formatVnd(quote.subtotal)}</dd>
                 <dt className="text-dust">Giảm giá{quote.promotionCode ? ` (${quote.promotionCode})` : ''}</dt>
-                <dd className="tabular text-right">{quote.discount > 0 ? `−${formatVnd(quote.discount)}` : formatVnd(0)}</dd>
+                <dd className="tabular text-right"><DiscountAmount amount={quote.discount} /></dd>
                 {/* One rule across both columns; label and amount sit on one baseline. */}
                 <div className="col-span-2 mt-2 grid grid-cols-subgrid items-baseline border-t border-seat-line pt-3">
                   <dt className="font-semibold">Phải trả</dt>
@@ -560,36 +570,39 @@ function Review({
               </dl>
 
               {previousTotal !== null && (
-                <div role="alert" className="mt-5 rounded-control border border-velvet px-4 py-3 text-caption">
-                  <p className="font-semibold text-velvet">Vui lòng xác nhận báo giá mới</p>
-                  <p className="mt-1 text-screen">
-                    Tổng tiền trước đó là <span className="tabular">{formatVnd(previousTotal)}</span>. Tổng tiền mới là{' '}
-                    <span className="tabular font-semibold">{formatVnd(quote.total)}</span>.{' '}
-                    {droppedPromoCode && (
-                      <>
-                        Mã giảm giá <span className="font-semibold">{droppedPromoCode}</span> không còn hợp lệ cho đơn này nên đã được bỏ.{' '}
-                      </>
-                    )}
-                    Bảng giá ở trên đã cập nhật; đơn chỉ được tạo khi bạn đồng ý giá mới.
-                  </p>
-                </div>
+                <Notice tone="warning" title="Giá vé vừa thay đổi" className="mt-5">
+                  <dl className="grid grid-cols-2 gap-x-3">
+                    <div>
+                      <dt>Tổng cũ</dt>
+                      <dd><s className="tabular">{formatVnd(previousTotal)}</s></dd>
+                    </div>
+                    <div>
+                      <dt>Tổng mới</dt>
+                      <dd className="tabular font-semibold text-screen">{formatVnd(quote.total)}</dd>
+                    </div>
+                  </dl>
+                  {droppedPromoCode && <p className="mt-2">Giá mới chưa áp dụng mã <strong>{droppedPromoCode}</strong>.</p>}
+                  <p className="mt-2">Kiểm tra tổng mới rồi bấm “Đồng ý giá mới và tiếp tục”.</p>
+                </Notice>
               )}
 
               {failure && (
-                <div role="alert" className="mt-5 rounded-control border border-velvet px-4 py-3 text-caption">
-                  <p className="mt-1 text-screen">{failure}</p>
-                </div>
+                <Notice tone="error" title={refreshNeeded ? 'Chưa lấy được giá vé mới' : 'Chưa xác nhận được đơn đặt vé'} className="mt-5">
+                  {failure}
+                </Notice>
               )}
 
-              <button
+              <Button
                 type="button"
                 onClick={confirm}
                 disabled={busy || promotionBusy || promotionNeedsReset || releasing}
                 aria-busy={busy || undefined}
-                className={`${PRIMARY} mt-5 w-full disabled:cursor-wait disabled:opacity-80`}
+                aria-describedby={blockedReason ? confirmReasonId : undefined}
+                className={`mt-5 w-full ${busy ? 'disabled:cursor-wait!' : ''}`}
               >
-                {busy ? 'Đang xử lý…' : failure ? 'Thử lại' : priceChanged ? 'Đồng ý báo giá mới và tiếp tục' : 'Tiếp tục thanh toán'}
-              </button>
+                {busy ? 'Đang xử lý…' : failure ? 'Thử lại' : confirmLabel}
+              </Button>
+              {blockedReason && <p id={confirmReasonId} className="mt-2 text-caption text-dust">{blockedReason}</p>}
               <button
                 type="button"
                 onClick={() => dialogRef.current?.showModal()}
@@ -599,7 +612,7 @@ function Review({
                 Quay lại chọn ghế
               </button>
               <p className="mt-4 text-pretty text-caption text-dust">
-                Bấm "Tiếp tục thanh toán" để tạo đơn chờ thanh toán. Đơn chưa phải vé: vé chỉ có sau khi thanh toán thành
+                Bấm “{confirmLabel}” để tạo đơn chờ thanh toán. Đơn chưa phải vé: vé chỉ có sau khi thanh toán thành
                 công.
               </p>
             </div>
@@ -634,9 +647,28 @@ function Review({
   )
 }
 
+function HoldUrgency() {
+  return (
+    <span className="inline-flex items-center gap-1.5 font-semibold">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <circle cx="10" cy="10" r="7.25" />
+        <path d="M10 6v4.2l2.6 1.6" strokeLinecap="round" />
+      </svg>
+      Sắp hết giờ
+    </span>
+  )
+}
+
+function DiscountAmount({ amount }: { amount: number }) {
+  return amount > 0 ? `−${formatVnd(amount)}` : (
+    <>
+      <span aria-hidden="true">—</span><span className="sr-only">Không giảm</span>
+    </>
+  )
+}
+
 /** Itemized prices from the quote: a table from 640 px, a list on phones. */
 function PriceLines({ quote }: { quote: Quote }) {
-  const discount = (n: number) => (n > 0 ? `−${formatVnd(n)}` : formatVnd(0))
   return (
     <>
       <table className="mt-4 hidden w-full text-left sm:table">
@@ -656,7 +688,7 @@ function PriceLines({ quote }: { quote: Quote }) {
               <th scope="row" className="py-3 pr-4 font-semibold">{line.seatLabel}</th>
               <td className="py-3 pr-4 text-dust">{SEAT_TYPE_LABEL[line.seatType]}</td>
               <td className="py-3 pr-4 text-right">{formatVnd(line.unitPrice)}</td>
-              <td className="py-3 pr-4 text-right text-dust">{discount(line.discount)}</td>
+              <td className="py-3 pr-4 text-right text-dust"><DiscountAmount amount={line.discount} /></td>
               <td className="py-3 text-right font-semibold">{formatVnd(line.payable)}</td>
             </tr>
           ))}
@@ -680,6 +712,32 @@ function PriceLines({ quote }: { quote: Quote }) {
       </ul>
     </>
   )
+}
+
+function promotionErrorResult(error: unknown, priceNote = BASE_PRICE_UNCHANGED): CodeResult {
+  const apiError = error instanceof ApiHttpError ? error : null
+  const checkAgain = 'Kiểm tra mã hoặc dùng mã khác.'
+  // The backend sends only the code: PROMOTION_INVALID covers unknown, inactive and out-of-window
+  // codes, PROMOTION_INELIGIBLE covers movie, showtime, seat type and minimum order. Say no more.
+  const invalid = 'Mã giảm giá không dùng được'
+  const ineligible = 'Đơn này chưa đủ điều kiện giảm giá'
+  const service = ['Chưa kiểm tra được mã giảm giá', 'Thử lại sau.'] as const
+  const copy = getApiErrorMessage(error, {
+    overrides: {
+      PROMOTION_INVALID: [invalid, checkAgain],
+      PROMOTION_INELIGIBLE: [ineligible, 'Xem điều kiện của mã hoặc dùng mã khác.'],
+      PROMOTION_SERVICE_UNAVAILABLE: service,
+      SERVICE_UNAVAILABLE: apiError?.network
+        ? [service[0], 'Kiểm tra kết nối mạng rồi thử lại.']
+        : service,
+      PAYMENT_BELOW_GATEWAY_MINIMUM: ['Số tiền sau giảm thấp hơn mức chấp nhận để thanh toán', 'Hãy dùng mã khác.'],
+      ZERO_PAYABLE_UNSUPPORTED: [`Mã đưa tổng thanh toán về ${formatVnd(0)}`, 'Hãy dùng mã khác.'],
+      VALIDATION_ERROR: ['Mã giảm giá chưa đúng định dạng', checkAgain],
+      LIMIT_EXCEEDED: ['Mã giảm giá đã vượt giới hạn cho phép', 'Kiểm tra độ dài của mã rồi thử lại.'],
+    },
+    fallback: service,
+  })
+  return copy ? { tone: 'error', text: `${apiErrorSentence(copy)} ${priceNote}` } : null
 }
 
 /** UC18: one code per booking; an invalid code keeps the base price (brief §6). */
@@ -723,9 +781,9 @@ function DiscountCode({
     event.preventDefault()
     if (busy || disabled) return
     const code = text.trim().toUpperCase()
-    if (!code) return setResult({ tone: 'error', text: 'Nhập mã giảm giá rồi bấm "Áp dụng".' })
+    if (!code) return setResult({ tone: 'error', text: `Nhập mã giảm giá rồi bấm “Áp dụng”. ${BASE_PRICE_UNCHANGED}` })
     if (!CODE_PATTERN.test(code))
-      return setResult({ tone: 'error', text: 'Mã chỉ gồm chữ không dấu, số, "-" hoặc "_".' })
+      return setResult({ tone: 'error', text: `Mã chỉ gồm chữ không dấu, số, “-” hoặc “_”. ${BASE_PRICE_UNCHANGED}` })
     setBusy(true)
     onBusyChange(true)
     try {
@@ -752,22 +810,20 @@ function DiscountCode({
         body?.code === 'ZERO_PAYABLE_UNSUPPORTED' ||
         body?.code === 'VALIDATION_ERROR'
       if (is422) {
+        let priceNote = BASE_PRICE_UNCHANGED
         if (quote.promotionCode) {
           setNeedsReset(true)
-          await requote(null).catch(() => undefined)
+          const resetQuote = await requote(null).catch(() => undefined)
+          if (resetQuote && resetQuote.total !== quote.total) {
+            priceNote = 'Tổng tiền đã cập nhật theo giá vé chưa giảm.'
+          } else if (!resetQuote) {
+            priceNote = 'Tổng tiền đang hiển thị vẫn giữ nguyên.'
+          }
         }
-        let message = `Mã ${code} không hợp lệ hoặc không áp dụng cho đơn này.`
-        if (body?.code === 'PAYMENT_BELOW_GATEWAY_MINIMUM') {
-          message = 'Tổng thanh toán sau giảm giá phải tối thiểu 5.000 ₫.'
-        } else if (body?.code === 'ZERO_PAYABLE_UNSUPPORTED') {
-          message = 'Mã giảm giá không thể đưa tổng thanh toán về 0 ₫.'
-        } else if (body?.code === 'VALIDATION_ERROR') {
-          message = 'Mã giảm giá chưa đúng định dạng hợp lệ.'
-        }
-        setResult({ tone: 'error', text: message })
+        setResult(promotionErrorResult(e, priceNote))
         return
       }
-      setResult({ tone: 'error', text: `Chưa áp dụng được mã ${code}. Vui lòng thử lại.` })
+      setResult(promotionErrorResult(e))
     } finally {
       setBusy(false)
       onBusyChange(false)
@@ -793,7 +849,7 @@ function DiscountCode({
         await onRecoverBooking()
         return
       }
-      setResult({ tone: 'error', text: 'Chưa bỏ được mã. Thử lại.' })
+      setResult({ tone: 'error', text: 'Chưa bỏ được mã. Tổng tiền đang hiển thị vẫn giữ nguyên. Hãy thử lại.' })
     } finally {
       setBusy(false)
       onBusyChange(false)
@@ -856,7 +912,7 @@ function DiscountCode({
         </p>
       )}
       {needsReset && (
-        <button type="button" onClick={remove} disabled={busy || disabled} className="mt-2 text-lamp underline">
+        <button type="button" onClick={remove} disabled={busy || disabled} className={`mt-2 ${TEXT_LINK}`}>
           Lấy lại báo giá không có mã
         </button>
       )}

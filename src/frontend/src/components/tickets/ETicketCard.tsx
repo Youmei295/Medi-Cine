@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiHttpError } from '../../api/client'
 import { downloadTicketPdfApi, getTicketApi, getTicketQrImageApi } from '../../api/tickets'
+import { apiErrorSentence, getApiErrorMessage } from '../../lib/apiErrorMessages'
 import { formatDate, formatDuration, formatTime } from '../../lib/format'
 import type { Movie, MovieDetails, Ticket } from '../../types/api'
 import { Button, Notice, StatusBadge } from '../ui'
@@ -10,20 +10,12 @@ const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 const THIRTY_MINUTES_MS = 30 * 60 * 1000
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000
 const DEFAULT_SHOW_DURATION_MIN = 120
+const TICKET_ERROR_OVERRIDES = {
+  RESOURCE_NOT_FOUND: ['Không tìm thấy vé', 'Mở lại vé từ mục Vé của tôi.'],
+} as const
 
-const LOCAL_BACKDROP_BY_TITLE: Record<string, string> = {
-  'night runner': '/backdrops/night-runner.jpg',
-}
-
-function getLocalBackdropForTitle(movieTitle: string): string | null {
-  return LOCAL_BACKDROP_BY_TITLE[movieTitle.trim().toLowerCase()] ?? null
-}
-
-function getBackdropCandidates(
-  movie: MovieDetails | null | undefined,
-  movieTitle: string,
-): string[] {
-  const raw = [movie?.backdropUrl, movie?.posterUrl, getLocalBackdropForTitle(movieTitle)]
+function getBackdropCandidates(movie: MovieDetails | null | undefined): string[] {
+  const raw = [movie?.backdropUrl, movie?.posterUrl]
   const unique: string[] = []
   for (const item of raw) {
     const trimmed = item?.trim()
@@ -70,7 +62,7 @@ function buildCalendarIcs(ticket: Ticket, durationMinutes?: number): string {
     `DTEND:${formatIcsUtc(end)}`,
     `SUMMARY:${escapeIcsText(`${ticket.movieTitle} (Ghế ${ticket.seatLabel})`)}`,
     `LOCATION:${escapeIcsText(`MEDI-CINE, ${ticket.roomName}`)}`,
-    `DESCRIPTION:${escapeIcsText(`Mã vé: ${ticket.id}. Vui lòng đến rạp trong khung 30 phút trước đến 15 phút sau giờ chiếu.`)}`,
+    `DESCRIPTION:${escapeIcsText(`Mã vé: ${ticket.id}. Bạn nên đến rạp trong khoảng từ 30 phút trước đến 15 phút sau giờ chiếu.`)}`,
     'END:VEVENT',
     'END:VCALENDAR',
   ]
@@ -145,7 +137,7 @@ export function ETicketCard({
 
   const posterUrl = movie?.posterUrl?.trim() || null
   const posterStatus = posterUrl && posterOutcome?.url === posterUrl ? posterOutcome.status : 'idle'
-  const backdropCandidates = getBackdropCandidates(movie, ticket.movieTitle)
+  const backdropCandidates = getBackdropCandidates(movie)
   const activeBackdropUrl =
     backdropCandidates.find((candidate) => !failedBackdropUrls.includes(candidate)) ?? null
 
@@ -162,11 +154,11 @@ export function ETicketCard({
       })
       .catch((error: unknown) => {
         if (!active || controller.signal.aborted) return
-        const message =
-          error instanceof ApiHttpError
-            ? error.body.message
-            : 'Không tải được mã QR. Vui lòng thử lại.'
-        setQrResult({ key: qrKey, state: { status: 'error', message } })
+        const copy = getApiErrorMessage(error, {
+          overrides: TICKET_ERROR_OVERRIDES,
+          fallback: ['Ảnh mã QR chưa tải xong', 'Hãy thử lại.'],
+        })
+        if (copy) setQrResult({ key: qrKey, state: { status: 'error', message: apiErrorSentence(copy) } })
       })
 
     return () => {
@@ -254,11 +246,11 @@ export function ETicketCard({
       triggerBlobDownload(blob, `ticket-${ticket.id}.pdf`)
     } catch (error: unknown) {
       if (controller.signal.aborted) return
-      const message =
-        error instanceof ApiHttpError
-          ? error.body.message
-          : 'Không thể tải tệp PDF ngay lúc này. Thông tin vé vẫn được giữ nguyên.'
-      setPdfError(message)
+      const copy = getApiErrorMessage(error, {
+        overrides: TICKET_ERROR_OVERRIDES,
+        fallback: ['Tệp PDF chưa tải xong', 'Bạn vẫn xem được vé ở trang này và có thể thử tải lại.'],
+      })
+      if (copy) setPdfError(apiErrorSentence(copy))
     } finally {
       if (pdfControllerRef.current === controller) {
         pdfControllerRef.current = null
@@ -289,11 +281,11 @@ export function ETicketCard({
       onTicketUpdated?.(latest)
     } catch (error: unknown) {
       if (controller.signal.aborted) return
-      const message =
-        error instanceof ApiHttpError
-          ? error.body.message
-          : 'Không cập nhật được trạng thái vé. Vui lòng thử lại.'
-      setRefreshError(message)
+      const copy = getApiErrorMessage(error, {
+        overrides: TICKET_ERROR_OVERRIDES,
+        fallback: ['Chưa lấy được trạng thái mới', 'Hãy thử cập nhật lại sau.'],
+      })
+      if (copy) setRefreshError(apiErrorSentence(copy))
     } finally {
       if (refreshControllerRef.current === controller) {
         refreshControllerRef.current = null
@@ -340,7 +332,7 @@ export function ETicketCard({
               }
               className="size-full object-cover object-center"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-house/95 via-house/80 to-house/50" />
+            <div className="absolute inset-0 bg-gradient-to-r from-house/95 to-house/90" />
           </div>
         )}
 
@@ -357,7 +349,7 @@ export function ETicketCard({
                 />
               ) : null}
               {!hasLoadedPoster && (
-                <span aria-hidden="true" className="display-wide text-step-3 font-bold text-lamp">
+                <span aria-hidden="true" className="display-wide text-step-3 font-bold text-screen">
                   {monogram}
                 </span>
               )}
@@ -398,13 +390,13 @@ export function ETicketCard({
             <div className="min-w-0">
               <dt className="text-caption text-dust">Phòng chiếu</dt>
               <dd className="mt-1 break-words text-step-0 font-semibold text-screen sm:text-step-1">
-                {ticket.roomName}
+                {ticket.roomName.trim() || 'Chưa có thông tin phòng chiếu'}
               </dd>
             </div>
             <div className="min-w-0">
               <dt className="text-caption text-dust">Ghế</dt>
               <dd className="mt-1">
-                <span className="tabular inline-grid h-10 min-w-14 place-items-center rounded-control bg-lamp px-3 text-step-1 font-bold text-house">
+                <span className="tabular inline-grid h-10 min-w-14 place-items-center rounded-control border border-seat-line bg-house px-3 text-step-1 font-bold text-screen">
                   {ticket.seatLabel}
                 </span>
               </dd>
@@ -416,7 +408,7 @@ export function ETicketCard({
               <strong className="tabular font-semibold text-screen">
                 Giờ nhận khách: {arrivalWindow.open} đến {arrivalWindow.close}.
               </strong>{' '}
-              Vui lòng đến cửa rạp trong khung giờ này để kịp suất chiếu.
+              Bạn nên đến cửa rạp trong giờ nhận khách để kịp suất chiếu.
             </p>
           )}
 
@@ -445,29 +437,31 @@ export function ETicketCard({
 
           <div className="mt-6 min-w-0">
             <p id={codeLabelId} className="text-caption text-dust">
-              Mã tra cứu tại quầy
+              Mã vé
             </p>
             <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-3">
-              <code
+              <div
+                role="group"
                 aria-labelledby={codeLabelId}
-                className="tabular min-w-0 flex-1 basis-56 break-all rounded-control border border-seat-line bg-house px-3 py-2.5 font-mono text-caption text-screen"
+                className="tabular min-w-0 flex-1 basis-56 wrap-anywhere rounded-control border border-seat-line bg-house px-3 py-2.5 text-caption text-screen"
               >
                 {ticket.id}
-              </code>
+              </div>
               <Button variant="secondary" size="sm" onClick={() => void handleCopyTicketId()}>
                 Sao chép
               </Button>
             </div>
             <p
               aria-live="polite"
+              aria-atomic="true"
               className={`mt-1.5 min-h-5 text-caption ${
-                copyState === 'failed' ? 'text-velvet' : 'text-moss'
+                copyState === 'copied' ? 'text-moss' : 'text-velvet'
               }`}
             >
               {copyState === 'copied'
-                ? 'Đã sao chép mã tra cứu.'
+                ? 'Đã sao chép mã vé.'
                 : copyState === 'failed'
-                  ? 'Không thể sao chép. Vui lòng chọn mã và sao chép thủ công.'
+                  ? 'Không thể sao chép. Bạn có thể chọn mã vé rồi sao chép thủ công.'
                   : ''}
             </p>
           </div>
@@ -487,12 +481,10 @@ export function ETicketCard({
           />
 
           {qrState.status === 'loading' && (
-            <div
-              aria-busy="true"
-              aria-label={`Đang tải mã QR cho ghế ${ticket.seatLabel}`}
-              className="flex size-52 max-w-full items-center justify-center rounded-panel border border-seat-line bg-screen p-3.5"
-            >
-              <div className="size-full animate-pulse rounded-seat bg-wall/15" />
+            // No live region here: with several tickets each card would announce at once.
+            <div className="flex size-52 max-w-full items-center justify-center rounded-panel border border-seat-line bg-screen p-3.5">
+              <span className="sr-only">Đang tải mã QR cho ghế {ticket.seatLabel}</span>
+              <div aria-hidden="true" className="size-full rounded-seat bg-wall/15" />
             </div>
           )}
 
@@ -546,7 +538,7 @@ export function ETicketCard({
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
-          variant="primary"
+          variant={totalCount !== undefined && totalCount > 1 ? 'secondary' : 'primary'}
           busy={downloadingPdf}
           busyLabel="Đang tải vé PDF…"
           onClick={() => void handleDownloadPdf()}

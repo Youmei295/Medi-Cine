@@ -4,6 +4,7 @@ import type { Booking, Id, Ticket } from '../types/api'
 import { ApiHttpError } from '../api/client'
 import { getBooking } from '../api/reservations'
 import { listBookingTicketsApi } from '../api/tickets'
+import { getBookingFailureMessage } from '../lib/bookingFailureMessages'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
@@ -284,7 +285,7 @@ function PendingBooking() {
           <>
             <h1 className="display-wide text-step-3 font-bold sm:text-step-4">Đơn {b.id} thanh toán không thành công</h1>
             <p className="mt-3 max-w-prose text-dust">
-              {failedMessage(b.failureReason)}
+              {getBookingFailureMessage('FAILED', b.failureReason)}
             </p>
             <Link to={retryPath} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               {retryLabel}
@@ -430,26 +431,18 @@ function PendingBooking() {
   )
 }
 
-// Booking reasons from the backend (booking.rs, payment.rs, hold.rs, jobs/cancellation.rs),
-// in words a customer understands; an unknown value gets the general sentence.
 function expiredMessage(b: Booking): string {
   if (b.paymentProviderOutcome === 'SUCCESS')
     return 'Khoản thanh toán được ghi nhận sau thời hạn của đơn nên rạp không phát hành vé và ghế đã được trả lại.'
   if (b.failureReason === 'SHOWTIME_CANCELLED')
-    return 'Suất chiếu này đã bị huỷ nên đơn kết thúc và ghế đã được trả lại. Bạn có thể chọn suất chiếu khác.'
-  return 'Đơn đã hết thời hạn thanh toán nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'
+    return getBookingFailureMessage('EXPIRED', 'SHOWTIME_CANCELLED')
+  return getBookingFailureMessage('EXPIRED', b.failureReason)
 }
 
 function resolutionMessage(status: Booking['resolutionStatus']): string {
   if (status === 'RESOLVED') return 'Rạp đã xử lý xong khoản thanh toán này.'
   if (status === 'IN_PROGRESS') return 'Rạp đang xử lý hoàn tiền cho khoản thanh toán này.'
   return 'Rạp sẽ đối soát và hoàn tiền; nếu cần hỗ trợ, liên hệ quầy vé kèm mã đơn.'
-}
-
-function failedMessage(reason: string | null): string {
-  if (reason === 'PROVIDER_PAYMENT_FAILED')
-    return 'Cổng thanh toán báo giao dịch không thành công nên ghế đã được trả lại; bạn có thể chọn ghế và đặt lại.'
-  return 'Giao dịch thanh toán cho đơn này không thành công nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'
 }
 
 type TicketsState =

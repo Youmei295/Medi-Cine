@@ -54,8 +54,10 @@ export function useMovieDetail(movieId: string): [MovieDetailState, () => void] 
               ])
               if (!serverTime && map.serverTime) serverTime = map.serverTime
               const availableSeats = map.seats.filter((s) => s.state === 'AVAILABLE').length
+              const roomName = freshShowtime.roomName?.trim()
+                || (freshShowtime.roomId === item.roomId ? item.roomName?.trim() : undefined)
               return {
-                showtime: freshShowtime,
+                showtime: { ...freshShowtime, roomName },
                 availableSeats,
                 soldOut: availableSeats === 0,
               }

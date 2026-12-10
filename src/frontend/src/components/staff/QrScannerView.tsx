@@ -24,6 +24,8 @@ export interface QrScannerViewProps {
   paused?: boolean
   /** Disables scanning triggers when no showtime is selected. */
   disabled?: boolean
+  /** Button treatment when a ticket result has the primary action. */
+  startButtonVariant?: 'primary' | 'secondary'
   /** Reports camera status updates to the parent panel header. */
   onStatusChange?: (status: CameraStatus) => void
   /** Reports local QR image decoding progress to the parent trigger button. */
@@ -96,6 +98,7 @@ export function QrScannerView({
   onDetected,
   paused = false,
   disabled = false,
+  startButtonVariant = 'primary',
   onStatusChange,
   onDecodingFileChange,
   fileTriggerRef,
@@ -348,7 +351,7 @@ export function QrScannerView({
       lastDetectedRef.current = null
       emitDetection(decoded)
     } catch {
-      setFileError('Không thể đọc tệp ảnh đã chọn. Vui lòng chọn tệp PNG hoặc JPG hợp lệ.')
+      setFileError('Không đọc được ảnh đã chọn. Chọn một ảnh PNG hoặc JPG rõ mã QR.')
     } finally {
       setDecodingFile(false)
     }
@@ -369,8 +372,8 @@ export function QrScannerView({
       <div
         className={
           cameraStatus === 'active'
-            ? 'relative overflow-hidden rounded-control border border-seat-line bg-house'
-            : 'flex min-h-56 flex-col items-center justify-center gap-2.5 rounded-control border border-dashed border-seat-line bg-house px-5 py-6 text-center'
+            ? 'relative overflow-hidden rounded-panel border border-seat-line bg-house'
+            : 'flex min-h-56 flex-col items-center justify-center gap-2.5 rounded-panel border border-dashed border-seat-line bg-house px-5 py-6 text-center'
         }
       >
         <div className={cameraStatus === 'active' ? 'relative w-full' : 'hidden'}>
@@ -385,11 +388,11 @@ export function QrScannerView({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
           >
-            <div className="relative aspect-square h-full max-h-44 w-auto max-w-full">
-              <span className="absolute left-0 top-0 size-5 rounded-tl-sm border-l-2 border-t-2 border-lamp/80" />
-              <span className="absolute right-0 top-0 size-5 rounded-tr-sm border-r-2 border-t-2 border-lamp/80" />
-              <span className="absolute bottom-0 left-0 size-5 rounded-bl-sm border-b-2 border-l-2 border-lamp/80" />
-              <span className="absolute bottom-0 right-0 size-5 rounded-br-sm border-b-2 border-r-2 border-lamp/80" />
+            <div className={`relative aspect-square h-full max-h-44 w-auto max-w-full ${paused || disabled ? 'text-seat-line' : 'text-lamp/80'}`}>
+              <span className="absolute left-0 top-0 size-5 rounded-tl-sm border-l-2 border-t-2 border-current" />
+              <span className="absolute right-0 top-0 size-5 rounded-tr-sm border-r-2 border-t-2 border-current" />
+              <span className="absolute bottom-0 left-0 size-5 rounded-bl-sm border-b-2 border-l-2 border-current" />
+              <span className="absolute bottom-0 right-0 size-5 rounded-br-sm border-b-2 border-r-2 border-current" />
             </div>
           </div>
         </div>
@@ -398,9 +401,9 @@ export function QrScannerView({
           <>
             <span
               aria-hidden="true"
-              className="flex size-11 items-center justify-center rounded-control border-2 border-lamp text-lamp"
+              className="flex size-11 items-center justify-center rounded-control border border-seat-line text-dust"
             >
-              <ScannerIcon active={cameraStatus !== 'error'} />
+              <ScannerIcon active={cameraStatus === 'starting'} />
             </span>
             <p className="text-step-0 font-bold text-screen">
               {cameraStatus === 'starting'
@@ -413,7 +416,7 @@ export function QrScannerView({
             </p>
             <p className="max-w-xs text-caption text-dust">
               {cameraStatus === 'starting'
-                ? 'Nếu trình duyệt hỏi quyền truy cập camera, vui lòng chọn Cho phép.'
+                ? 'Nếu trình duyệt hỏi quyền truy cập camera, chọn Cho phép.'
                 : 'Bật camera để bắt đầu. Bạn cũng có thể chọn ảnh mã QR hoặc nhập mã bên dưới.'}
             </p>
             <div className="mt-1">
@@ -422,7 +425,7 @@ export function QrScannerView({
                   Tắt camera
                 </Button>
               ) : (
-                <Button variant="primary" size="sm" disabled={disabled} onClick={() => void startCamera()}>
+                <Button variant={startButtonVariant} size="sm" disabled={disabled} onClick={() => void startCamera()}>
                   Bật camera quét mã
                 </Button>
               )}

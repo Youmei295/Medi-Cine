@@ -16,10 +16,12 @@ import {
 } from '../../components/staff/AdmissionAlertModal'
 import { QrScannerView, type CameraStatus } from '../../components/staff/QrScannerView'
 import {
+  getShowtimeRoomName,
   ShowtimePickerModal,
   WindowHintBadge,
 } from '../../components/staff/ShowtimePickerModal'
 import {
+  ADMISSION_ERROR_COPY,
   ValidationResultPanel,
   type ConfirmAdmissionState,
   type ValidationPanelData,
@@ -34,6 +36,7 @@ import {
   StatusBadge,
   type Column,
 } from '../../components/ui'
+import { apiErrorSentence, getApiErrorMessage } from '../../lib/apiErrorMessages'
 import { formatTime, formatWeekdayDay } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import { useSession } from '../../lib/session'
@@ -101,60 +104,33 @@ function formatRecordedTime(iso: string): string {
 }
 
 function describeShowtimesError(err: unknown): string {
-  if (err instanceof ApiHttpError) {
-    if (err.status === 401 || err.status === 403) {
-      return 'Phiên đăng nhập không có quyền nhân viên soát vé hoặc đã hết hạn.'
-    }
-    if (err.status === 400) {
-      return 'Tham số lọc ngày hoặc định dạng chiếu không hợp lệ.'
-    }
-    return err.body.message || 'Không thể tải danh sách suất chiếu.'
-  }
-  return 'Không thể kết nối tới máy chủ để tải danh sách suất chiếu.'
+  const copy = getApiErrorMessage(err, {
+    fallback: ['Chưa tải được danh sách suất chiếu', 'Kiểm tra kết nối rồi làm mới danh sách.'],
+  })
+  return copy ? apiErrorSentence(copy) : 'Làm mới danh sách suất chiếu để thử lại.'
 }
 
 function describePreviewRequestError(err: unknown): string {
-  if (err instanceof ApiHttpError) {
-    if (err.status === 422) {
-      return err.body.message || 'Mã vé hoặc suất chiếu không đúng định dạng yêu cầu (từ 3 đến 2048 ký tự).'
-    }
-    if (err.status === 401 || err.status === 403) {
-      return 'Phiên làm việc đã hết hạn hoặc không có quyền soát vé.'
-    }
-    return `${err.status} ${err.body.code}: ${err.body.message}`
-  }
-  return 'Không kết nối được tới máy chủ khi kiểm tra vé. Vui lòng thử lại.'
+  const copy = getApiErrorMessage(err, {
+    overrides: {
+      ...ADMISSION_ERROR_COPY,
+      VALIDATION_ERROR: ['Không kiểm tra được mã vé', 'Đối chiếu mã vé và suất chiếu rồi thử lại.'],
+      SERVICE_UNAVAILABLE: ['Chưa kiểm tra được vé', 'Kiểm tra kết nối rồi thử lại trước khi cho khách vào.'],
+    },
+    fallback: ['Chưa kiểm tra được vé', 'Kiểm tra kết nối rồi thử lại.'],
+  })
+  return copy ? apiErrorSentence(copy) : 'Kiểm tra lại mã vé để thử lại.'
 }
 
 function describeLookupError(err: unknown): { title: string; message: string } {
-  if (err instanceof ApiHttpError) {
-    if (err.status === 404 && err.body.code === 'TICKET_NOT_FOUND') {
-      return {
-        title: 'Không tìm thấy vé (404 TICKET_NOT_FOUND)',
-        message: 'Không có vé nào khớp với mã định danh bạn vừa nhập. Hãy kiểm tra lại từng ký tự.',
-      }
-    }
-    if (err.status === 422) {
-      return {
-        title: 'Mã vé không hợp lệ (422 VALIDATION_ERROR)',
-        message: 'Mã vé phải gồm 3 đến 64 ký tự chữ cái, số, dấu gạch dưới hoặc gạch ngang và bắt đầu bằng chữ cái hoặc số.',
-      }
-    }
-    if (err.status === 401 || err.status === 403) {
-      return {
-        title: `Không có quyền tra cứu (${err.status} ${err.body.code})`,
-        message: 'Vui lòng đăng nhập lại bằng tài khoản nhân viên hoặc quản trị viên.',
-      }
-    }
-    return {
-      title: `Tra cứu thất bại (${err.status} ${err.body.code})`,
-      message: err.body.message || 'Máy chủ không thể xử lý yêu cầu tra cứu.',
-    }
-  }
-  return {
-    title: 'Lỗi kết nối máy chủ',
-    message: 'Không thể kết nối tới máy chủ để tra cứu vé.',
-  }
+  return getApiErrorMessage(err, {
+    overrides: {
+      ...ADMISSION_ERROR_COPY,
+      VALIDATION_ERROR: ['Mã vé không hợp lệ', 'Đối chiếu và nhập lại mã ghi trên vé của khách.'],
+      SERVICE_UNAVAILABLE: ['Chưa tra cứu được vé', 'Kiểm tra kết nối rồi thử tra cứu lại.'],
+    },
+    fallback: ['Chưa tra cứu được vé', 'Kiểm tra kết nối rồi thử tra cứu lại.'],
+  }) ?? { title: 'Chưa tra cứu được vé', message: 'Thử tra cứu lại.' }
 }
 
 export default function CheckInPage() {
@@ -229,6 +205,8 @@ export default function CheckInPage() {
 
   const manualInputId = useId()
   const historyRegionId = useId()
+  const manualHelpId = `${manualInputId}-help`
+  const manualErrorId = `${manualInputId}-error`
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -324,6 +302,7 @@ export default function CheckInPage() {
       next.set(ticket.showtimeId, ticket.roomName)
       return next
     })
+    // Other showtimes in the same room can show the name too (STAFF cannot list rooms).
     const matchedShowtime = showtimesRef.current.find((s) => s.id === ticket.showtimeId)
     if (matchedShowtime) {
       setRoomsById((prev) => {
@@ -337,9 +316,9 @@ export default function CheckInPage() {
 
   const getShowtimeSummary = useCallback((showtimeId: string): string => {
     const found = showtimesRef.current.find((s) => s.id === showtimeId)
-    if (!found) return `Suất ${showtimeId.slice(0, 8)}`
-    const title = moviesByIdRef.current.get(found.movieId)?.title ?? `Phim (${found.movieId.slice(0, 8)})`
-    const room = roomsByIdRef.current.get(found.roomId) ?? roomNamesByShowtimeIdRef.current.get(found.id)
+    if (!found) return 'Suất chiếu chưa có thông tin'
+    const title = moviesByIdRef.current.get(found.movieId)?.title.trim() || 'Phim chưa có tên'
+    const room = getShowtimeRoomName(found, roomNamesByShowtimeIdRef.current, roomsByIdRef.current)
     return room
       ? `${title}, ${formatTime(found.startsAt)}, ${room}`
       : `${title}, ${formatTime(found.startsAt)}, ${found.format}`
@@ -347,8 +326,8 @@ export default function CheckInPage() {
 
   const getMovieLabel = useCallback((showtimeId: string): string => {
     const found = showtimesRef.current.find((s) => s.id === showtimeId)
-    if (!found) return `Suất ${showtimeId.slice(0, 8)}`
-    return moviesByIdRef.current.get(found.movieId)?.title ?? `Phim ${found.movieId.slice(0, 8)}`
+    if (!found) return 'Suất chiếu chưa có thông tin'
+    return moviesByIdRef.current.get(found.movieId)?.title.trim() || 'Phim chưa có tên'
   }, [])
 
   const focusManualInput = useCallback(() => {
@@ -398,7 +377,7 @@ export default function CheckInPage() {
     async (showtimeId: string, rawIdentifier: string) => {
       const trimmed = rawIdentifier.trim()
       if (trimmed.length < 3 || trimmed.length > 2048) {
-        setPreviewFieldError('Mã vé hoặc chuỗi QR phải dài từ 3 đến 2048 ký tự.')
+        setPreviewFieldError('Mã vé còn thiếu hoặc chưa đúng. Nhập mã ghi trên vé hoặc quét lại mã QR.')
         return
       }
 
@@ -463,7 +442,7 @@ export default function CheckInPage() {
       setAdmissionInput(decodedText)
       setPreviewFieldError(undefined)
       if (!selectedShowtime) {
-        setPreviewError('Vui lòng chọn suất chiếu trước khi kiểm tra mã QR.')
+        setPreviewError('Chọn suất chiếu trước khi kiểm tra mã QR.')
         return
       }
       void runPreview(selectedShowtime.id, decodedText)
@@ -554,7 +533,7 @@ export default function CheckInPage() {
       const trimmed = rawId.trim()
       if (!isValidOpaqueId(trimmed)) {
         setLookupFieldError(
-          'Mã vé không hợp lệ. Mã phải dài từ 3 đến 64 ký tự (chữ cái, số, "_" hoặc "-") và bắt đầu bằng chữ cái hoặc số.',
+          'Mã vé không hợp lệ. Kiểm tra mã trên vé của khách rồi nhập lại.',
         )
         return
       }
@@ -621,7 +600,7 @@ export default function CheckInPage() {
       return
     }
     if (!selectedShowtime) {
-      setPreviewError('Vui lòng chọn một suất chiếu ở thanh phía trên trước khi kiểm tra vé.')
+      setPreviewError('Chọn suất chiếu ở thanh phía trên rồi kiểm tra vé.')
       return
     }
     void runPreview(selectedShowtime.id, admissionInput)
@@ -682,10 +661,10 @@ export default function CheckInPage() {
   const hasFilters = Boolean(dateFilter || formatFilter)
 
   const selectedMovieTitle = selectedShowtime
-    ? moviesById.get(selectedShowtime.movieId)?.title ?? `Phim (${selectedShowtime.movieId.slice(0, 8)})`
+    ? moviesById.get(selectedShowtime.movieId)?.title.trim() || 'Phim chưa có tên'
     : null
   const selectedRoomLabel = selectedShowtime
-    ? roomsById.get(selectedShowtime.roomId) ?? roomNamesByShowtimeId.get(selectedShowtime.id) ?? null
+    ? getShowtimeRoomName(selectedShowtime, roomNamesByShowtimeId, roomsById)
     : null
   const selectedIsCancelled =
     selectedShowtime !== null &&
@@ -766,6 +745,7 @@ export default function CheckInPage() {
   const activeInputValue = manualMode === 'admission' ? admissionInput : lookupInput
   const activeFieldError = manualMode === 'admission' ? previewFieldError : lookupFieldError
   const activeLoading = manualMode === 'admission' ? previewLoading : lookupLoading
+  const resultHasPrimaryAction = manualMode === 'lookup' ? Boolean(lookupData) : previewData?.result === 'VALID'
 
   const historyColumns: Column<SessionAdmissionRecord>[] = useMemo(
     () => [
@@ -784,7 +764,7 @@ export default function CheckInPage() {
         key: 'seatLabel',
         header: 'Ghế',
         tabular: true,
-        render: (row) => <span className="font-semibold text-lamp">{row.seatLabel}</span>,
+        render: (row) => <span className="font-semibold text-screen">{row.seatLabel}</span>,
       },
       {
         key: 'recordedAt',
@@ -853,9 +833,11 @@ export default function CheckInPage() {
         ) : (
           <Panel compact className="flex min-w-0 flex-wrap items-center justify-between gap-4">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4">
-              <div className="shrink-0 rounded-control bg-lamp px-3 py-2 text-step-0 font-bold tabular text-house">
-                {selectedRoomLabel ?? `${formatTime(selectedShowtime.startsAt)}, ${selectedShowtime.format}`}
-              </div>
+              {selectedRoomLabel && (
+                <div className="max-w-full wrap-anywhere rounded-control border border-seat-line bg-house px-3 py-2 text-step-0 font-bold text-screen">
+                  {selectedRoomLabel}
+                </div>
+              )}
 
               <div className="min-w-0">
                 <p className="text-caption text-dust">Suất chiếu đang chọn</p>
@@ -906,6 +888,7 @@ export default function CheckInPage() {
             onDetected={handleQrDetected}
             paused={scannerPaused}
             disabled={!selectedShowtime}
+            startButtonVariant={resultHasPrimaryAction ? 'secondary' : 'primary'}
             onStatusChange={setCameraStatus}
             onDecodingFileChange={setDecodingFile}
             fileTriggerRef={qrFileTriggerRef}
@@ -927,7 +910,7 @@ export default function CheckInPage() {
                   type="button"
                   aria-pressed={manualMode === 'admission'}
                   onClick={() => setManualMode('admission')}
-                  className={`rounded-seat px-2.5 py-1 text-caption font-semibold transition-colors ${
+                  className={`rounded-control px-2.5 py-1 text-caption font-semibold transition-colors ${
                     manualMode === 'admission' ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
                   }`}
                 >
@@ -937,7 +920,7 @@ export default function CheckInPage() {
                   type="button"
                   aria-pressed={manualMode === 'lookup'}
                   onClick={() => setManualMode('lookup')}
-                  className={`rounded-seat px-2.5 py-1 text-caption font-semibold transition-colors ${
+                  className={`rounded-control px-2.5 py-1 text-caption font-semibold transition-colors ${
                     manualMode === 'lookup' ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
                   }`}
                 >
@@ -963,10 +946,11 @@ export default function CheckInPage() {
                     }
                   }}
                   aria-invalid={activeFieldError ? true : undefined}
+                  aria-describedby={activeFieldError ? `${manualHelpId} ${manualErrorId}` : manualHelpId}
                   placeholder={
                     manualMode === 'admission'
                       ? 'Nhập hoặc quét mã vé vào đây'
-                      : 'Nhập mã định danh vé (ví dụ: tkt_demo_01)'
+                      : 'Nhập mã ghi trên vé'
                   }
                   autoComplete="off"
                   spellCheck={false}
@@ -986,10 +970,12 @@ export default function CheckInPage() {
                 </Button>
               </div>
 
-              {activeFieldError && <p className="mt-1.5 text-caption text-velvet">{activeFieldError}</p>}
+              <p id={manualErrorId} role="alert" aria-atomic="true" className="text-caption text-velvet empty:sr-only not-empty:mt-1.5">
+                {activeFieldError}
+              </p>
 
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-caption text-dust">
-                <span>
+                <span id={manualHelpId}>
                   {manualMode === 'admission'
                     ? 'Nhấn Enter để kiểm tra.'
                     : 'Chỉ đọc dữ liệu, không đổi trạng thái vé.'}
@@ -1042,6 +1028,7 @@ export default function CheckInPage() {
           {manualMode === 'admission' ? (
             <ValidationResultPanel
               loading={previewLoading}
+              confirmationInDialog={alertScenario?.kind === 'confirm_error'}
               error={previewError ? { message: previewError } : null}
               onRetryRequest={
                 selectedShowtime && admissionInput.trim().length >= 3
