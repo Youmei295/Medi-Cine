@@ -210,6 +210,30 @@ export interface ReviewEligibility {
   reason: ReviewEligibilityReason
 }
 
+// ---- Customer Notifications (UC16) ----
+export type NotificationType =
+  | 'BOOKING_CONFIRMED'
+  | 'PAYMENT_UPDATE'
+  | 'E_TICKET'
+  | 'SHOWTIME_REMINDER'
+  | 'PROMOTION'
+  | 'SHOWTIME_CANCELLED'
+
+export interface Notification {
+  id: Id
+  type: NotificationType
+  title: string
+  summary: string
+  details: string
+  createdAt: Timestamp
+  readAt: Timestamp | null
+  relatedType: 'BOOKING' | 'TICKET' | 'MOVIE' | 'SHOWTIME' | 'PROMOTION'
+  relatedId: Id
+  currentBookingStatus: BookingStatus | null
+  currentTicketStatus: TicketStatus | null
+  currentShowtimeStatus: Exclude<ShowtimeStatus, 'DRAFT'> | null
+}
+
 // ---- Admin Rooms & Layout (UC08) ----
 export interface SeatConfig {
   id: Id
