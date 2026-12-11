@@ -8,16 +8,19 @@ import type { Id, SeatMap, SeatState } from '../types/api'
 const PROTOCOL = 'medi-cine.seats.v1'
 const POLL_MS = 15_000 // 15 s, then 30 and 60 s while the server does not answer
 const PING_MS = 25_000
+const HANDSHAKE_TIMEOUT_MS = 10_000
+const PONG_TIMEOUT_MS = 2 * PING_MS
 const MAX_BACKOFF_S = 30
 // Resyncs in a row without one applied event before the page gives up on the stream.
 const MAX_RESYNCS = 3
 
 /**
  * connecting: first connection not confirmed yet · live: subscribed, events applied ·
- * polling: stream lost, snapshot reloaded every 15 s while reconnecting · off: no stream
+ * polling: stream lost, snapshot reloaded every 15 s while reconnecting ·
+ * rest: WebSocket disabled or unavailable in this browser · off: no stream
  * for this showtime (closed, cancelled or not open for sale).
  */
-export type LiveSeatsStatus = 'connecting' | 'live' | 'polling' | 'off'
+export type LiveSeatsStatus = 'connecting' | 'live' | 'polling' | 'rest' | 'off'
 
 interface SeatStateChanged {
   type: 'seat_state_changed'
@@ -28,12 +31,13 @@ interface SeatStateChanged {
 }
 
 type ServerMessage =
-  | { type: 'subscribed'; showtimeId: Id; streamEpoch: Id; throughVersion: number }
+  | { type: 'subscribed'; requestId: string; showtimeId: Id; streamEpoch: Id; throughVersion: number }
   | SeatStateChanged
   | { type: 'resync_required'; showtimeId: Id; reason: string }
   | { type: 'showtime_closed'; showtimeId: Id }
   | { type: 'error'; code: string; retryAfterSeconds?: number }
-  | { type: 'pong' | 'unsubscribed' }
+  | { type: 'pong'; requestId: string }
+  | { type: 'unsubscribed' }
 
 type Applied = { kind: 'ok'; map: SeatMap } | { kind: 'stale' } | { kind: 'gap' }
 
@@ -92,7 +96,8 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
 
   const ready = enabled && seatMap !== null
   useEffect(() => {
-    if (!ready || typeof WebSocket === 'undefined') return
+    if (!ready) return
+    const streamEnabled = import.meta.env.VITE_SEAT_REALTIME_ENABLED !== 'false' && typeof WebSocket !== 'undefined'
     const url = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/v1/realtime/seats`
     let socket: WebSocket | null = null
     let stopped = false
@@ -102,6 +107,10 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
     let reconnectTimer: number | undefined
     let pollTimer: number | undefined
     let pingTimer: number | undefined
+    let handshakeTimer: number | undefined
+    let subscriptionId = ''
+    let pingId = ''
+    let lastPong = 0
 
     const store = (map: SeatMap) => {
       mapRef.current = newerSnapshot(mapRef.current, map)
@@ -112,10 +121,17 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload))
     }
 
+    const waitForSubscription = (ws: WebSocket) => {
+      window.clearTimeout(handshakeTimer)
+      handshakeTimer = window.setTimeout(() => ws.close(), HANDSHAKE_TIMEOUT_MS)
+    }
+
     const subscribe = () => {
       const current = mapRef.current
-      if (!current) return
-      send({ type: 'subscribe', requestId: requestId(), showtimeId, streamEpoch: current.streamEpoch, afterVersion: current.version })
+      if (!current || socket?.readyState !== WebSocket.OPEN) return
+      subscriptionId = requestId()
+      waitForSubscription(socket)
+      send({ type: 'subscribe', requestId: subscriptionId, showtimeId, streamEpoch: current.streamEpoch, afterVersion: current.version })
     }
 
     // Each polling run has a generation, so a reload still in flight from a stopped run
@@ -131,7 +147,7 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
     // down backend is not hit (and the console not filled) every 15 s.
     const startPolling = () => {
       if (pollTimer !== undefined || stopped) return
-      setStatus('polling')
+      setStatus(streamEnabled ? 'polling' : 'rest')
       const run = ++pollRun
       let failures = 0
       const tick = () => {
@@ -139,7 +155,7 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
           reloadRef.current().then(
             (map) => {
               failures = 0
-              if (!stopped) store(map)
+              if (run === pollRun && !stopped) store(map)
             },
             // A failed reload keeps the last map; the next tick or the stream tries again.
             () => {
@@ -158,6 +174,7 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
     const stop = (next: 'polling' | 'off') => {
       reconnect = false
       window.clearTimeout(reconnectTimer)
+      window.clearTimeout(handshakeTimer)
       window.clearInterval(pingTimer)
       if (next === 'polling') {
         startPolling()
@@ -170,6 +187,7 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
     }
 
     const resync = () => {
+      const currentSocket = socket
       resyncs += 1
       if (resyncs > MAX_RESYNCS) {
         stop('polling')
@@ -177,19 +195,21 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
       }
       reloadRef.current().then(
         (map) => {
-          if (stopped) return
+          if (stopped || socket !== currentSocket) return
           mapRef.current = map
           setSeatMap(map)
           subscribe()
         },
         // Without a fresh snapshot the stream cannot continue safely: drop it and reconnect.
-        () => socket?.close(),
+        () => currentSocket?.close(),
       )
     }
 
     const handle = (message: ServerMessage) => {
       switch (message.type) {
         case 'subscribed':
+          if (message.requestId !== subscriptionId || message.showtimeId !== showtimeId) return
+          window.clearTimeout(handshakeTimer)
           attempt = 0
           stopPolling()
           setStatus('live')
@@ -218,17 +238,24 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
           resync()
           return
         case 'showtime_closed':
+          if (message.showtimeId !== showtimeId) return
           stop('off')
           closedRef.current()
           return
         case 'error':
           // Not open for sale (started, closed or unknown): nothing will change here.
-          if (message.code === 'SHOWTIME_UNAVAILABLE') stop('off')
+          if (message.code === 'SHOWTIME_UNAVAILABLE') {
+            stop('off')
+            closedRef.current()
+          }
           else if (message.code === 'RATE_LIMITED') attempt = Math.max(attempt, 3)
           // The server refused the subscription but keeps the socket open (seats.rs subscribe):
           // pings alone would hold a silent stream. Close it so onclose polls every 15 s and
           // reconnects with backoff; the next 'subscribed' stops the polling.
           else if (message.code === 'SERVICE_UNAVAILABLE') socket?.close(1000)
+          return
+        case 'pong':
+          if (message.requestId === pingId) lastPong = Date.now()
           return
         default:
           return
@@ -246,11 +273,22 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
       if (stopped || !reconnect) return
       const ws = new WebSocket(url, PROTOCOL)
       socket = ws
+      waitForSubscription(ws)
       ws.onopen = () => {
+        lastPong = Date.now()
+        pingId = ''
         subscribe()
-        pingTimer = window.setInterval(() => send({ type: 'ping', requestId: requestId() }), PING_MS)
+        pingTimer = window.setInterval(() => {
+          if (Date.now() - lastPong >= PONG_TIMEOUT_MS) {
+            ws.close()
+            return
+          }
+          pingId = requestId()
+          send({ type: 'ping', requestId: pingId })
+        }, PING_MS)
       }
       ws.onmessage = (event) => {
+        if (socket !== ws || stopped) return
         try {
           handle(JSON.parse(String(event.data)) as ServerMessage)
         } catch {
@@ -261,6 +299,7 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
       ws.onclose = () => {
         if (socket !== ws) return
         socket = null
+        window.clearTimeout(handshakeTimer)
         window.clearInterval(pingTimer)
         if (stopped || !reconnect) return
         startPolling()
@@ -268,12 +307,14 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
       }
     }
 
-    connect()
+    if (streamEnabled) connect()
+    else startPolling()
     return () => {
       // The next subscription (another showtime, or after re-enabling) starts unconfirmed.
       setStatus('connecting')
       stopped = true
       window.clearTimeout(reconnectTimer)
+      window.clearTimeout(handshakeTimer)
       stopPolling()
       window.clearInterval(pingTimer)
       if (socket) {

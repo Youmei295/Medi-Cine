@@ -1048,6 +1048,57 @@ async fn backend_process_issues_tickets_after_simulated_ipn(pool: PgPool) {
     result
         .expect("Backend did not issue tickets before timeout")
         .unwrap();
+
+    // Advance the test router's clock into the admission window and use a ticket
+    // issued by the executable for this booking.
+    let list_path = format!("/bookings/{}/tickets", id(&booking));
+    let (status, tickets) = fixture
+        .request(Method::GET, &list_path, Some(OWNER), None, Value::Null)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tickets["items"].as_array().unwrap().len(), 2);
+    let ticket = &tickets["items"][0];
+    assert_eq!(ticket["status"], "UNUSED");
+    let starts_at: DateTime<Utc> = ticket["startsAt"].as_str().unwrap().parse().unwrap();
+    fixture.clock.set(starts_at - TimeDelta::minutes(10));
+    let staff = Some("stf_demo_01");
+    let (status, preview) = fixture
+        .request(
+            Method::POST,
+            "/staff/admission-validations",
+            staff,
+            None,
+            json!({"showtimeId": fixture.showtime, "ticketIdentifier": ticket["qrText"]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(preview["result"], "VALID", "{preview}");
+    let (status, admission) = fixture
+        .request(
+            Method::POST,
+            "/staff/admissions",
+            staff,
+            Some("fe08_admission_0001"),
+            json!({
+                "attemptId": "fe08_check_in",
+                "showtimeId": fixture.showtime,
+                "ticketIdentifier": ticket["qrText"],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{admission}");
+    assert_eq!(admission["ticketId"], id(ticket));
+    let (status, used_ticket) = fixture
+        .request(
+            Method::GET,
+            &format!("/tickets/{}", id(ticket)),
+            Some(OWNER),
+            None,
+            Value::Null,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(used_ticket["status"], "USED");
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
