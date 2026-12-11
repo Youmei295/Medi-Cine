@@ -1495,6 +1495,11 @@ Effects: Read-only Retry: DOMAIN_OR_READ; Follow the retry and domain rules abov
 
 Parameters: query `limit` (optional), query `cursor` (optional), query `read` (optional). Body: none.
 
+`unreadCount` is the total number of unread notifications owned by the authenticated
+customer. It stays independent of `read`, `cursor`, and `limit`, including when
+the current page is empty. New worker-generated notification text is in Vietnamese.
+Resource IDs travel in the structured response fields.
+
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
 | 200 | application/json / NotificationPage | The operation succeeds without changing domain state. |
