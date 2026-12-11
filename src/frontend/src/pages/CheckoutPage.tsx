@@ -593,6 +593,7 @@ function Review({
               )}
 
               <Button
+                id="checkout-confirm"
                 type="button"
                 onClick={confirm}
                 disabled={busy || promotionBusy || promotionNeedsReset || releasing}
@@ -605,6 +606,7 @@ function Review({
               {blockedReason && <p id={confirmReasonId} className="mt-2 text-caption text-dust">{blockedReason}</p>}
               <button
                 type="button"
+                id="checkout-back-to-seats"
                 onClick={() => dialogRef.current?.showModal()}
                 disabled={busy || promotionBusy}
                 className="mt-2 w-full rounded-control border border-seat-line px-5 py-3 text-screen transition-colors hover:border-lamp disabled:opacity-60"
@@ -635,10 +637,10 @@ function Review({
         </p>
         {releaseFailure && <p role="alert" className="mt-2 text-velvet">Chưa bỏ giữ được ghế. Vui lòng thử lại.</p>}
         <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="rounded-control border border-seat-line px-5 py-3 text-screen hover:border-lamp">
+          <button id="checkout-release-cancel" type="button" autoFocus onClick={() => dialogRef.current?.close()} className="rounded-control border border-seat-line px-5 py-3 text-screen hover:border-lamp">
             Ở lại trang này
           </button>
-          <button type="button" onClick={releaseAndGoBack} disabled={releasing} aria-busy={releasing || undefined} className={PRIMARY}>
+          <button id="checkout-release-confirm" type="button" onClick={releaseAndGoBack} disabled={releasing} aria-busy={releasing || undefined} className={PRIMARY}>
             {releasing ? 'Đang bỏ giữ…' : 'Bỏ giữ ghế'}
           </button>
         </div>
@@ -767,7 +769,7 @@ function DiscountCode({
   const [text, setText] = useState('')
   const [result, setResult] = useState<CodeResult>(null)
   const [busy, setBusy] = useState(false)
-  const id = useId()
+  const id = 'checkout-discount-code'
   const messageId = `${id}-message`
 
   async function requote(code: string | null): Promise<Quote> {
@@ -867,7 +869,7 @@ function DiscountCode({
             <span aria-hidden="true">✓ </span>Đang dùng mã <span className="font-semibold">{quote.promotionCode}</span>, giảm{' '}
             <span className="tabular">{formatVnd(quote.discount)}</span>
           </span>
-          <button type="button" onClick={remove} disabled={busy || disabled} className="text-dust underline underline-offset-4 hover:text-screen">
+          <button id="checkout-remove-discount" type="button" onClick={remove} disabled={busy || disabled} className="text-dust underline underline-offset-4 hover:text-screen">
             Bỏ mã
           </button>
         </p>
@@ -875,6 +877,7 @@ function DiscountCode({
         <div className="mt-1.5 flex gap-3">
           <input
             id={id}
+            name="code"
             value={text}
             onChange={(e) => {
               setText(e.target.value)
@@ -891,6 +894,7 @@ function DiscountCode({
             }`}
           />
           <button
+            id="checkout-apply-discount"
             type="submit"
             disabled={busy || disabled}
             aria-busy={busy || undefined}
@@ -911,7 +915,7 @@ function DiscountCode({
         </p>
       )}
       {needsReset && (
-        <button type="button" onClick={remove} disabled={busy || disabled} className={`mt-2 ${TEXT_LINK}`}>
+        <button id="checkout-reset-discount" type="button" onClick={remove} disabled={busy || disabled} className={`mt-2 ${TEXT_LINK}`}>
           Lấy lại báo giá không có mã
         </button>
       )}

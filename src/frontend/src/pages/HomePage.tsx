@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import AgeBadge from '../components/movie/AgeBadge'
 import MovieRail from '../components/movie/MovieRail'
 import PosterTile from '../components/movie/PosterTile'
-import { formatDuration, formatReleaseDate, formatTime, formatWeekdayDay } from '../lib/format'
+import { dateKey, formatDuration, formatReleaseDate, formatTime, formatWeekdayDay } from '../lib/format'
 import { useHomeData, type HomeData, type MovieOfDay } from './home/useHomeData'
 import { usePageTitle } from '../lib/pageTitle'
 
@@ -198,6 +198,9 @@ function TodayHero({ data, enter }: { data: HomeData; enter: boolean }) {
                 {showtimes.map((s) => (
                   <li key={s.id}>
                     <Link
+                      data-showtime-time={formatTime(s.startsAt)}
+                      data-showtime-date={dateKey(s.startsAt)}
+                      data-showtime-format={s.format}
                       to={`/showtimes/${s.id}/seats`}
                       aria-label={`Chọn ghế suất ${formatTime(s.startsAt)}, ${formatWeekdayDay(s.startsAt)}, định dạng ${s.format}`}
                       className="flex min-w-28 flex-col rounded-control border border-seat-line bg-house/90 px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"
@@ -209,6 +212,7 @@ function TodayHero({ data, enter }: { data: HomeData; enter: boolean }) {
                 ))}
               </ul>
               <Link
+                id="home-movie-details"
                 to={`/movies/${movie.id}`}
                 className="mt-6 inline-block text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp"
               >

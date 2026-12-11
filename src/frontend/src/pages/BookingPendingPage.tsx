@@ -242,7 +242,7 @@ function PendingBooking() {
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-5">
             {state.kind === 'failed' && (
-              <button type="button" onClick={reload} className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+              <button id="booking-retry" type="button" onClick={reload} className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
                 Thử lại
               </button>
             )}
@@ -420,7 +420,7 @@ function PendingBooking() {
 
         {b.status === 'SUCCESS' && (
           <div className="mt-8 flex flex-col items-start gap-3">
-            <LinkButton to={`/bookings/${encodeURIComponent(b.id)}/tickets`}>
+            <LinkButton id="booking-view-tickets" to={`/bookings/${encodeURIComponent(b.id)}/tickets`}>
               Xem vé điện tử
             </LinkButton>
             {(b.ticketIssuanceStatus === 'PENDING' || b.ticketIssuanceStatus === 'RETRYING') && (

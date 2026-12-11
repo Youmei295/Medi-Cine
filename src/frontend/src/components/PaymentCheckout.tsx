@@ -223,7 +223,7 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
     <section aria-label="Thanh toán đơn đặt vé" className="mt-8">
       <div className="flex flex-wrap items-center gap-4">
         {address && !expired && !lateLatched ? (
-          <a href={checkoutWithReturn(address, booking.id)} target="_blank" rel="noopener noreferrer" aria-describedby="pay-note"
+          <a id="booking-open-payment" href={checkoutWithReturn(address, booking.id)} target="_blank" rel="noopener noreferrer" aria-describedby="pay-note"
             onClick={event => {
               if (pastDeadline()) {
                 event.preventDefault()
@@ -242,14 +242,14 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
             Mở trang thanh toán giả lập <span aria-hidden="true">↗</span>
           </a>
         ) : (
-          <button type="button" onClick={() => void startPayment()} disabled={disabled}
+          <button id="booking-pay" type="button" onClick={() => void startPayment()} disabled={disabled}
             aria-busy={creating || loadingExisting || undefined} aria-describedby="pay-note"
             className="rounded-control bg-lamp px-5 py-3 font-semibold text-house disabled:cursor-not-allowed disabled:opacity-60">
             {creating ? 'Đang mở thanh toán…' : loadingExisting ? 'Đang kiểm tra thanh toán…'
               : expired || lateLatched ? 'Đã hết thời hạn thanh toán' : 'Thanh toán giả lập'}
           </button>
         )}
-        <button type="button" onClick={refreshAll} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+        <button id="booking-refresh-payment" type="button" onClick={refreshAll} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
           Cập nhật trạng thái
         </button>
       </div>

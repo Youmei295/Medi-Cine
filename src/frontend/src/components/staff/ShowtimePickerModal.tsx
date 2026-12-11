@@ -143,8 +143,8 @@ export function ShowtimePickerModal({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
-  const dateFilterId = useId()
-  const formatFilterId = useId()
+  const dateFilterId = 'staff-showtime-date'
+  const formatFilterId = 'staff-showtime-format'
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -184,6 +184,7 @@ export function ShowtimePickerModal({
         <button
           ref={closeBtnRef}
           type="button"
+          id="staff-showtime-close"
           onClick={onClose}
           className="shrink-0 rounded-control border border-seat-line px-3.5 py-2 text-caption font-semibold text-screen hover:border-lamp"
         >
@@ -195,6 +196,7 @@ export function ShowtimePickerModal({
         <div className="w-full sm:w-44">
           <Field id={dateFilterId} label="Ngày chiếu">
             <Input
+              name="date"
               type="date"
               value={dateFilter}
               onChange={(e) => onDateFilterChange(e.target.value)}
@@ -204,6 +206,7 @@ export function ShowtimePickerModal({
         <div className="w-full sm:w-40">
           <Field id={formatFilterId} label="Định dạng">
             <Select
+              name="format"
               value={formatFilter}
               onChange={(e) => onFormatFilterChange(e.target.value as ScreenFormat | '')}
             >
@@ -217,11 +220,11 @@ export function ShowtimePickerModal({
           </Field>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => onDateFilterChange(dateKey(new Date()))}>
+          <Button variant="secondary" size="sm" id="staff-showtime-today" onClick={() => onDateFilterChange(dateKey(new Date()))}>
             Hôm nay
           </Button>
           {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={onClearFilters}>
+            <Button id="staff-showtime-clear-filters" variant="ghost" size="sm" onClick={onClearFilters}>
               Xoá bộ lọc
             </Button>
           )}
@@ -271,6 +274,11 @@ export function ShowtimePickerModal({
                 return (
                   <button
                     key={showtime.id}
+                    data-showtime-time={formatTime(showtime.startsAt)}
+                    data-showtime-date={dateKey(showtime.startsAt)}
+                    data-showtime-format={showtime.format}
+                    data-movie-title={movieTitle}
+                    data-showtime-room={roomName}
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => onSelectShowtime(showtime)}
@@ -311,6 +319,7 @@ export function ShowtimePickerModal({
               })}
             </div>
             <CursorPagination
+              buttonId="staff-showtime-load-more"
               hasMore={Boolean(nextCursor)}
               loading={loadingMore}
               onLoadMore={onLoadMore}

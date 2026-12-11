@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { MovieDetails } from '../types/api'
 import { listAllMoviesApi, listMoviesApi } from '../api/discovery'
@@ -204,8 +204,8 @@ export default function MovieListPage() {
   }, [tabMovies, movies, genre])
 
   const filtered = query !== '' || genre !== ''
-  const searchId = useId()
-  const genreId = useId()
+  const searchId = 'movies-search'
+  const genreId = 'movies-genre'
 
   return (
     <div className="mx-auto w-full max-w-content px-4 py-10 sm:px-6 sm:py-14">
@@ -222,6 +222,7 @@ export default function MovieListPage() {
             to.delete('genre') // genres differ between the two tabs
             return (
               <Link
+                id={`movies-tab-${t.id}`}
                 key={t.id}
                 to={{ search: to.toString() }}
                 replace
@@ -243,6 +244,7 @@ export default function MovieListPage() {
             </label>
             <input
               id={searchId}
+              name="search"
               type="search"
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -258,6 +260,7 @@ export default function MovieListPage() {
             </label>
             <select
               id={genreId}
+              name="genre"
               value={genre}
               onChange={(e) => update({ genre: e.target.value })}
               className="mt-1 h-11 w-full rounded-control border border-seat-line bg-wall px-3 text-screen"
@@ -320,7 +323,7 @@ export default function MovieListPage() {
                 </Notice>
               </div>
             )}
-            <CursorPagination hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
+            <CursorPagination buttonId="movies-load-more" hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
           </>
         )}
       </section>
@@ -352,6 +355,7 @@ function EmptyResult({
           <p className="mt-2 text-dust">Thử từ khoá ngắn hơn hoặc chọn thể loại khác.</p>
           <button
             type="button"
+            id="movies-clear-filters"
             onClick={onClear}
             className="mt-5 rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985]"
           >
@@ -375,6 +379,7 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
       <p className="mt-2 text-pretty text-dust">Bộ lọc của bạn vẫn được giữ. Kiểm tra kết nối mạng rồi thử lại.</p>
       <button
         type="button"
+        id="movies-retry"
         onClick={onRetry}
         className="mt-5 rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985]"
       >

@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useId, useState, type FormEvent } from 'react'
+import { Suspense, useCallback, useState, type FormEvent } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import AssistantChatWidget from '../components/assistant/AssistantChatWidget'
 import { NotificationBell } from '../components/notifications/NotificationBell'
@@ -33,10 +33,11 @@ export default function RootLayout() {
           <Link to="/" className="display-wide inline-block shrink-0 py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
             MEDI-CINE
           </Link>
-          <Link to="/movies" aria-current={onCatalogue ? 'page' : undefined} className={`sm:hidden ${link(onCatalogue)}`}>
+          <Link id="header-movies" to="/movies" aria-current={onCatalogue ? 'page' : undefined} className={`sm:hidden ${link(onCatalogue)}`}>
             Phim
           </Link>
           <Link
+            id="header-now-showing"
             to="/movies"
             aria-current={onCatalogue && !comingSoon ? 'page' : undefined}
             className={`hidden sm:inline ${link(onCatalogue && !comingSoon)}`}
@@ -44,6 +45,7 @@ export default function RootLayout() {
             Đang chiếu
           </Link>
           <Link
+            id="header-coming-soon"
             to="/movies?status=coming-soon"
             aria-current={comingSoon ? 'page' : undefined}
             className={`hidden sm:inline ${link(comingSoon)}`}
@@ -56,12 +58,13 @@ export default function RootLayout() {
             {session ? (
               <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-1 text-dust sm:flex-nowrap sm:gap-4">
                 {session.user.role === 'ADMIN' && (
-                  <Link to="/admin" className={link(pathname.startsWith('/admin'))}>
+                  <Link id="header-admin" to="/admin" className={link(pathname.startsWith('/admin'))}>
                     Quản trị
                   </Link>
                 )}
                 {session.user.role === 'CUSTOMER' && (
                   <Link
+                    id="header-bookings"
                     to="/bookings"
                     aria-current={pathname === '/bookings' ? 'page' : undefined}
                     className={link(pathname === '/bookings')}
@@ -70,7 +73,7 @@ export default function RootLayout() {
                   </Link>
                 )}
                 {session.user.role === 'STAFF' && (
-                  <Link to="/staff/check-in" className={link(pathname.startsWith('/staff'))}>
+                  <Link id="header-staff" to="/staff/check-in" className={link(pathname.startsWith('/staff'))}>
                     Soát vé
                   </Link>
                 )}
@@ -82,6 +85,7 @@ export default function RootLayout() {
                     {/* Wide screens: the name opens the account page (UC06). Narrower ones have no
                         room for the name and "Đăng xuất": "Tài khoản" opens the page, which signs out. */}
                     <Link
+                      id="header-profile-desktop"
                       to="/profile"
                       title={`Tài khoản: ${session.user.displayName}`}
                       aria-current={pathname === '/profile' ? 'page' : undefined}
@@ -90,6 +94,7 @@ export default function RootLayout() {
                       {session.user.displayName}
                     </Link>
                     <Link
+                      id="header-profile-compact"
                       to="/profile"
                       aria-label="Tài khoản"
                       aria-current={pathname === '/profile' ? 'page' : undefined}
@@ -108,6 +113,7 @@ export default function RootLayout() {
                   </span>
                 )}
                 <button
+                  id="header-logout"
                   type="button"
                   onClick={() => void signOut()}
                   className={`hover:text-screen ${session.user.role === 'CUSTOMER' ? 'hidden lg:inline' : ''}`}
@@ -116,7 +122,7 @@ export default function RootLayout() {
                 </button>
               </span>
             ) : (
-              <Link to="/login" aria-current={pathname === '/login' ? 'page' : undefined} className={link(pathname === '/login')}>
+              <Link id="header-login" to="/login" aria-current={pathname === '/login' ? 'page' : undefined} className={link(pathname === '/login')}>
                 Đăng nhập
               </Link>
             )}
@@ -147,7 +153,7 @@ export default function RootLayout() {
 function HeaderSearch() {
   const navigate = useNavigate()
   const [text, setText] = useState('')
-  const id = useId()
+  const id = 'header-search'
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -163,6 +169,7 @@ function HeaderSearch() {
       </label>
       <input
         id={id}
+        name="search"
         type="search"
         value={text}
         onChange={(e) => setText(e.target.value)}

@@ -203,7 +203,7 @@ export default function CheckInPage() {
     roomNamesByShowtimeIdRef.current = roomNamesByShowtimeId
   }, [showtimes, moviesById, roomsById, roomNamesByShowtimeId])
 
-  const manualInputId = useId()
+  const manualInputId = 'staff-manual-code'
   const historyRegionId = useId()
   const manualHelpId = `${manualInputId}-help`
   const manualErrorId = `${manualInputId}-error`
@@ -822,7 +822,7 @@ export default function CheckInPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+              <Button id="staff-showtime-open" variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
                 Đổi bộ lọc
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setShowtimesAttempt((n) => n + 1)}>
@@ -858,7 +858,7 @@ export default function CheckInPage() {
               <WindowHintBadge showtime={selectedShowtime} nowMs={nowMs} />
             </div>
 
-            <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+            <Button id="staff-showtime-open" variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
               Đổi suất chiếu
             </Button>
           </Panel>
@@ -909,6 +909,7 @@ export default function CheckInPage() {
                 <button
                   type="button"
                   aria-pressed={manualMode === 'admission'}
+                  id="staff-mode-admission"
                   onClick={() => setManualMode('admission')}
                   className={`rounded-control px-2.5 py-1 text-caption font-semibold transition-colors ${
                     manualMode === 'admission' ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
@@ -919,6 +920,7 @@ export default function CheckInPage() {
                 <button
                   type="button"
                   aria-pressed={manualMode === 'lookup'}
+                  id="staff-mode-lookup"
                   onClick={() => setManualMode('lookup')}
                   className={`rounded-control px-2.5 py-1 text-caption font-semibold transition-colors ${
                     manualMode === 'lookup' ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
@@ -934,6 +936,7 @@ export default function CheckInPage() {
                 <input
                   ref={manualInputRef}
                   id={manualInputId}
+                  name="ticketIdentifier"
                   type="text"
                   value={activeInputValue}
                   onChange={(e) => {
@@ -959,6 +962,7 @@ export default function CheckInPage() {
                   }`}
                 />
                 <Button
+                  id="staff-manual-submit"
                   type="submit"
                   variant="secondary"
                   className="h-11 shrink-0"
@@ -984,6 +988,7 @@ export default function CheckInPage() {
                   <button
                     type="button"
                     disabled={!selectedShowtime || decodingFile}
+                    id="staff-choose-qr-image"
                     onClick={() => qrFileTriggerRef.current?.()}
                     className="font-semibold text-screen hover:text-lamp disabled:cursor-not-allowed disabled:text-dust/60"
                   >
@@ -992,6 +997,7 @@ export default function CheckInPage() {
                   {activeInputValue.length > 0 && (
                     <button
                       type="button"
+                      id="staff-clear-manual-code"
                       disabled={activeLoading}
                       onClick={() => {
                         if (manualMode === 'admission') {
@@ -1066,6 +1072,7 @@ export default function CheckInPage() {
             size="sm"
             aria-expanded={historyExpanded}
             aria-controls={historyRegionId}
+            id="staff-history-toggle"
             onClick={() => setHistoryExpanded((v) => !v)}
           >
             {historyExpanded ? 'Thu gọn lịch sử' : 'Xem lịch sử phiên'}

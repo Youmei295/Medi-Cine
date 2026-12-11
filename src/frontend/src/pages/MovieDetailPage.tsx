@@ -158,6 +158,7 @@ function Showtimes({ movie, options, today }: { movie: MovieDetails; options: Sh
                 <li key={d.key} className="shrink-0">
                   <button
                     type="button"
+                    data-showtime-day={d.key}
                     aria-pressed={selected}
                     onClick={() =>
                       setParams(
@@ -238,6 +239,10 @@ function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: stri
 
   return (
     <Link
+      data-showtime-time={time}
+      data-showtime-date={dateKey(showtime.startsAt)}
+      data-showtime-format={showtime.format}
+      data-showtime-room={roomName}
       to={`/showtimes/${showtime.id}/seats`}
       aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}${roomName ? `, ${roomName}` : ''}, còn ${availableSeats} ghế trống`}
       className="flex min-w-32 max-w-52 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"

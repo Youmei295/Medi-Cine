@@ -65,10 +65,12 @@ export function DataTable<T>({ columns, rows, rowKey, caption }: DataTableProps<
 }
 
 export function CursorPagination({
+  buttonId,
   hasMore,
   loading,
   onLoadMore,
 }: {
+  buttonId?: string
   hasMore: boolean
   loading: boolean
   onLoadMore: () => void
@@ -76,7 +78,7 @@ export function CursorPagination({
   if (!hasMore) return null
   return (
     <div className="mt-5 flex justify-center">
-      <Button variant="secondary" busy={loading} busyLabel="Đang tải thêm…" onClick={onLoadMore}>
+      <Button id={buttonId} variant="secondary" busy={loading} busyLabel="Đang tải thêm…" onClick={onLoadMore}>
         Tải thêm
       </Button>
     </div>

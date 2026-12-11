@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import type { User } from '../types/api'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
@@ -100,7 +100,7 @@ function Profile() {
         </Panel>
       </div>
       <div className="mt-8 border-t border-aisle pt-6">
-        <Button variant="secondary" onClick={() => void signOut()}>
+        <Button id="profile-logout" variant="secondary" onClick={() => void signOut()}>
           Đăng xuất
         </Button>
       </div>
@@ -110,7 +110,7 @@ function Profile() {
 
 function NameForm({ user, onSaved }: { user: User; onSaved: (user: User) => void }) {
   const { verifySession } = useSession()
-  const id = useId()
+  const id = 'profile-display-name'
   const inputRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(user.displayName)
   const [error, setError] = useState<string | null>(null)
@@ -165,6 +165,7 @@ function NameForm({ user, onSaved }: { user: User; onSaved: (user: User) => void
     <form onSubmit={onSubmit} noValidate className="mt-6 border-t border-aisle pt-6">
       <Field id={id} label="Tên hiển thị" hint={`Tối đa ${MAX_NAME} ký tự.`} error={error ?? undefined}>
         <Input
+          name="displayName"
           ref={inputRef}
           type="text"
           autoComplete="name"
@@ -177,7 +178,7 @@ function NameForm({ user, onSaved }: { user: User; onSaved: (user: User) => void
           }}
         />
       </Field>
-      <Button type="submit" busy={busy} busyLabel="Đang lưu…" className="mt-5">
+      <Button id="profile-save-name" type="submit" busy={busy} busyLabel="Đang lưu…" className="mt-5">
         Lưu tên
       </Button>
       {result &&
@@ -209,7 +210,11 @@ function passwordFieldErrors(details: { field: string; reason: string }[]): Part
 function PasswordForm() {
   const navigate = useNavigate()
   const { verifySession } = useSession()
-  const ids = { currentPassword: useId(), newPassword: useId(), confirmPassword: useId() }
+  const ids = {
+    currentPassword: 'profile-current-password',
+    newPassword: 'profile-new-password',
+    confirmPassword: 'profile-confirm-password',
+  }
   const refs = {
     currentPassword: useRef<HTMLInputElement>(null),
     newPassword: useRef<HTMLInputElement>(null),
@@ -297,6 +302,7 @@ function PasswordForm() {
   const field = (name: PasswordField, label: string, autoComplete: string, hint?: string) => (
     <Field id={ids[name]} label={label} hint={hint} error={errors[name]}>
       <Input
+        name={name}
         ref={refs[name]}
         type="password"
         autoComplete={autoComplete}
@@ -317,7 +323,7 @@ function PasswordForm() {
       <p className="mt-5 text-pretty text-caption text-dust">
         Đổi mật khẩu xong, bạn được đăng xuất khỏi mọi thiết bị và cần đăng nhập lại bằng mật khẩu mới.
       </p>
-      <Button type="submit" busy={busy} busyLabel="Đang đổi mật khẩu…" className="mt-5">
+      <Button id="profile-change-password" type="submit" busy={busy} busyLabel="Đang đổi mật khẩu…" className="mt-5">
         Đổi mật khẩu
       </Button>
       {formError && <Notice tone="error" title={formError} className="mt-5" />}

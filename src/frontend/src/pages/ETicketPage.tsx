@@ -488,6 +488,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
                 <button
                   type="button"
                   aria-pressed={activeSeatFilter === null}
+                  id="tickets-show-all"
                   onClick={() => setSelectedTicketId(null)}
                   className={`rounded-control border px-3.5 py-2 text-caption font-semibold transition-colors ${
                     activeSeatFilter === null
@@ -504,6 +505,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
                       key={ticket.id}
                       type="button"
                       aria-pressed={selected}
+                      data-ticket-filter-seat={ticket.seatLabel}
                       onClick={() => setSelectedTicketId(ticket.id)}
                       className={`tabular rounded-control border px-3.5 py-2 text-caption font-semibold transition-colors ${
                         selected

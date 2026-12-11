@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { loginApi, registerCustomerApi } from '../api/auth'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
@@ -103,6 +103,7 @@ export default function LoginPage() {
                 {(['login', 'register'] as const).map((m) => (
                   <button
                     key={m}
+                    id={`login-tab-${m}`}
                     type="button"
                     aria-pressed={mode === m}
                     onClick={() => switchMode(m)}
@@ -158,7 +159,7 @@ function AuthForm({
   const focusSummary = useRef(false)
   const registerRetryRef = useRef<{ inputKey: string; key: string } | null>(null)
   const registeredRef = useRef<string | null>(null)
-  const ids = { displayName: useId(), email: useId(), password: useId() }
+  const ids = { displayName: 'login-display-name', email: 'login-email', password: 'login-password' }
   const register = mode === 'register'
 
   useLayoutEffect(() => {
@@ -310,11 +311,11 @@ function AuthForm({
       <div className="grid gap-5">
         {register && (
           <Field id={ids.displayName} label="Họ tên" error={errors.displayName}>
-            <Input type="text" autoComplete="name" maxLength={100} value={values.displayName} onChange={(e) => set('displayName')(e.target.value)} />
+            <Input name="displayName" type="text" autoComplete="name" maxLength={100} value={values.displayName} onChange={(e) => set('displayName')(e.target.value)} />
           </Field>
         )}
         <Field id={ids.email} label="Email" error={errors.email}>
-          <Input type="email" autoComplete="email" inputMode="email" maxLength={254} value={values.email} onChange={(e) => set('email')(e.target.value)} />
+          <Input name="email" type="email" autoComplete="email" inputMode="email" maxLength={254} value={values.email} onChange={(e) => set('email')(e.target.value)} />
         </Field>
         <Field
           id={ids.password}
@@ -323,6 +324,7 @@ function AuthForm({
           error={errors.password}
         >
           <Input
+            name="password"
             type="password"
             autoComplete={register ? 'new-password' : 'current-password'}
             maxLength={128}
@@ -333,6 +335,7 @@ function AuthForm({
       </div>
 
       <Button
+        id="login-submit"
         type="submit"
         busy={busy}
         busyLabel={register ? 'Đang tạo tài khoản…' : 'Đang đăng nhập…'}

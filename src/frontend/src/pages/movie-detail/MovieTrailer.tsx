@@ -24,7 +24,7 @@ export default function MovieTrailer({ title, trailerUrl }: { title: string; tra
   const videoId = getYouTubeVideoId(url)
   if (!videoId) {
     return (
-      <a href={url.href} target="_blank" rel="noreferrer" className={`mt-5 inline-block ${LINK_STYLE}`}>
+      <a id="movie-trailer-open" href={url.href} target="_blank" rel="noreferrer" className={`mt-5 inline-block ${LINK_STYLE}`}>
         Xem trailer (mở trang mới)
       </a>
     )
@@ -33,6 +33,7 @@ export default function MovieTrailer({ title, trailerUrl }: { title: string; tra
   return (
     <>
       <button
+        id="movie-trailer-open"
         type="button"
         aria-haspopup="dialog"
         onClick={() => {
@@ -57,6 +58,7 @@ export default function MovieTrailer({ title, trailerUrl }: { title: string; tra
         {/* A visible close control: touch screens have no Escape key, and the backdrop is easy to miss. */}
         <div className="flex justify-end pb-2">
           <button
+            id="movie-trailer-close"
             type="button"
             onClick={() => dialogRef.current?.close()}
             className="inline-flex min-h-11 items-center gap-2 rounded-control border border-seat-line bg-house px-4 font-semibold text-screen transition-colors duration-150 hover:border-lamp"

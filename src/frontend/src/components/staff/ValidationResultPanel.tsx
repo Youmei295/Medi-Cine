@@ -324,6 +324,7 @@ function ValidationResultContent({
           <Button
             variant="primary"
             disabled={!hasSelectedShowtime}
+            id="staff-check-admission"
             onClick={() => onCheckAdmission(lookup.ticketId)}
           >
             Kiểm tra điều kiện vào rạp
@@ -447,6 +448,7 @@ function ValidationResultContent({
             <Button
               variant="primary"
               busy={confirmState?.busy ?? false}
+              id="staff-confirm-admission"
               busyLabel="Đang ghi nhận vào rạp…"
               onClick={onConfirm}
             >
@@ -457,6 +459,7 @@ function ValidationResultContent({
             <Button
               variant="primary"
               busy={confirmState?.busy ?? false}
+              id="staff-retry-admission"
               busyLabel="Đang thử lại xác nhận…"
               onClick={onConfirm}
             >

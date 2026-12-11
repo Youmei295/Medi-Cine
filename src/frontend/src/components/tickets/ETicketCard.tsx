@@ -312,7 +312,7 @@ export function ETicketCard({
   const codeLabelId = `ticket-code-${ticket.id}`
 
   return (
-    <div className="animate-list-in min-w-0 space-y-5">
+    <div data-ticket-seat={ticket.seatLabel} className="animate-list-in min-w-0 space-y-5">
       <article
         aria-labelledby={headingId}
         className="relative grid min-w-0 rounded-panel border border-seat-line bg-wall md:grid-cols-[minmax(0,1fr)_18rem]"
@@ -538,6 +538,8 @@ export function ETicketCard({
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
+          id={totalCount === undefined ? "ticket-download-pdf" : undefined}
+          data-ticket-action="download"
           variant={totalCount !== undefined && totalCount > 1 ? 'secondary' : 'primary'}
           busy={downloadingPdf}
           busyLabel="Đang tải vé PDF…"
@@ -545,19 +547,21 @@ export function ETicketCard({
         >
           Tải vé PDF
         </Button>
-        <Button variant="secondary" onClick={handleAddToCalendar}>
+        <Button data-ticket-action="calendar" variant="secondary" onClick={handleAddToCalendar}>
           Thêm vào lịch
         </Button>
         <Button
           variant="secondary"
           busy={refreshingTicket}
           busyLabel="Đang cập nhật…"
+          data-ticket-action="refresh"
           onClick={() => void handleRefreshTicket()}
         >
           Cập nhật trạng thái
         </Button>
         {showStandaloneLink && (
           <Link
+            data-ticket-action="open"
             to={`/tickets/${encodeURIComponent(ticket.id)}`}
             className="ml-1 text-caption font-medium text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp"
           >

@@ -496,16 +496,17 @@ export default function SeatSelectionPage() {
                   </div>
                   {hold ? (
                     <div className="flex shrink-0 gap-2">
-                      <button type="button" onClick={onRelease} disabled={busy} aria-label="Bỏ giữ ghế" className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control border border-seat-line px-3 py-3 text-screen disabled:opacity-60">
+                      <button id="seats-release-compact" type="button" onClick={onRelease} disabled={busy} aria-label="Bỏ giữ ghế" className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control border border-seat-line px-3 py-3 text-screen disabled:opacity-60">
                         Bỏ giữ
                       </button>
-                      <button type="button" onClick={() => navigate(`/checkout?holdId=${encodeURIComponent(hold.id)}&showtimeId=${encodeURIComponent(showtimeId)}`)} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control bg-lamp px-4 py-3 font-semibold text-house">
+                      <button id="seats-continue-compact" type="button" onClick={() => navigate(`/checkout?holdId=${encodeURIComponent(hold.id)}&showtimeId=${encodeURIComponent(showtimeId)}`)} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control bg-lamp px-4 py-3 font-semibold text-house">
                         Tiếp tục
                       </button>
                     </div>
                   ) : (
                     <button
                       type="button"
+                      id="seats-hold-compact"
                       onClick={onHold}
                       disabled={chosen.length === 0 || busy}
                       aria-busy={busy || undefined}
@@ -571,6 +572,7 @@ export default function SeatSelectionPage() {
                       </p>
                       <button
                         type="button"
+                        id="seats-continue"
                         onClick={() => navigate(`/checkout?holdId=${encodeURIComponent(hold.id)}&showtimeId=${encodeURIComponent(showtimeId)}`)}
                         className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-4 w-full rounded-control bg-lamp px-5 py-3 font-semibold text-house"
                       >
@@ -578,6 +580,7 @@ export default function SeatSelectionPage() {
                       </button>
                       <button
                         type="button"
+                        id="seats-release"
                         onClick={onRelease}
                         disabled={busy}
                         className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-2 w-full rounded-control border border-seat-line px-5 py-3 text-screen disabled:opacity-60"
@@ -588,6 +591,7 @@ export default function SeatSelectionPage() {
                   ) : (
                     <button
                       type="button"
+                      id="seats-hold"
                       onClick={onHold}
                       disabled={chosen.length === 0 || busy}
                       aria-busy={busy || undefined}
