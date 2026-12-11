@@ -393,7 +393,7 @@ export default function SeatSelectionPage() {
           return
         }
       }
-      setNotice({ tone: 'error', text: 'Chưa bỏ giữ được ghế. Vui lòng thử lại.' })
+      setNotice({ tone: 'error', text: 'Chưa bỏ giữ được ghế. Kiểm tra kết nối rồi bấm "Bỏ giữ ghế" lần nữa.' })
     } finally {
       setBusy(false)
     }

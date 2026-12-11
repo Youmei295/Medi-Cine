@@ -636,7 +636,7 @@ function Review({
           Ghế <span className="tabular text-screen">{quote.items.map((i) => i.seatLabel).join(', ')}</span> sẽ được trả lại để
           người khác có thể chọn. Bạn sẽ chọn lại ghế ở bước trước.
         </p>
-        {releaseFailure && <p role="alert" className="mt-2 text-velvet">Chưa bỏ giữ được ghế. Vui lòng thử lại.</p>}
+        {releaseFailure && <p role="alert" className="mt-2 text-velvet">Chưa bỏ giữ được ghế. Kiểm tra kết nối rồi bấm "Bỏ giữ ghế" lần nữa.</p>}
         <div className="mt-6 flex flex-wrap justify-end gap-3">
           <button id="checkout-release-cancel" type="button" autoFocus onClick={() => dialogRef.current?.close()} className="rounded-control border border-seat-line px-5 py-3 text-screen hover:border-lamp">
             Ở lại trang này
