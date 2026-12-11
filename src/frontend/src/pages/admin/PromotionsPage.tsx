@@ -80,7 +80,9 @@ export default function PromotionsPage() {
     </> },
     { key: 'period', header: 'Hiệu lực', render: (p) => <>{formatDate(p.startsAt)} {formatTime(p.startsAt)}<p>đến {formatDate(p.endsAt)} {formatTime(p.endsAt)}</p></> },
     { key: 'scope', header: 'Điều kiện', render: scopeSummary },
-    { key: 'status', header: 'Trạng thái', render: (p) => <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} labelOverride={p.active ? 'Hoạt động' : 'Ngừng'} /> },
+    { key: 'status', header: 'Trạng thái', render: (p) => (
+      <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} labelOverride={p.active ? 'Hoạt động' : 'Ngừng'} className="whitespace-nowrap" />
+    ) },
     { key: 'actions', header: 'Thao tác', render: (p) => <div className="flex gap-2">
       <Button data-row-action="edit" variant="secondary" size="sm" aria-label={'Sửa mã ' + p.code} onClick={() => { setEditor(p); setFeedback(null) }}>Sửa</Button>
       {p.active && <Button data-row-action="deactivate" variant="ghost" size="sm" aria-label={'Ngừng mã ' + p.code} onClick={() => {

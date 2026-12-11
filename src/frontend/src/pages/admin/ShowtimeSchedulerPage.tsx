@@ -929,7 +929,7 @@ export default function ShowtimeSchedulerPage() {
       )}
 
       <Panel compact>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:items-end xl:grid-cols-6">
           <Field id={roomFilterId} label="Phòng chiếu">
             <Select name="roomId" value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)}>
               <option value="">Tất cả phòng</option>
