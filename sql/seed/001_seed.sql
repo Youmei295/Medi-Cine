@@ -138,10 +138,14 @@ ON CONFLICT (seat_type_id, category) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('price_rules', 'id'), GREATEST((SELECT MAX(id) FROM price_rules), 1));
 
--- Two non-overlapping future ACTIVE showtimes in Room A (15-min cleaning interval),
--- anchored to UTC midnight + 2 days so re-seeding always yields upcoming slots.
-WITH base_day AS (
-  SELECT (date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') + interval '2 days' AS d
+-- Two non-overlapping future ACTIVE showtimes in Room A (15-min cleaning interval).
+-- Room A's evening slots on Dec 11-13 are reserved for the fixed web demo in 005.
+WITH target_day AS (
+  SELECT (now() AT TIME ZONE 'UTC')::date + 2 AS day
+), base_day AS (
+  SELECT (CASE WHEN day BETWEEN date '2026-12-11' AND date '2026-12-13'
+               THEN date '2026-12-14' ELSE day END)::timestamp AT TIME ZONE 'UTC' AS d
+  FROM target_day
 )
 INSERT INTO showtimes (
   id, movie_id, room_id, start_time, end_time,
