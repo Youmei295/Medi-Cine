@@ -49,6 +49,8 @@ WHERE ss.seat_id = s.id
   AND s.label IN ('A3', 'A4');
 
 -- 2) Immutable quotes for each hold
+BEGIN;
+
 INSERT INTO quotes (
   id, hold_id, showtime_id, promotion_id, promotion_code,
   pricing_version, promotion_version,
@@ -85,6 +87,62 @@ ON CONFLICT (id) DO UPDATE SET
 
 SELECT setval(pg_get_serial_sequence('quotes', 'id'), GREATEST((SELECT MAX(id) FROM quotes), 1));
 
+UPDATE quotes q
+SET snapshot = jsonb_build_object(
+  'id', q.public_id, 'holdId', h.public_id, 'showtimeId', sh.public_id,
+  'movieId', m.public_id, 'movieTitle', m.title, 'roomId', r.public_id, 'roomName', r.name,
+  'startsAt', to_char(sh.start_time AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+  'items', jsonb_build_array(jsonb_build_object(
+    'seatId', s.public_id, 'seatLabel', s.label, 'seatType', st.name,
+    'unitPrice', q.subtotal, 'discount', q.discount_amount, 'payable', q.total_amount
+  )),
+  'subtotal', q.subtotal, 'discount', q.discount_amount, 'total', q.total_amount,
+  'currency', q.currency, 'promotionCode', q.promotion_code,
+  'pricingVersion', q.pricing_version, 'promotionVersion', q.promotion_version,
+  'serverTime', to_char(q.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+  'expiresAt', to_char(q.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+  'remainingSeconds', LEAST(3600, GREATEST(0, floor(extract(epoch FROM q.expires_at - q.created_at))))
+)
+FROM seat_holds h
+JOIN showtimes sh ON sh.id = h.showtime_id
+JOIN movies m ON m.id = sh.movie_id
+JOIN rooms r ON r.id = sh.room_id
+JOIN showtime_seats ss ON ss.showtime_id = sh.id
+JOIN seats s ON s.id = ss.seat_id
+JOIN seat_types st ON st.id = s.seat_type_id
+WHERE q.id BETWEEN 1 AND 4 AND q.hold_id = h.id AND q.showtime_id = sh.id
+  AND s.label = q.snapshot->>'seatLabel' AND s.retired_at IS NULL;
+
+-- Upgrade only recognized seed snapshots, with every monetary and identity field
+-- checked before the repair. The rolling fixtures can refresh their display context.
+-- The named trigger is restored in the same transaction before the normal upsert.
+LOCK TABLE bookings IN ACCESS EXCLUSIVE MODE;
+CREATE TEMP TABLE _seed_booking_snapshot_repairs ON COMMIT DROP AS
+SELECT b.id, q.snapshot
+FROM bookings b
+JOIN quotes q ON q.id = b.quote_id AND q.id = b.id AND q.hold_id = b.hold_id
+CROSS JOIN (VALUES (ARRAY['movieTitle', 'roomName', 'startsAt', 'serverTime', 'expiresAt', 'remainingSeconds']))
+  AS fixture_fields(keys)
+WHERE b.id BETWEEN 1 AND 4 AND b.user_id = 1 AND b.promotion_id IS NOT DISTINCT FROM q.promotion_id
+  AND (b.subtotal, b.discount_amount, b.total_amount) = (q.subtotal, q.discount_amount, q.total_amount)
+  AND q.snapshot ? 'items' AND b.quote_snapshot <> q.snapshot
+  AND (
+    b.quote_snapshot = jsonb_build_object('seatLabel', q.snapshot#>>'{items,0,seatLabel}',
+      'subtotal', b.subtotal, 'discount', b.discount_amount, 'total', b.total_amount)
+    OR b.quote_snapshot - fixture_fields.keys = q.snapshot - fixture_fields.keys
+  );
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM _seed_booking_snapshot_repairs) THEN
+    ALTER TABLE bookings DISABLE TRIGGER booking_price_snapshot_immutable;
+    UPDATE bookings b SET quote_snapshot = repair.snapshot
+    FROM _seed_booking_snapshot_repairs repair WHERE b.id = repair.id;
+    ALTER TABLE bookings ENABLE TRIGGER booking_price_snapshot_immutable;
+  END IF;
+END;
+$$;
+
 -- 3) Bookings matching the 4 payment states
 INSERT INTO bookings (
   id, user_id, promotion_id, hold_id, quote_id, quote_snapshot,
@@ -92,40 +150,31 @@ INSERT INTO bookings (
   failure_reason, ticket_issuance_status, resolution_status, created_at, expires_at
 )
 OVERRIDING SYSTEM VALUE
-VALUES
-  (1, 1, NULL, 1, 1,
-   '{"seatLabel":"A1","subtotal":65000,"discount":0,"total":65000}'::jsonb,
-   65000,  0,    65000,  'PENDING', NULL,               'NOT_REQUESTED', 'NONE',
-   now() - interval '2 minutes', now() + interval '24 hours'),
-  (2, 1, 1,    2, 2,
-   '{"seatLabel":"A2","subtotal":65000,"discount":6500,"total":58500}'::jsonb,
-   65000,  6500, 58500,  'SUCCESS', NULL,               'READY',         'NONE',
-   now() - interval '2 hours',   now() - interval '110 minutes'),
-  (3, 1, NULL, 3, 3,
-   '{"seatLabel":"A3","subtotal":100000,"discount":0,"total":100000}'::jsonb,
-   100000, 0,    100000, 'FAILED',  'PAYMENT_DECLINED', 'NOT_REQUESTED', 'NONE',
-   now() - interval '3 hours',   now() - interval '170 minutes'),
-  (4, 1, NULL, 4, 4,
-   '{"seatLabel":"A4","subtotal":100000,"discount":0,"total":100000}'::jsonb,
-   100000, 0,    100000, 'EXPIRED', 'HOLD_EXPIRED',     'NOT_REQUESTED', 'REQUIRED',
-   now() - interval '4 hours',   now() - interval '230 minutes')
+SELECT q.id, h.user_id, q.promotion_id, h.id, q.id, q.snapshot,
+  q.subtotal, q.discount_amount, q.total_amount, v.status, v.failure_reason,
+  v.ticket_issuance_status, v.resolution_status, q.created_at, h.expires_at
+FROM (VALUES
+  (1, 'PENDING', NULL,               'NOT_REQUESTED', 'NONE'),
+  (2, 'SUCCESS', NULL,               'READY',         'NONE'),
+  (3, 'FAILED',  'PAYMENT_DECLINED', 'NOT_REQUESTED', 'NONE'),
+  (4, 'EXPIRED', 'HOLD_EXPIRED',     'NOT_REQUESTED', 'REQUIRED')
+) AS v(quote_id, status, failure_reason, ticket_issuance_status, resolution_status)
+JOIN quotes q ON q.id = v.quote_id
+JOIN seat_holds h ON h.id = q.hold_id
+WHERE q.snapshot ? 'items'
 ON CONFLICT (id) DO UPDATE SET
-  user_id                = EXCLUDED.user_id,
-  promotion_id           = EXCLUDED.promotion_id,
-  hold_id                = EXCLUDED.hold_id,
-  quote_id               = EXCLUDED.quote_id,
-  quote_snapshot         = EXCLUDED.quote_snapshot,
-  subtotal               = EXCLUDED.subtotal,
-  discount_amount        = EXCLUDED.discount_amount,
-  total_amount           = EXCLUDED.total_amount,
   status                 = EXCLUDED.status,
   failure_reason         = EXCLUDED.failure_reason,
   ticket_issuance_status = EXCLUDED.ticket_issuance_status,
   resolution_status      = EXCLUDED.resolution_status,
   created_at             = EXCLUDED.created_at,
-  expires_at             = EXCLUDED.expires_at;
+  expires_at             = EXCLUDED.expires_at
+WHERE bookings.user_id = EXCLUDED.user_id AND bookings.hold_id = EXCLUDED.hold_id
+  AND bookings.quote_id = EXCLUDED.quote_id AND bookings.quote_snapshot = EXCLUDED.quote_snapshot;
 
 SELECT setval(pg_get_serial_sequence('bookings', 'id'), GREATEST((SELECT MAX(id) FROM bookings), 1));
+
+COMMIT;
 
 -- 4) Booking items (A1/A2 ACTIVE, A3/A4 RELEASED)
 INSERT INTO booking_items (id, booking_id, showtime_seat_id, unit_price, discount_amount, price, status)
