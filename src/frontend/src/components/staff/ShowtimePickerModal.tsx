@@ -16,6 +16,14 @@ import {
 const FORMATS: ScreenFormat[] = ['2D', '3D', 'IMAX']
 const WINDOW_BEFORE_MS = 30 * 60_000
 const WINDOW_AFTER_MS = 15 * 60_000
+export const MISSING_SHOWTIME_MOVIE_TITLE = 'Chưa có thông tin tên phim'
+
+// oxlint-disable-next-line react/only-export-components -- The page and picker present the same movie title.
+export function getShowtimeMovieTitle(
+  showtime: Showtime, moviesById: Map<string, Movie>, ticketMovieTitles: Map<string, string>,
+): string | undefined {
+  return moviesById.get(showtime.movieId)?.title.trim() || ticketMovieTitles.get(showtime.id)
+}
 
 type WindowHintKind = 'open' | 'upcoming' | 'closed' | 'blocked'
 
@@ -96,6 +104,7 @@ export interface ShowtimePickerModalProps {
   nextCursor: string | null
   selectedShowtimeId: string | null
   moviesById: Map<string, Movie>
+  ticketMovieTitles: Map<string, string>
   roomsById: Map<string, string>
   roomNamesByShowtimeId: Map<string, string>
   nowMs: number
@@ -128,6 +137,7 @@ export function ShowtimePickerModal({
   nextCursor,
   selectedShowtimeId,
   moviesById,
+  ticketMovieTitles,
   roomsById,
   roomNamesByShowtimeId,
   nowMs,
@@ -268,7 +278,8 @@ export function ShowtimePickerModal({
             <div className="grid gap-3 sm:grid-cols-2">
               {showtimes.map((showtime) => {
                 const isSelected = selectedShowtimeId === showtime.id
-                const movieTitle = moviesById.get(showtime.movieId)?.title.trim() || 'Phim chưa có tên'
+                const movieTitle = getShowtimeMovieTitle(showtime, moviesById, ticketMovieTitles)
+                const movieLabel = movieTitle ?? MISSING_SHOWTIME_MOVIE_TITLE
                 const roomName = getShowtimeRoomName(showtime, roomNamesByShowtimeId, roomsById)
 
                 return (
@@ -289,8 +300,8 @@ export function ShowtimePickerModal({
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="min-w-0 flex-1 truncate font-semibold text-screen" title={movieTitle}>
-                        {movieTitle}
+                      <p className="min-w-0 flex-1 truncate font-semibold text-screen" title={movieLabel}>
+                        {movieLabel}
                       </p>
                       <span className="shrink-0 rounded-control border border-seat-line px-2 py-0.5 text-caption font-semibold text-screen">
                         {showtime.format}

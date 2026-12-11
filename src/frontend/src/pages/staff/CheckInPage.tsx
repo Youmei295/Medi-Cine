@@ -17,6 +17,8 @@ import {
 import { QrScannerView, type CameraStatus } from '../../components/staff/QrScannerView'
 import {
   getShowtimeRoomName,
+  getShowtimeMovieTitle,
+  MISSING_SHOWTIME_MOVIE_TITLE,
   ShowtimePickerModal,
   WindowHintBadge,
 } from '../../components/staff/ShowtimePickerModal'
@@ -84,6 +86,24 @@ function isShowtimeInOpenWindow(showtime: Showtime, nowMs: number): boolean {
   return diffMs >= -WINDOW_BEFORE_MS && diffMs < WINDOW_AFTER_MS
 }
 
+function isRelevantForAdmission(showtime: Showtime, nowMs: number): boolean {
+  return showtime.status !== 'COMPLETED' && Date.parse(showtime.startsAt) + WINDOW_AFTER_MS > nowMs
+}
+
+async function loadAdmissionShowtimes(
+  filters: Parameters<typeof listAdmissionShowtimesApi>[0],
+  signal: AbortSignal,
+) {
+  let page = await listAdmissionShowtimesApi(filters, signal)
+  if (filters?.date) return page
+  const now = Date.now()
+  // The API sorts by start time. Advance past fully historical pages before showing the default list.
+  while (page.nextCursor && !page.items.some((showtime) => isRelevantForAdmission(showtime, now))) {
+    page = await listAdmissionShowtimesApi({ ...filters, cursor: page.nextCursor }, signal)
+  }
+  return page
+}
+
 function pickInitialShowtime(items: Showtime[], nowMs: number): Showtime | null {
   if (items.length === 0) return null
   const inWindow = items.find((s) => isShowtimeInOpenWindow(s, nowMs))
@@ -148,6 +168,7 @@ export default function CheckInPage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [showtimesError, setShowtimesError] = useState<string | null>(null)
   const [moviesById, setMoviesById] = useState<Map<string, Movie>>(() => new Map())
+  const [ticketMovieTitles, setTicketMovieTitles] = useState<Map<string, string>>(() => new Map())
   const [roomsById, setRoomsById] = useState<Map<string, string>>(() => new Map())
   const [roomNamesByShowtimeId, setRoomNamesByShowtimeId] = useState<Map<string, string>>(() => new Map())
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -193,15 +214,17 @@ export default function CheckInPage() {
 
   const showtimesRef = useRef<Showtime[]>(showtimes)
   const moviesByIdRef = useRef<Map<string, Movie>>(moviesById)
+  const ticketMovieTitlesRef = useRef(ticketMovieTitles)
   const roomsByIdRef = useRef<Map<string, string>>(roomsById)
   const roomNamesByShowtimeIdRef = useRef<Map<string, string>>(roomNamesByShowtimeId)
 
   useEffect(() => {
     showtimesRef.current = showtimes
     moviesByIdRef.current = moviesById
+    ticketMovieTitlesRef.current = ticketMovieTitles
     roomsByIdRef.current = roomsById
     roomNamesByShowtimeIdRef.current = roomNamesByShowtimeId
-  }, [showtimes, moviesById, roomsById, roomNamesByShowtimeId])
+  }, [showtimes, moviesById, ticketMovieTitles, roomsById, roomNamesByShowtimeId])
 
   const manualInputId = 'staff-manual-code'
   const historyRegionId = useId()
@@ -249,7 +272,7 @@ export default function CheckInPage() {
     const controller = new AbortController()
     loadMoreControllerRef.current?.abort()
 
-    const loadShowtimes = listAdmissionShowtimesApi(
+    const loadShowtimes = loadAdmissionShowtimes(
       {
         limit: SHOWTIME_PAGE_SIZE,
         date: dateFilter || undefined,
@@ -276,12 +299,13 @@ export default function CheckInPage() {
         })
 
         setSelectedShowtime((prev) => {
+          const candidates = dateFilter ? page.items : page.items.filter((s) => isRelevantForAdmission(s, fetchedAt))
           if (prev) {
-            const refreshed = page.items.find((s) => s.id === prev.id)
+            const refreshed = candidates.find((s) => s.id === prev.id)
             if (refreshed) return refreshed
             if (hasUserSelectedShowtimeRef.current) return prev
           }
-          return pickInitialShowtime(page.items, fetchedAt)
+          return pickInitialShowtime(candidates, fetchedAt)
         })
         setLoadedQueryKey(queryKey)
       })
@@ -294,8 +318,15 @@ export default function CheckInPage() {
     return () => controller.abort()
   }, [dateFilter, formatFilter, showtimesAttempt, queryKey])
 
-  const learnRoomFromTicket = useCallback((ticket: TicketLookup | null) => {
-    if (!ticket || !ticket.roomName) return
+  const learnShowtimeFromTicket = useCallback((ticket: TicketLookup | null) => {
+    if (!ticket) return
+    const title = ticket.movieTitle.trim()
+    if (title) {
+      setTicketMovieTitles((prev) =>
+        prev.get(ticket.showtimeId) === title ? prev : new Map(prev).set(ticket.showtimeId, title),
+      )
+    }
+    if (!ticket.roomName) return
     setRoomNamesByShowtimeId((prev) => {
       if (prev.get(ticket.showtimeId) === ticket.roomName) return prev
       const next = new Map(prev)
@@ -317,7 +348,7 @@ export default function CheckInPage() {
   const getShowtimeSummary = useCallback((showtimeId: string): string => {
     const found = showtimesRef.current.find((s) => s.id === showtimeId)
     if (!found) return 'Suất chiếu chưa có thông tin'
-    const title = moviesByIdRef.current.get(found.movieId)?.title.trim() || 'Phim chưa có tên'
+    const title = getShowtimeMovieTitle(found, moviesByIdRef.current, ticketMovieTitlesRef.current) ?? MISSING_SHOWTIME_MOVIE_TITLE
     const room = getShowtimeRoomName(found, roomNamesByShowtimeIdRef.current, roomsByIdRef.current)
     return room
       ? `${title}, ${formatTime(found.startsAt)}, ${room}`
@@ -327,7 +358,7 @@ export default function CheckInPage() {
   const getMovieLabel = useCallback((showtimeId: string): string => {
     const found = showtimesRef.current.find((s) => s.id === showtimeId)
     if (!found) return 'Suất chiếu chưa có thông tin'
-    return moviesByIdRef.current.get(found.movieId)?.title.trim() || 'Phim chưa có tên'
+    return getShowtimeMovieTitle(found, moviesByIdRef.current, ticketMovieTitlesRef.current) ?? MISSING_SHOWTIME_MOVIE_TITLE
   }, [])
 
   const focusManualInput = useCallback(() => {
@@ -344,7 +375,7 @@ export default function CheckInPage() {
     setLoadingMore(true)
     setShowtimesError(null)
     try {
-      const page = await listAdmissionShowtimesApi(
+      const page = await loadAdmissionShowtimes(
         {
           limit: SHOWTIME_PAGE_SIZE,
           cursor: nextCursor,
@@ -401,7 +432,7 @@ export default function CheckInPage() {
           controller.signal,
         )
         if (controller.signal.aborted) return
-        learnRoomFromTicket(preview.ticket)
+        learnShowtimeFromTicket(preview.ticket)
         setPreviewData(preview)
         if (preview.result === 'VALID') {
           const nextAttemptId = generateAdmissionAttemptId()
@@ -433,7 +464,7 @@ export default function CheckInPage() {
         }
       }
     },
-    [getShowtimeSummary, learnRoomFromTicket],
+    [getShowtimeSummary, learnShowtimeFromTicket],
   )
 
   const handleQrDetected = useCallback(
@@ -550,7 +581,7 @@ export default function CheckInPage() {
       try {
         const ticket = await lookupTicketApi({ ticketIdentifier: trimmed }, controller.signal)
         if (controller.signal.aborted) return
-        learnRoomFromTicket(ticket)
+        learnShowtimeFromTicket(ticket)
         setLookupData(ticket)
       } catch (err) {
         if (controller.signal.aborted) return
@@ -561,7 +592,7 @@ export default function CheckInPage() {
         }
       }
     },
-    [learnRoomFromTicket],
+    [learnShowtimeFromTicket],
   )
 
   const handleResetLookup = useCallback(() => {
@@ -661,7 +692,7 @@ export default function CheckInPage() {
   const hasFilters = Boolean(dateFilter || formatFilter)
 
   const selectedMovieTitle = selectedShowtime
-    ? moviesById.get(selectedShowtime.movieId)?.title.trim() || 'Phim chưa có tên'
+    ? getShowtimeMovieTitle(selectedShowtime, moviesById, ticketMovieTitles) ?? MISSING_SHOWTIME_MOVIE_TITLE
     : null
   const selectedRoomLabel = selectedShowtime
     ? getShowtimeRoomName(selectedShowtime, roomNamesByShowtimeId, roomsById)
@@ -1110,13 +1141,14 @@ export default function CheckInPage() {
       <ShowtimePickerModal
         open={pickerOpen}
         onClose={handleClosePicker}
-        showtimes={showtimes}
+        showtimes={dateFilter ? showtimes : showtimes.filter((s) => isRelevantForAdmission(s, nowMs))}
         loading={showtimesLoading}
         loadingMore={loadingMore}
         error={showtimesError}
         nextCursor={nextCursor}
         selectedShowtimeId={selectedShowtime?.id ?? null}
         moviesById={moviesById}
+        ticketMovieTitles={ticketMovieTitles}
         roomsById={roomsById}
         roomNamesByShowtimeId={roomNamesByShowtimeId}
         nowMs={nowMs}

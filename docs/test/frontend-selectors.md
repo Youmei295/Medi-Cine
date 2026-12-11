@@ -266,11 +266,11 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Ngày chiếu | `id=staff-showtime-date; name=date` |  |
+| Ngày chiếu | `id=staff-showtime-date; name=date` | The default list shows open or upcoming admission windows. Choose a date to inspect past showtimes. |
 | Định dạng | `id=staff-showtime-format; name=format` |  |
 | Hôm nay | `id=staff-showtime-today` |  |
 | Đóng | `id=staff-showtime-close` |  |
-| Suất chiếu | `xpath=//button[@data-showtime-date='{staff-date}' and @data-showtime-time='{staff-time}' and @data-movie-title='{staff-movie}']` | Add room via `data-showtime-room` when needed. |
+| Suất chiếu | `xpath=//button[@data-showtime-date='{staff-date}' and @data-showtime-time='{staff-time}' and @data-movie-title='{staff-movie}']` | Add room via `data-showtime-room` when needed. If the title is unavailable, identify the slot by date, time and format within the selected date. |
 
 ### Staff valid admission preview
 
