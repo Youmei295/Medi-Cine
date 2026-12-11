@@ -1,10 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { MovieDetails, ScreenFormat } from '../types/api'
-import { dateKey, formatDuration, formatReleaseDate, formatTime, formatWeekdayDay } from '../lib/format'
+import { dateKey, formatDuration, formatRating, formatReleaseDate, formatTime, formatWeekdayDay } from '../lib/format'
 import { ageRatingMeaning, isKnownRating } from '../lib/ageRating'
 import AgeBadge from '../components/movie/AgeBadge'
 import MoviePoster from '../components/movie/MoviePoster'
+import MovieReviews, { RatingStars, type ReviewSummary } from './movie-detail/MovieReviews'
 import MovieTrailer from './movie-detail/MovieTrailer'
 import { useMovieDetail, type ShowtimeOption } from './movie-detail/useMovieDetail'
 import { usePageTitle } from '../lib/pageTitle'
@@ -41,16 +42,22 @@ export default function MovieDetailPage() {
   if (state.status === 'loading') return <DetailSkeleton />
   if (state.status === 'error') return <LoadError notFound={state.notFound} onRetry={retry} />
 
-  const { movie, showtimes, today } = state
+  return <MovieDetailReady key={state.movie.id} movie={state.movie} showtimes={state.showtimes} today={state.today} />
+}
+
+function MovieDetailReady({ movie, showtimes, today }: { movie: MovieDetails; showtimes: ShowtimeOption[]; today: string }) {
+  // The header and the reviews section show the same server average; a new review refreshes it.
+  const [summary, setSummary] = useState<ReviewSummary>({ averageRating: movie.averageRating, reviewCount: movie.reviewCount })
   return (
     <div className="relative isolate">
-      <MovieHeader movie={movie} />
+      <MovieHeader movie={movie} summary={summary} />
       <Showtimes movie={movie} options={showtimes} today={today} />
+      <MovieReviews movie={movie} summary={summary} onSummaryChange={setSummary} />
     </div>
   )
 }
 
-function MovieHeader({ movie }: { movie: MovieDetails }) {
+function MovieHeader({ movie, summary }: { movie: MovieDetails; summary: ReviewSummary }) {
   return (
     <section aria-labelledby="movie-h" className="relative">
       {/* House lights (brief §2): the still, dimmed by three house scrims. */}
@@ -79,6 +86,18 @@ function MovieHeader({ movie }: { movie: MovieDetails }) {
             <span>{movie.genres.join(', ')}</span>
             {movie.releaseDate && (
               <span className="tabular">Khởi chiếu {formatReleaseDate(movie.releaseDate)}</span>
+            )}
+            {summary.averageRating !== null && summary.reviewCount > 0 && (
+              <a
+                href="#reviews-h"
+                aria-label={`${formatRating(summary.averageRating)} trên 5 điểm, ${summary.reviewCount} đánh giá`}
+                className="inline-flex items-center gap-1.5 text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp"
+              >
+                <RatingStars value={summary.averageRating} />
+                <span className="tabular">
+                  {formatRating(summary.averageRating)}, {summary.reviewCount} đánh giá
+                </span>
+              </a>
             )}
           </div>
 
@@ -117,7 +136,7 @@ function Showtimes({ movie, options, today }: { movie: MovieDetails; options: Sh
   const current = days.find((d) => d.key === params.get('date')) ?? days[0]
 
   return (
-    <section aria-labelledby="showtimes-h" className={`${WRAP} pb-24 pt-14 sm:pt-20`}>
+    <section aria-labelledby="showtimes-h" className={`${WRAP} pb-16 pt-14 sm:pt-20`}>
       <h2 id="showtimes-h" className="display-wide text-step-3 font-bold sm:text-step-4">
         Lịch chiếu
       </h2>

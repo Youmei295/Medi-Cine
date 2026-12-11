@@ -1173,13 +1173,15 @@ async fn pg_push_dispatch_submits_minimal_payload_and_preserves_unread(pool: PgP
 
     let now = Utc::now();
     let store = PgNotificationStore::new(pool.clone());
+    let title = format!("Vé điện tử đã sẵn sàng: {}", "ấ".repeat(160));
+    let summary = format!("Ghế A1, {}", "ễ".repeat(500));
     let res = store
         .create_notification_dedup(
             &CreateNotificationCommand {
                 user_id: u1_id,
                 notification_type: NotificationType::ETicket,
-                title: "E-Ticket Issued".to_owned(),
-                summary: "Present ticket A1 at entry.".to_owned(),
+                title: title.clone(),
+                summary: summary.clone(),
                 details: "QR_SECRET_NEVER_IN_PUSH".to_owned(),
                 related_type: RelatedResourceType::Ticket,
                 related_internal_id: ticket_id,
@@ -1210,11 +1212,24 @@ async fn pg_push_dispatch_submits_minimal_payload_and_preserves_unread(pool: PgP
 
     let calls = transport.calls();
     assert_eq!(calls.len(), 1);
-    let payload_json = serde_json::to_value(&calls[0].1).unwrap();
+    let payload_bytes = serde_json::to_vec(&calls[0].1).unwrap();
+    let payload_text = std::str::from_utf8(&payload_bytes).unwrap();
+    let payload_json: serde_json::Value = serde_json::from_str(payload_text).unwrap();
     assert_eq!(payload_json["notificationId"], notif_id);
     assert_eq!(payload_json["type"], "E_TICKET");
-    assert_eq!(payload_json["title"], "E-Ticket Issued");
-    assert_eq!(payload_json["summary"], "Present ticket A1 at entry.");
+    assert_eq!(
+        payload_json["title"],
+        title.chars().take(160).collect::<String>()
+    );
+    assert_eq!(
+        payload_json["summary"],
+        summary.chars().take(500).collect::<String>()
+    );
+    assert_eq!(payload_json["title"].as_str().unwrap().chars().count(), 160);
+    assert_eq!(
+        payload_json["summary"].as_str().unwrap().chars().count(),
+        500
+    );
     assert_eq!(payload_json["relatedType"], "TICKET");
     assert_eq!(payload_json["relatedId"], ticket_public_id.to_string());
     assert!(!payload_json.to_string().contains("QR_SECRET_NEVER_IN_PUSH"));
@@ -1601,7 +1616,7 @@ async fn pg_cancellation_emits_notification_outbox_and_dispatches_push(pool: PgP
          SET status = 'CANCELLED',
              cancellation_status = 'PROCESSING',
              cancelled_by = $2,
-             cancellation_reason = 'Projector failure'
+             cancellation_reason = 'Máy chiếu cần sửa'
          WHERE id = $1",
     )
     .bind(showtime_id)
@@ -1629,6 +1644,14 @@ async fn pg_cancellation_emits_notification_outbox_and_dispatches_push(pool: PgP
     .await
     .unwrap();
     assert_eq!(outbox_count, 1);
+    let details: String = sqlx::query_scalar("SELECT details FROM notifications")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        details,
+        "Suất chiếu của bạn đã bị huỷ. Lý do: Máy chiếu cần sửa"
+    );
 
     let transport = RecordingTransport::always_submitted();
     while push_dispatch::run_once(&pool, Some(&transport), &default_hosts(), now)
@@ -1643,6 +1666,8 @@ async fn pg_cancellation_emits_notification_outbox_and_dispatches_push(pool: PgP
         NotificationType::ShowtimeCancelled
     );
     assert_eq!(calls[0].1.related_type, RelatedResourceType::Showtime);
+    assert_eq!(calls[0].1.title, "Suất chiếu đã huỷ");
+    assert_eq!(calls[0].1.summary, "Suất chiếu của bạn đã bị huỷ.");
 }
 
 async fn seed_paid_booking_and_ticket(pool: &PgPool, user_id: i64) -> (i64, i64, Uuid) {

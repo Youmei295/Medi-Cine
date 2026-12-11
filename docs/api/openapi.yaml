@@ -9811,17 +9811,18 @@ paths:
                 items:
                 - id: ntf_demo_01
                   type: PAYMENT_UPDATE
-                  title: Payment update
-                  summary: Check the latest status.
+                  title: Thanh toán chưa hoàn tất
+                  summary: Thanh toán cho đơn của bạn chưa hoàn tất.
                   createdAt: '2026-11-20T10:00:00Z'
                   readAt: null
                   relatedType: BOOKING
                   relatedId: bkg_demo_01
-                  currentBookingStatus: PENDING
+                  currentBookingStatus: FAILED
                   currentTicketStatus: null
-                  currentShowtimeStatus: ACTIVE
-                  details: Open the booking to see its current status.
+                  currentShowtimeStatus: null
+                  details: Thanh toán chưa hoàn tất. Ghế giữ cho đơn này đã được trả lại. Mở đơn để xem trạng thái hiện tại.
                 nextCursor: null
+                unreadCount: 1
           headers:
             X-Request-Id:
               schema:
@@ -9943,16 +9944,16 @@ paths:
               example:
                 id: ntf_demo_01
                 type: PAYMENT_UPDATE
-                title: Payment update
-                summary: Check the latest status.
+                title: Thanh toán chưa hoàn tất
+                summary: Thanh toán cho đơn của bạn chưa hoàn tất.
                 createdAt: '2026-11-20T10:00:00Z'
                 readAt: null
                 relatedType: BOOKING
                 relatedId: bkg_demo_01
-                currentBookingStatus: PENDING
+                currentBookingStatus: FAILED
                 currentTicketStatus: null
-                currentShowtimeStatus: ACTIVE
-                details: Open the booking to see its current status.
+                currentShowtimeStatus: null
+                details: Thanh toán chưa hoàn tất. Ghế giữ cho đơn này đã được trả lại. Mở đơn để xem trạng thái hiện tại.
           headers:
             X-Request-Id:
               schema:
@@ -10082,16 +10083,16 @@ paths:
               example:
                 id: ntf_demo_01
                 type: PAYMENT_UPDATE
-                title: Payment update
-                summary: Check the latest status.
+                title: Thanh toán chưa hoàn tất
+                summary: Thanh toán cho đơn của bạn chưa hoàn tất.
                 createdAt: '2026-11-20T10:00:00Z'
-                readAt: null
+                readAt: '2026-11-20T10:05:00Z'
                 relatedType: BOOKING
                 relatedId: bkg_demo_01
-                currentBookingStatus: PENDING
+                currentBookingStatus: FAILED
                 currentTicketStatus: null
-                currentShowtimeStatus: ACTIVE
-                details: Open the booking to see its current status.
+                currentShowtimeStatus: null
+                details: Thanh toán chưa hoàn tất. Ghế giữ cho đơn này đã được trả lại. Mở đơn để xem trạng thái hiện tại.
           headers:
             X-Request-Id:
               schema:
@@ -13424,9 +13425,15 @@ components:
             minLength: 1
             maxLength: 512
           - type: 'null'
+        unreadCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Total unread notifications owned by the authenticated customer, independent of read, cursor, and limit.
       required:
       - items
       - nextCursor
+      - unreadCount
     GatewayWebhook:
       type: object
       additionalProperties: false

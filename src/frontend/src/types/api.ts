@@ -185,6 +185,60 @@ export interface Room {
   operationalStatus?: RoomOperationalStatus
 }
 
+// ---- Reviews (UC14) ----
+/** Public review: only the display name of the author (listMovieReviews, submitMovieReview). */
+export interface Review {
+  id: Id
+  movieId: Id
+  displayName: string
+  /** Integer 1–5 (Q-06). */
+  rating: number
+  /** Empty string when the author wrote no text. */
+  text: string
+  createdAt: Timestamp
+}
+
+export interface ReviewInput {
+  rating: number
+  text?: string
+}
+
+export type ReviewEligibilityReason = 'ELIGIBLE' | 'NO_USED_TICKET' | 'ALREADY_REVIEWED'
+
+export interface ReviewEligibility {
+  eligible: boolean
+  reason: ReviewEligibilityReason
+}
+
+// ---- Customer Notifications (UC16) ----
+export type NotificationType =
+  | 'BOOKING_CONFIRMED'
+  | 'PAYMENT_UPDATE'
+  | 'E_TICKET'
+  | 'SHOWTIME_REMINDER'
+  | 'PROMOTION'
+  | 'SHOWTIME_CANCELLED'
+
+export interface Notification {
+  id: Id
+  type: NotificationType
+  title: string
+  summary: string
+  details: string
+  createdAt: Timestamp
+  readAt: Timestamp | null
+  relatedType: 'BOOKING' | 'TICKET' | 'MOVIE' | 'SHOWTIME' | 'PROMOTION'
+  relatedId: Id
+  currentBookingStatus: BookingStatus | null
+  currentTicketStatus: TicketStatus | null
+  currentShowtimeStatus: Exclude<ShowtimeStatus, 'DRAFT'> | null
+}
+
+export interface NotificationPage extends CursorPage<Notification> {
+  /** Older backends may omit this owner-wide total. */
+  unreadCount?: number
+}
+
 // ---- Admin Rooms & Layout (UC08) ----
 export interface SeatConfig {
   id: Id

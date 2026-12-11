@@ -1,4 +1,5 @@
 //! Restartable cancellation resolution. All local changes and completion commit together.
+use crate::domain::notifications::fit_notification_text;
 use crate::shared::admin::{Result, audit};
 use chrono::{DateTime, Utc};
 use serde_json::json;
@@ -35,7 +36,30 @@ pub async fn run_once(pool: &PgPool, now: DateTime<Utc>) -> Result<bool> {
         .execute(&mut *tx)
         .await?;
     sqlx::query("UPDATE tickets t SET status='CANCELLED' FROM booking_items bi JOIN showtime_seats ss ON ss.id=bi.showtime_seat_id WHERE t.booking_item_id=bi.id AND ss.showtime_id=$1 AND t.status='UNUSED'").bind(sh).execute(&mut *tx).await?;
-    sqlx::query("WITH inserted AS (INSERT INTO notifications(user_id,type,title,summary,details,related_type,related_id) SELECT DISTINCT h.user_id,'SHOWTIME_CANCELLED','Showtime cancelled','Your showtime has been cancelled.',$2,'SHOWTIME',$1 FROM seat_holds h WHERE h.showtime_id=$1 ON CONFLICT DO NOTHING RETURNING id,public_id) INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,payload,available_at,created_at) SELECT 'NOTIFICATION',id,'EVT-NOTIFICATION-CREATED',jsonb_build_object('notificationId',public_id::text),$3,$3 FROM inserted").bind(sh).bind(show.get::<String,_>("cancellation_reason")).bind(now).execute(&mut *tx).await?;
+    let reason: Option<String> = show.get("cancellation_reason");
+    let summary = "Suất chiếu của bạn đã bị huỷ.";
+    let details = match reason.as_deref().map(str::trim) {
+        Some(reason) if !reason.is_empty() => format!("{summary} Lý do: {reason}"),
+        _ => summary.to_owned(),
+    };
+    sqlx::query(
+        "WITH inserted AS (
+            INSERT INTO notifications(user_id,type,title,summary,details,related_type,related_id)
+            SELECT DISTINCT h.user_id,'SHOWTIME_CANCELLED',$2,$3,$4,'SHOWTIME',$1
+            FROM seat_holds h WHERE h.showtime_id=$1
+            ON CONFLICT DO NOTHING RETURNING id,public_id
+        )
+        INSERT INTO outbox_events(aggregate_type,aggregate_id,event_type,payload,available_at,created_at)
+        SELECT 'NOTIFICATION',id,'EVT-NOTIFICATION-CREATED',jsonb_build_object('notificationId',public_id::text),$5,$5
+        FROM inserted",
+    )
+    .bind(sh)
+    .bind("Suất chiếu đã huỷ")
+    .bind(summary)
+    .bind(fit_notification_text(&details, 2000))
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("UPDATE showtimes SET cancellation_status='COMPLETED' WHERE id=$1")
         .bind(sh)
         .execute(&mut *tx)

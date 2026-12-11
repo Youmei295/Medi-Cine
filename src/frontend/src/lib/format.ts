@@ -21,6 +21,15 @@ export const formatDate = (iso: string) =>
     timeZone: TIME_ZONE,
   }).format(new Date(iso))
 
+/** "2026-11-20T12:30:00Z" -> "20/11/2026" */
+export const formatShortDate = (iso: string) =>
+  new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TIME_ZONE }).format(new Date(iso))
+
+const ratingNumber = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+/** 4.5 -> "4,5" (average review score, one decimal) */
+export const formatRating = (value: number) => ratingNumber.format(value)
+
 /** 118 -> "1 giờ 58 phút" */
 export const formatDuration = (minutes: number) => {
   const h = Math.floor(minutes / 60)

@@ -244,7 +244,7 @@ UCS §§16.1-16.6, PDF pp54-55. Actor: Customer (public reads where allowed).
 
 | Source flow / steps | Operation / event / client / job | Role | Outcome / error | Scenario |
 | --- | --- | --- | --- | --- |
-| §16.2.1 steps 1-3, pp54-55 | JOB-NOTIFICATION + JOB-REMINDER + listNotifications | Customer (public reads where allowed) | 200 chronological readAt null/non-null; GET no mutation. | SC-U16-B01 |
+| §16.2.1 steps 1-3, pp54-55 | JOB-NOTIFICATION + JOB-REMINDER + listNotifications | Customer (public reads where allowed) | 200 newest first with readAt null/non-null and the owner's unfiltered unreadCount. GET leaves readAt unchanged. | SC-U16-B01 |
 | §16.2.1 steps 4-5, pp54-55 | getNotification + markNotificationRead + CLIENT-DISPLAY | Customer (public reads where allowed) | 200 current detail then200 readAt; suppress stale cancelled/USED reminders. | SC-U16-B02 |
 | §16.2.1 steps 6-8, pp54-55 | getBooking + listBookingTickets + getMovie + CLIENT-NAVIGATE | Customer (public reads where allowed) | 200 allowed related resources; no implicit read on push dismissal. | SC-U16-B03 |
 | §16.2.2.1 — No Notifications or Reminders Available, p54 | listNotifications | Customer (public reads where allowed) | 200 items=[]; No state change; browse link client-only. | SC-U16-A01 |

@@ -1,6 +1,7 @@
-import { Suspense, useId, useState, type FormEvent } from 'react'
+import { Suspense, useCallback, useId, useState, type FormEvent } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import AssistantChatWidget from '../components/assistant/AssistantChatWidget'
+import { NotificationBell } from '../components/notifications/NotificationBell'
 import { useSession } from '../lib/session'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 
@@ -9,7 +10,9 @@ import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 // field and the account name show from 1024 px (at 768 px with a signed-in user
 // they overflowed the bar); the search is hidden on the catalogue, which has its own.
 export default function RootLayout() {
-  const { session, signOut } = useSession()
+  const { session, status, signOut } = useSession()
+  const [unreadRevision, setUnreadRevision] = useState(0)
+  const refreshUnreadNotifications = useCallback(() => setUnreadRevision((n) => n + 1), [])
   const { pathname, search } = useLocation()
   const onCatalogue = pathname === '/movies'
   const comingSoon = onCatalogue && new URLSearchParams(search).get('status') === 'coming-soon'
@@ -25,7 +28,7 @@ export default function RootLayout() {
         Bỏ qua điều hướng
       </a>
       <header className="border-b border-aisle">
-        <nav aria-label="Điều hướng chính" className="mx-auto flex h-18 max-w-content items-center gap-4 whitespace-nowrap px-4 sm:gap-8 sm:px-6">
+        <nav aria-label="Điều hướng chính" className="mx-auto flex h-18 max-w-content items-center gap-2 whitespace-nowrap px-4 sm:gap-8 sm:px-6">
           {/* py-3: the wordmark is 18 px tall; the padding gives it a 42 px tap target. */}
           <Link to="/" className="display-wide inline-block shrink-0 py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
             MEDI-CINE
@@ -51,7 +54,7 @@ export default function RootLayout() {
           <div className="ml-auto flex items-center gap-4 sm:gap-8">
             {!onCatalogue && <HeaderSearch />}
             {session ? (
-              <span className="flex items-center gap-3 text-dust sm:gap-4">
+              <span className="flex items-center gap-2 text-dust sm:gap-4">
                 {session.user.role === 'ADMIN' && (
                   <Link to="/admin" className={link(pathname.startsWith('/admin'))}>
                     Quản trị
@@ -71,6 +74,9 @@ export default function RootLayout() {
                     Soát vé
                   </Link>
                 )}
+                {status === 'authenticated' && session.user.role === 'CUSTOMER' && (
+                  <NotificationBell key={session.user.id} revision={unreadRevision} />
+                )}
                 {session.user.role === 'CUSTOMER' ? (
                   <>
                     {/* Wide screens: the name opens the account page (UC06). Narrower ones have no
@@ -85,10 +91,15 @@ export default function RootLayout() {
                     </Link>
                     <Link
                       to="/profile"
+                      aria-label="Tài khoản"
                       aria-current={pathname === '/profile' ? 'page' : undefined}
-                      className={`lg:hidden ${link(pathname === '/profile')}`}
+                      className={`inline-flex h-11 min-w-11 items-center justify-center rounded-control lg:hidden ${link(pathname === '/profile')}`}
                     >
-                      Tài khoản
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 sm:hidden" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                        <circle cx="12" cy="8" r="3.5" />
+                        <path d="M5.5 20v-1a6.5 6.5 0 0 1 13 0v1" />
+                      </svg>
+                      <span className="hidden sm:inline">Tài khoản</span>
                     </Link>
                   </>
                 ) : (
@@ -116,7 +127,7 @@ export default function RootLayout() {
       <main id="main" ref={mainRef} tabIndex={-1} className="focus:outline-none">
         {/* While a page's chunk loads (first visit only), hold the space so the layout does not jump. */}
         <Suspense fallback={<div aria-busy="true" aria-label="Đang tải trang" className="min-h-[60vh]" />}>
-          <Outlet />
+          <Outlet context={{ refreshUnreadNotifications }} />
         </Suspense>
       </main>
       <AssistantChatWidget />
