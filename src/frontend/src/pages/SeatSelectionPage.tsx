@@ -9,6 +9,7 @@ import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
+import HoldUrgency from '../components/HoldUrgency'
 import SeatMap from '../components/seat-map/SeatMap'
 import SeatLegend from '../components/seat-map/SeatLegend'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
@@ -648,18 +649,6 @@ function LiveStatus({ status }: { status: LiveSeatsStatus }) {
 }
 
 type HoldCheck = { kind: 'found'; hold: Hold } | { kind: 'gone' } | { kind: 'signedOut' } | { kind: 'unknown' }
-
-function HoldUrgency() {
-  return (
-    <span className="inline-flex items-center gap-1.5 font-semibold">
-      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6">
-        <circle cx="10" cy="10" r="7.25" />
-        <path d="M10 6v4.2l2.6 1.6" strokeLinecap="round" />
-      </svg>
-      Sắp hết giờ
-    </span>
-  )
-}
 
 function NoticeRetry({ onRetry }: { onRetry: () => void }) {
   return (
