@@ -636,7 +636,7 @@ function LiveStatus({ status }: { status: LiveSeatsStatus }) {
         {status === 'polling'
           ? 'Mất kết nối cập nhật trực tiếp. Sơ đồ tự tải lại định kỳ; ghế vẫn được kiểm tra lại khi bạn bấm "Giữ ghế".'
             : status === 'rest'
-              ? 'Sơ đồ ghế tự tải lại định kỳ.'
+              ? 'Sơ đồ ghế tự tải lại định kỳ; ghế vẫn được kiểm tra lại khi bạn bấm "Giữ ghế".'
               : ''}
       </p>
     </div>
