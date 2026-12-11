@@ -51,18 +51,35 @@ export default function MovieTrailer({ title, trailerUrl }: { title: string; tra
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close()
         }}
-        className="m-auto aspect-video w-[calc(100%_-_2rem)] max-w-[min(72rem,calc((100dvh_-_2rem)*16/9))] overflow-hidden rounded-panel border-0 bg-black p-0 backdrop:bg-house/80"
+        // 5.5rem = the 2rem margin plus the close row above the player.
+        className="m-auto w-[calc(100%_-_2rem)] max-w-[min(72rem,calc((100dvh_-_5.5rem)*16/9))] overflow-visible border-0 bg-transparent p-0 text-screen backdrop:bg-house/80"
       >
-        {showPlayer && (
-          <iframe
-            className="absolute inset-0 h-full w-full border-0"
-            src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1`}
-            title={`Trình phát trailer ${title}`}
-            referrerPolicy="strict-origin-when-cross-origin"
-            allow="autoplay; encrypted-media; picture-in-picture"
-            allowFullScreen
-          />
-        )}
+        {/* A visible close control: touch screens have no Escape key, and the backdrop is easy to miss. */}
+        <div className="flex justify-end pb-2">
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-control border border-seat-line bg-house px-4 font-semibold text-screen transition-colors duration-150 hover:border-lamp"
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4">
+              <path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            Đóng
+          </button>
+        </div>
+        {/* house, not pure black: the frame shows while the video loads and matches the page. */}
+        <div className="relative aspect-video overflow-hidden rounded-panel bg-house">
+          {showPlayer && (
+            <iframe
+              className="absolute inset-0 h-full w-full border-0"
+              src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1`}
+              title={`Trình phát trailer ${title}`}
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="autoplay; encrypted-media; picture-in-picture"
+              allowFullScreen
+            />
+          )}
+        </div>
       </dialog>
     </>
   )
