@@ -109,6 +109,8 @@ export interface ShowtimePickerModalProps {
   roomNamesByShowtimeId: Map<string, string>
   nowMs: number
   dateFilter: string
+  /** Default date (Vietnam): the list starts on today's sessions. */
+  todayKey: string
   formatFilter: ScreenFormat | ''
   onDateFilterChange: (date: string) => void
   onFormatFilterChange: (format: ScreenFormat | '') => void
@@ -142,6 +144,7 @@ export function ShowtimePickerModal({
   roomNamesByShowtimeId,
   nowMs,
   dateFilter,
+  todayKey,
   formatFilter,
   onDateFilterChange,
   onFormatFilterChange,
@@ -167,7 +170,7 @@ export function ShowtimePickerModal({
     }
   }, [open])
 
-  const hasFilters = Boolean(dateFilter || formatFilter)
+  const hasFilters = dateFilter !== todayKey || Boolean(formatFilter)
 
   return (
     <dialog
@@ -230,7 +233,7 @@ export function ShowtimePickerModal({
           </Field>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" id="staff-showtime-today" onClick={() => onDateFilterChange(dateKey(new Date()))}>
+          <Button variant="secondary" size="sm" id="staff-showtime-today" onClick={() => onDateFilterChange(todayKey)}>
             Hôm nay
           </Button>
           {hasFilters && (
@@ -259,7 +262,7 @@ export function ShowtimePickerModal({
             description={
               hasFilters
                 ? 'Không tìm thấy suất chiếu nào khớp với bộ lọc ngày hoặc định dạng hiện tại.'
-                : 'Hiện chưa có suất chiếu nào trong hệ thống.'
+                : 'Hôm nay chưa có suất chiếu nào. Chọn ngày khác trong bộ lọc để xem lịch chiếu.'
             }
             action={
               hasFilters ? (

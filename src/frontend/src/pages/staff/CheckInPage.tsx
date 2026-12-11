@@ -39,7 +39,7 @@ import {
   type Column,
 } from '../../components/ui'
 import { apiErrorSentence, getApiErrorMessage } from '../../lib/apiErrorMessages'
-import { formatTime, formatWeekdayDay } from '../../lib/format'
+import { dateKey, formatTime, formatWeekdayDay } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import { useSession } from '../../lib/session'
 import type {
@@ -86,31 +86,18 @@ function isShowtimeInOpenWindow(showtime: Showtime, nowMs: number): boolean {
   return diffMs >= -WINDOW_BEFORE_MS && diffMs < WINDOW_AFTER_MS
 }
 
-function isRelevantForAdmission(showtime: Showtime, nowMs: number): boolean {
-  return showtime.status !== 'COMPLETED' && Date.parse(showtime.startsAt) + WINDOW_AFTER_MS > nowMs
+function isBookable(showtime: Showtime): boolean {
+  return showtime.status === 'ACTIVE' && showtime.cancellationStatus === 'NONE'
 }
 
-async function loadAdmissionShowtimes(
-  filters: Parameters<typeof listAdmissionShowtimesApi>[0],
-  signal: AbortSignal,
-) {
-  let page = await listAdmissionShowtimesApi(filters, signal)
-  if (filters?.date) return page
-  const now = Date.now()
-  // The API sorts by start time. Advance past fully historical pages before showing the default list.
-  while (page.nextCursor && !page.items.some((showtime) => isRelevantForAdmission(showtime, now))) {
-    page = await listAdmissionShowtimesApi({ ...filters, cursor: page.nextCursor }, signal)
-  }
-  return page
-}
-
+/** Open window first, then the next session still to open, then any active one of the day. */
 function pickInitialShowtime(items: Showtime[], nowMs: number): Showtime | null {
   if (items.length === 0) return null
   const inWindow = items.find((s) => isShowtimeInOpenWindow(s, nowMs))
   if (inWindow) return inWindow
-  const firstActive = items.find((s) => s.status === 'ACTIVE' && s.cancellationStatus === 'NONE')
-  if (firstActive) return firstActive
-  return items[0]
+  const upcoming = items.find((s) => isBookable(s) && Date.parse(s.startsAt) + WINDOW_AFTER_MS > nowMs)
+  if (upcoming) return upcoming
+  return items.find(isBookable) ?? items[0]
 }
 
 function formatRecordedTime(iso: string): string {
@@ -158,7 +145,10 @@ export default function CheckInPage() {
   const { session } = useSession()
   const isAdmin = session?.user.role === 'ADMIN'
 
-  const [dateFilter, setDateFilter] = useState('')
+  // Admission only opens 30 min before to 15 min after the start (D7), so the default list is
+  // today's (Vietnam date). The server filters by date: one request, however long the history.
+  const [todayKey] = useState(() => dateKey(new Date()))
+  const [dateFilter, setDateFilter] = useState(todayKey)
   const [formatFilter, setFormatFilter] = useState<ScreenFormat | ''>('')
   const [showtimesAttempt, setShowtimesAttempt] = useState(0)
 
@@ -272,7 +262,7 @@ export default function CheckInPage() {
     const controller = new AbortController()
     loadMoreControllerRef.current?.abort()
 
-    const loadShowtimes = loadAdmissionShowtimes(
+    const loadShowtimes = listAdmissionShowtimesApi(
       {
         limit: SHOWTIME_PAGE_SIZE,
         date: dateFilter || undefined,
@@ -299,13 +289,12 @@ export default function CheckInPage() {
         })
 
         setSelectedShowtime((prev) => {
-          const candidates = dateFilter ? page.items : page.items.filter((s) => isRelevantForAdmission(s, fetchedAt))
           if (prev) {
-            const refreshed = candidates.find((s) => s.id === prev.id)
+            const refreshed = page.items.find((s) => s.id === prev.id)
             if (refreshed) return refreshed
             if (hasUserSelectedShowtimeRef.current) return prev
           }
-          return pickInitialShowtime(candidates, fetchedAt)
+          return pickInitialShowtime(page.items, fetchedAt)
         })
         setLoadedQueryKey(queryKey)
       })
@@ -375,7 +364,7 @@ export default function CheckInPage() {
     setLoadingMore(true)
     setShowtimesError(null)
     try {
-      const page = await loadAdmissionShowtimes(
+      const page = await listAdmissionShowtimesApi(
         {
           limit: SHOWTIME_PAGE_SIZE,
           cursor: nextCursor,
@@ -689,7 +678,7 @@ export default function CheckInPage() {
     }
   }, [alertScenario, boundTarget, getShowtimeSummary, previewData])
 
-  const hasFilters = Boolean(dateFilter || formatFilter)
+  const hasFilters = dateFilter !== todayKey || Boolean(formatFilter)
 
   const selectedMovieTitle = selectedShowtime
     ? getShowtimeMovieTitle(selectedShowtime, moviesById, ticketMovieTitles) ?? MISSING_SHOWTIME_MOVIE_TITLE
@@ -849,7 +838,7 @@ export default function CheckInPage() {
               <p className="mt-0.5 text-caption text-dust">
                 {hasFilters
                   ? 'Không tìm thấy suất chiếu khớp với bộ lọc hiện tại.'
-                  : 'Hiện chưa có suất chiếu nào trong hệ thống.'}
+                  : 'Hôm nay chưa có suất chiếu nào. Bấm "Đổi bộ lọc" để xem ngày khác.'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1141,7 +1130,7 @@ export default function CheckInPage() {
       <ShowtimePickerModal
         open={pickerOpen}
         onClose={handleClosePicker}
-        showtimes={dateFilter ? showtimes : showtimes.filter((s) => isRelevantForAdmission(s, nowMs))}
+        showtimes={showtimes}
         loading={showtimesLoading}
         loadingMore={loadingMore}
         error={showtimesError}
@@ -1153,11 +1142,13 @@ export default function CheckInPage() {
         roomNamesByShowtimeId={roomNamesByShowtimeId}
         nowMs={nowMs}
         dateFilter={dateFilter}
+        todayKey={todayKey}
         formatFilter={formatFilter}
-        onDateFilterChange={setDateFilter}
+        // An emptied date field returns to today instead of listing every session ever scheduled.
+        onDateFilterChange={(date) => setDateFilter(date || todayKey)}
         onFormatFilterChange={setFormatFilter}
         onClearFilters={() => {
-          setDateFilter('')
+          setDateFilter(todayKey)
           setFormatFilter('')
         }}
         onRefresh={() => setShowtimesAttempt((n) => n + 1)}

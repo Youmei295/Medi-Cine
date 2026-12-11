@@ -266,7 +266,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Ngày chiếu | `id=staff-showtime-date; name=date` | The default list shows open or upcoming admission windows. Choose a date to inspect past showtimes. |
+| Ngày chiếu | `id=staff-showtime-date; name=date` | Opens on today's date (Vietnam time). Choose another date to see its sessions; clearing the field returns to today. |
 | Định dạng | `id=staff-showtime-format; name=format` |  |
 | Hôm nay | `id=staff-showtime-today` |  |
 | Đóng | `id=staff-showtime-close` |  |
