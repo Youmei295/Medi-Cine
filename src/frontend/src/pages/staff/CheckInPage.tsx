@@ -166,6 +166,8 @@ export default function CheckInPage() {
   const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null)
   const hasUserSelectedShowtimeRef = useRef(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerTriggerRef = useRef<HTMLButtonElement>(null)
+  const restorePickerTriggerRef = useRef(false)
 
   const [manualMode, setManualMode] = useState<ManualMode>('admission')
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
@@ -628,6 +630,7 @@ export default function CheckInPage() {
 
   function handleSelectShowtime(showtime: Showtime) {
     hasUserSelectedShowtimeRef.current = true
+    restorePickerTriggerRef.current = false
     previewControllerRef.current?.abort()
     activeAttemptIdRef.current = null
     setSelectedShowtime(showtime)
@@ -643,7 +646,17 @@ export default function CheckInPage() {
 
   function handleClosePicker() {
     setPickerOpen(false)
-    focusManualInput()
+    if (restorePickerTriggerRef.current) {
+      restorePickerTriggerRef.current = false
+      window.requestAnimationFrame(() => (pickerTriggerRef.current ?? manualInputRef.current)?.focus())
+    } else {
+      focusManualInput()
+    }
+  }
+
+  function handleOpenPickerFromHeader() {
+    restorePickerTriggerRef.current = true
+    setPickerOpen(true)
   }
 
   const handleOpenShowtimePickerFromModal = useCallback(() => {
@@ -842,7 +855,7 @@ export default function CheckInPage() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button id="staff-showtime-open" variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+              <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm" onClick={handleOpenPickerFromHeader}>
                 Đổi bộ lọc
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setShowtimesAttempt((n) => n + 1)}>
@@ -878,7 +891,7 @@ export default function CheckInPage() {
               <WindowHintBadge showtime={selectedShowtime} nowMs={nowMs} />
             </div>
 
-            <Button id="staff-showtime-open" variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+            <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm" onClick={handleOpenPickerFromHeader}>
               Đổi suất chiếu
             </Button>
           </Panel>
