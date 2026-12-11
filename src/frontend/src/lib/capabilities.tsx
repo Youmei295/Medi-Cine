@@ -21,7 +21,7 @@ export function CapabilitiesProvider({ children }: { children: ReactNode }) {
     getCapabilities(controller.signal)
       .then(setCapabilities)
       .catch(() => {
-        /* Backend offline (e.g. prototype/mock run): keep Q-06 documented defaults. */
+        /* Keep the documented Q-06 defaults when capabilities cannot be loaded. */
       })
     return () => controller.abort()
   }, [])

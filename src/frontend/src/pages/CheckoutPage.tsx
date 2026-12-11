@@ -884,10 +884,9 @@ function DiscountCode({
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
-            placeholder="Ví dụ: CHAOTHANG11"
             aria-invalid={result?.tone === 'error' || undefined}
             aria-describedby={result ? messageId : undefined}
-            className={`h-12 min-w-0 flex-1 rounded-control border bg-house px-4 uppercase text-screen placeholder:normal-case placeholder:text-dust ${
+            className={`h-12 min-w-0 flex-1 rounded-control border bg-house px-4 uppercase text-screen ${
               result?.tone === 'error' ? 'border-velvet' : 'border-seat-line'
             }`}
           />

@@ -19,8 +19,7 @@ export type MovieDetailState =
 
 /**
  * Data for screen 2 (UC01): getMovie + listShowtimes({ movieId }),
- * then getShowtime + getSeatMap per showtime to confirm live status and availability
- * without depending on the mock's composite ShowtimeContext.
+ * then getShowtime + getSeatMap per showtime to confirm live status and availability.
  */
 export function useMovieDetail(movieId: string): [MovieDetailState, () => void] {
   const [attempt, setAttempt] = useState(0)

@@ -34,7 +34,6 @@ interface SessionValue {
 }
 
 const STORAGE_KEY = 'medi-cine.access-token'
-const MOCK_TOKEN_PREFIX = 'mock-'
 /** A verification younger than this is reused when entering a guarded area. */
 const FRESH_MS = 60_000
 
@@ -54,8 +53,6 @@ function writeStoredToken(token: string | null) {
     /* Storage blocked: the session just lasts until reload. */
   }
 }
-
-const isMockToken = (token: string) => token.startsWith(MOCK_TOKEN_PREFIX)
 
 // One session per page: the API client reads the token from here, so it is
 // already available to children that fire requests before the provider's effects run.
@@ -84,8 +81,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback((next: Session) => {
     epoch.current += 1
     accessToken = next.accessToken
-    // Mock sessions (VITE_USE_MOCK_AUTH) are local only and never stored.
-    writeStoredToken(isMockToken(next.accessToken) ? null : next.accessToken)
+    writeStoredToken(next.accessToken)
     verifiedAt.current = Date.now() // login just came from the server
     setSession(next)
     setStatus('authenticated')
@@ -94,7 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const token = accessToken
     try {
-      if (token && !isMockToken(token)) {
+      if (token) {
         await logoutApi(token)
       }
     } catch {
@@ -107,8 +103,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const verifySession = useCallback(
     async (force = false) => {
       const token = accessToken
-      // No token: already `unauthenticated`. Mock token: `signIn` already set `authenticated`.
-      if (!token || isMockToken(token)) return
+      if (!token) return
       if (!force && verifiedAt.current !== null && Date.now() - verifiedAt.current < FRESH_MS) return
       if (inflight.current) return inflight.current
 

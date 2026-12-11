@@ -120,7 +120,7 @@ export interface MovieUpdate {
 
 export interface MovieDetails extends Movie {
   synopsis?: string | null
-  /** YYYY-MM-DD, local release date from mock data. */
+  /** Local release date in YYYY-MM-DD format, when available. */
   releaseDate?: string | null
 }
 
