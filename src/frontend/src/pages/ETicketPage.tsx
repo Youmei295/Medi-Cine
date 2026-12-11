@@ -15,6 +15,7 @@ import {
   Panel,
   StatusBadge,
 } from '../components/ui'
+import { apiErrorSentence, getApiErrorMessage } from '../lib/apiErrorMessages'
 import { formatDate, formatTime, formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
 import { defaultRouteForRole } from '../lib/roles'
@@ -170,7 +171,7 @@ function HeroLedeText({ lede }: { lede: HeroLede }) {
   if (lede.kind === 'checkin_open') {
     return (
       <p className="max-w-prose text-dust">
-        Suất chiếu <strong className="font-semibold text-lamp">đang mở cửa nhận khách</strong>. Bạn
+        Suất chiếu <strong className="font-semibold text-screen">đang mở cửa nhận khách</strong>. Bạn
         chỉ cần xuất trình mã QR tại cửa soát vé.
       </p>
     )
@@ -298,16 +299,9 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
             setResult({ key: requestKey, state: { kind: 'unpaid', booking } })
             return
           }
-          setResult({ key: requestKey, state: { kind: 'error', message: error.body.message } })
-          return
         }
-        setResult({
-          key: requestKey,
-          state: {
-            kind: 'error',
-            message: 'Không kết nối được tới máy chủ. Vui lòng thử lại.',
-          },
-        })
+        const copy = getApiErrorMessage(error)
+        if (copy) setResult({ key: requestKey, state: { kind: 'error', message: apiErrorSentence(copy) } })
       }
     }
 
@@ -365,6 +359,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
   if (stickyState === null) {
     return (
       <Shell>
+        <h1 className="sr-only">Vé điện tử</h1>
         <LoadingSkeleton rows={3} label="Đang tải vé điện tử" />
       </Shell>
     )
@@ -398,8 +393,9 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
     return (
       <Shell>
         <ErrorState
+          headingLevel={1}
           title="Không tải được vé điện tử"
-          description={`Thanh toán đã xác nhận và dữ liệu vé của bạn vẫn được giữ an toàn. ${stickyState.message}`}
+          description={stickyState.message}
           onRetry={reload}
           secondaryAction={
             <Link
@@ -420,7 +416,8 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
 
   if (stickyState.kind === 'pending') {
     return (
-      <Shell>
+      // One fixed message: each Retry-After poll must not be announced again (M11).
+      <Shell statusMessage="Vé điện tử đang được phát hành.">
         <PendingIssuancePanel
           key={stickyState.receivedAt}
           bookingId={bookingId}
@@ -442,7 +439,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
   const hero = resolveHeroCopy(tickets, nowMs)
 
   return (
-    <Shell>
+    <Shell statusMessage={tickets.length > 0 ? 'Vé điện tử đã sẵn sàng để xem.' : undefined}>
       <div className="space-y-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
@@ -457,8 +454,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
               <span className="tabular text-screen">Đơn {shortCode(bookingId)}</span>
             </nav>
 
-            <p className="pt-2 text-caption font-semibold text-dust">Vé điện tử</p>
-            <h1 className="display-wide text-step-3 font-bold text-screen sm:text-step-4">
+            <h1 className="display-wide pt-2 text-step-3 font-bold text-screen sm:text-step-4">
               {hero.heading}
             </h1>
             <HeroLedeText lede={hero.lede} />
@@ -588,16 +584,9 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
             setResult({ key: requestKey, state: { kind: 'unpaid' } })
             return
           }
-          setResult({ key: requestKey, state: { kind: 'error', message: error.body.message } })
-          return
         }
-        setResult({
-          key: requestKey,
-          state: {
-            kind: 'error',
-            message: 'Không kết nối được tới máy chủ. Vui lòng thử lại.',
-          },
-        })
+        const copy = getApiErrorMessage(error)
+        if (copy) setResult({ key: requestKey, state: { kind: 'error', message: apiErrorSentence(copy) } })
       })
 
     return () => {
@@ -637,6 +626,7 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
   if (stickyState === null) {
     return (
       <Shell>
+        <h1 className="sr-only">Vé điện tử</h1>
         <LoadingSkeleton rows={2} label="Đang tải vé điện tử" />
       </Shell>
     )
@@ -688,8 +678,9 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
     return (
       <Shell>
         <ErrorState
+          headingLevel={1}
           title="Không tải được vé điện tử"
-          description={`Thanh toán đã xác nhận và dữ liệu vé của bạn vẫn được giữ an toàn. ${stickyState.message}`}
+          description={stickyState.message}
           onRetry={reload}
           secondaryAction={
             <Link
@@ -729,8 +720,7 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
             <span className="tabular text-screen">Ghế {ticket.seatLabel}</span>
           </nav>
 
-          <p className="pt-2 text-caption font-semibold text-dust">Vé điện tử</p>
-          <h1 className="display-wide text-step-3 font-bold text-screen sm:text-step-4">
+          <h1 className="display-wide pt-2 text-step-3 font-bold text-screen sm:text-step-4">
             {hero.heading}
           </h1>
           <HeroLedeText lede={hero.lede} />
@@ -748,6 +738,8 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
     </Shell>
   )
 }
+
+const CHECKING_ISSUANCE = 'Đang kiểm tra trạng thái phát hành vé…'
 
 function PendingIssuancePanel({
   bookingId,
@@ -802,9 +794,13 @@ function PendingIssuancePanel({
         </p>
       </div>
 
-      <p role="status" aria-live="polite" className="tabular text-step-0 font-semibold text-lamp">
-        {isPolling ? 'Đang kiểm tra trạng thái phát hành vé…' : `Tự kiểm tra lại sau ${secondsLeft}s`}
-      </p>
+      {isPolling ? (
+        <p className="text-step-0 font-semibold text-screen">{CHECKING_ISSUANCE}</p>
+      ) : (
+        <p className="tabular text-step-0 font-semibold text-lamp">
+          Tự kiểm tra lại sau {secondsLeft} giây
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button busy={isPolling} busyLabel="Đang kiểm tra…" onClick={onPoll}>
@@ -931,6 +927,7 @@ function CheckingSessionView() {
   usePageTitle('Đang kiểm tra phiên đăng nhập')
   return (
     <Shell>
+      <h1 className="sr-only">Vé điện tử</h1>
       <p role="status" className="text-dust">
         Đang kiểm tra phiên đăng nhập…
       </p>
@@ -943,6 +940,7 @@ function SessionVerifyFailedView({ onRetry }: { onRetry: () => void }) {
   return (
     <Shell>
       <ErrorState
+        headingLevel={1}
         title="Chưa kiểm tra được phiên đăng nhập"
         description="Máy chủ chưa phản hồi nên chưa thể xác nhận quyền truy cập vé điện tử. Kiểm tra kết nối rồi thử lại."
         onRetry={onRetry}
@@ -1009,6 +1007,11 @@ function BeforeArrivalChecklist() {
   )
 }
 
-function Shell({ children }: { children: ReactNode }) {
-  return <div className="mx-auto max-w-content px-4 py-8 sm:px-6">{children}</div>
+function Shell({ children, statusMessage }: { children: ReactNode; statusMessage?: string }) {
+  return (
+    <div className="mx-auto max-w-content px-4 py-8 sm:px-6">
+      <p role="status" aria-atomic="true" className="sr-only">{statusMessage}</p>
+      {children}
+    </div>
+  )
 }

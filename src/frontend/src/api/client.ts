@@ -15,14 +15,17 @@ export class ApiHttpError extends Error {
   readonly body: ApiError
   readonly requestId: string
   readonly retryAfterSeconds: number | null
+  /** True when no HTTP response arrived (offline, aborted, timed out): the server outcome is unknown. */
+  readonly network: boolean
 
-  constructor(status: number, body: ApiError, retryAfterSeconds: number | null = null) {
+  constructor(status: number, body: ApiError, retryAfterSeconds: number | null = null, network = false) {
     super(`${status} ${body.code}: ${body.message}`)
     this.name = 'ApiHttpError'
     this.status = status
     this.body = body
     this.requestId = body.requestId
     this.retryAfterSeconds = retryAfterSeconds ?? body.context?.retryAfterSeconds ?? null
+    this.network = network
   }
 }
 
@@ -42,7 +45,7 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
-export function buildUrl(path: string, query?: RequestOptions['query']): string {
+function buildUrl(path: string, query?: RequestOptions['query']): string {
   const cleanPath = path.startsWith('/') ? path : `/${path}`
   const url = `${API_BASE}${cleanPath}`
   if (!query) return url
@@ -99,7 +102,7 @@ function networkError(): ApiHttpError {
     message: 'Không kết nối được tới máy chủ. Kiểm tra kết nối mạng rồi thử lại.',
     details: [],
     requestId: `req_offline_${Date.now()}`,
-  })
+  }, null, true)
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {

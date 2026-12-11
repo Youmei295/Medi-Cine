@@ -50,11 +50,9 @@ export function WindowHintBadge({ showtime, nowMs }: { showtime: Showtime; nowMs
   const toneClass =
     hint.kind === 'open'
       ? 'border-moss/60 bg-moss/10 text-moss'
-      : hint.kind === 'upcoming'
-        ? 'border-lamp/60 bg-lamp/10 text-lamp'
-        : hint.kind === 'blocked'
-          ? 'border-velvet/60 bg-velvet/10 text-velvet'
-          : 'border-seat-line bg-house text-dust'
+      : hint.kind === 'blocked'
+        ? 'border-velvet/60 bg-velvet/10 text-velvet'
+        : 'border-seat-line bg-house text-dust'
 
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-control border px-2.5 py-0.5 text-caption font-semibold ${toneClass}`}>
@@ -109,6 +107,15 @@ export interface ShowtimePickerModalProps {
   onRefresh: () => void
   onLoadMore: () => void
   onSelectShowtime: (showtime: Showtime) => void
+}
+
+// oxlint-disable-next-line react/only-export-components -- The page and picker present the same room name.
+export function getShowtimeRoomName(
+  showtime: Showtime,
+  roomNamesByShowtimeId: ReadonlyMap<string, string>,
+  roomsById: ReadonlyMap<string, string>,
+): string | undefined {
+  return showtime.roomName?.trim() || roomNamesByShowtimeId.get(showtime.id)?.trim() || roomsById.get(showtime.roomId)?.trim()
 }
 
 export function ShowtimePickerModal({
@@ -258,9 +265,8 @@ export function ShowtimePickerModal({
             <div className="grid gap-3 sm:grid-cols-2">
               {showtimes.map((showtime) => {
                 const isSelected = selectedShowtimeId === showtime.id
-                const movieTitle =
-                  moviesById.get(showtime.movieId)?.title ?? `Phim (${showtime.movieId.slice(0, 8)})`
-                const roomName = roomsById.get(showtime.roomId) ?? roomNamesByShowtimeId.get(showtime.id) ?? null
+                const movieTitle = moviesById.get(showtime.movieId)?.title.trim() || 'Phim chưa có tên'
+                const roomName = getShowtimeRoomName(showtime, roomNamesByShowtimeId, roomsById)
 
                 return (
                   <button
@@ -268,7 +274,7 @@ export function ShowtimePickerModal({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => onSelectShowtime(showtime)}
-                    className={`min-w-0 rounded-panel border p-3.5 text-left transition-colors duration-150 ${
+                    className={`min-w-0 rounded-control border p-3.5 text-left transition-colors duration-150 ${
                       isSelected
                         ? 'border-lamp bg-lamp/10'
                         : 'border-seat-line bg-house hover:border-lamp'

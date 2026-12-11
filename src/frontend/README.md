@@ -26,7 +26,7 @@ npm run lint      # oxlint
 | `src/components/` | `BookingSteps`, `seat-map/` (seat map, seat drawing, legend, labels), `movie/` (poster with fallback tile, poster tile, poster rail with < > buttons, age badge) |
 | `src/hooks/` | `useCountdown` (hold timer) |
 | `src/types/api.ts` | Types copied from `docs/api/openapi.yaml` (PROPOSED contract) |
-| `src/mocks/` | Mock API + sample data (`data/*.json`), used until the backend is ready |
+| `src/api/` | One client file per API area (`client.ts` + discovery, reservations, tickets, reviews, admin…), operation names from `docs/api/openapi.yaml` |
 | `src/lib/` | Formatters (VND, Vietnam time, countdown), age rating meanings, movie ordering, page titles, mock session (login) |
 
 Screens: Home (`/`: movies showing today, now showing and coming soon
@@ -203,17 +203,16 @@ To keep all Customer, Staff and Admin screens visually consistent across contrib
 
 - **Shared UI primitives (`src/components/ui/`):** import `Button`, `LinkButton`, `Panel`, `Field`, `Input`, `Select`, `Textarea`, `StatusBadge`, `Notice`, `ConfirmDialog`, `DataTable`, `CursorPagination`, `LoadingSkeleton`, `EmptyState`, and `ErrorState` from `../components/ui` instead of duplicating raw Tailwind classes.
 - **Live UI preview (dev only):** run `npm run dev` and open `http://localhost:5173/dev/ui-kit` to inspect all shared components, tokens (including `--color-moss` for `VALID`/`SUCCESS`/`ACTIVE`), and states in one place. This route is gated by `import.meta.env.DEV` and omitted from production builds.
-- **API client & proxy (`src/api/`):** `client.ts` wraps `/api/v1` (proxied in `vite.config.ts` to `http://127.0.0.1:3000` or `VITE_BACKEND_ORIGIN`), attaches the in-memory Bearer token (`SessionProvider`, ADR-01) and `Idempotency-Key`, and normalizes `ApiHttpError`. For offline FE-only login demos without the Rust backend, run `$env:VITE_USE_MOCK_AUTH="true"; npm run dev`.
+- **API client & proxy (`src/api/`):** `client.ts` wraps `/api/v1` (proxied in `vite.config.ts` to `http://127.0.0.1:3000` or `VITE_BACKEND_ORIGIN`), attaches the in-memory Bearer token (`SessionProvider`, ADR-01) and `Idempotency-Key`, and normalizes `ApiHttpError`.
 - **Staff & Admin shell (`src/app/AdminLayout.tsx`, `src/app/RoleGuard.tsx`):** `/staff/*` (`STAFF`, `ADMIN`) and `/admin/*` (`ADMIN`) share one layout on the same "Phòng chiếu" palette.
 
 ## Add a screen
 
-1. **Data.** Add the operation to `src/mocks/mockApi.ts` with the same name
-   and shape as `docs/api/openapi.yaml` (types in `src/types/api.ts`). Start
-   with the `failure('<operation>')` guard (add the name to
-   `FailableOperation`) and return through `wait(...)`, so `?mockFail=` and
-   `?mockLatency=` work for the new screen too. Sample data goes in
-   `src/mocks/data/*.json`.
+1. **Data.** Add the operation to the matching `src/api/<area>.ts` file with
+   the same name and shape as `docs/api/openapi.yaml` (types in
+   `src/types/api.ts`), through `apiRequest` (pass `idempotencyKey` for
+   mutations that require it). Map errors to Vietnamese copy with
+   `getApiErrorMessage` (`src/lib/apiErrorMessages.ts`).
 2. **Page.** `src/pages/<Name>Page.tsx`. Call `usePageTitle('<title>')`
    (`src/lib/pageTitle.ts`), passing `null` while the data loads. Cover the
    loading (skeleton in the real layout's shape), empty and error ("Thử lại")

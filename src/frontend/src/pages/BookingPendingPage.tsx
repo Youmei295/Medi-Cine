@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router'
-import type { Booking } from '../types/api'
+import type { Booking, Id, Ticket } from '../types/api'
 import { ApiHttpError } from '../api/client'
 import { getBooking } from '../api/reservations'
+import { listBookingTicketsApi } from '../api/tickets'
+import { getBookingFailureMessage } from '../lib/bookingFailureMessages'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
@@ -10,7 +12,7 @@ import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/forma
 import BookingSteps from '../components/BookingSteps'
 import PaymentCheckout from '../components/PaymentCheckout'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
-import { LinkButton } from '../components/ui'
+import { LinkButton, StatusBadge } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 
 /*
@@ -22,7 +24,9 @@ import { usePageTitle } from '../lib/pageTitle'
  */
 
 type ErrorKind = 'notFound' | 'forbidden' | 'failed'
-type State = { status: 'loading' } | { status: 'error'; kind: ErrorKind } | { status: 'ready'; booking: Booking }
+// sentAt: local time the booking read was sent. The server stamped serverTime after that, so
+// serverTime - sentAt never underestimates the server clock (a safe bound for deadline checks).
+type State = { status: 'loading' } | { status: 'error'; kind: ErrorKind } | { status: 'ready'; booking: Booking; sentAt: number }
 
 const MAX_AUTO_RECHECKS = 3
 
@@ -101,13 +105,14 @@ function PendingBooking() {
     const controller = new AbortController()
     let pollTimer: number | undefined
     let shouldPoll = false
+    const sentAt = Date.now()
     getBooking(bookingId, controller.signal)
       .then((booking) => {
         if (controller.signal.aborted) return
         setRechecking(false)
         setSyncWarning('')
         shouldPoll = booking.status === 'PENDING'
-        setResult({ key, state: { status: 'ready', booking } })
+        setResult({ key, state: { status: 'ready', booking, sentAt } })
       })
       .catch((e: unknown) => {
         if (controller.signal.aborted) return
@@ -255,10 +260,8 @@ function PendingBooking() {
   const retryPath = q.showtimeId ? `/showtimes/${encodeURIComponent(q.showtimeId)}/seats` : '/movies'
   const retryLabel = q.showtimeId ? 'Chọn ghế lại' : 'Về danh sách phim'
   const startsAtValid = Boolean(q.startsAt && !Number.isNaN(Date.parse(q.startsAt)))
-  const seatSummary =
-    q.items && q.items.length > 0
-      ? q.items.map((i) => `${i.seatLabel} (${SEAT_TYPE_LABEL[i.seatType] ?? i.seatType})`).join(', ')
-      : q.seatLabel || 'Chưa có thông tin ghế'
+  // Prices saved with the booking (UCS 11.2.1 step 5); old snapshots only have the seat list.
+  const lines = q.items && q.items.length > 0 ? q.items : null
 
   return (
     <Shell>
@@ -269,10 +272,11 @@ function PendingBooking() {
           <>
             <h1 className="display-wide text-step-3 font-bold sm:text-step-4">Đơn {b.id} đã hết hạn thanh toán</h1>
             <p className="mt-3 max-w-prose text-dust">
-              {b.paymentProviderOutcome === 'SUCCESS'
-                ? 'Khoản thanh toán được ghi nhận sau thời hạn của đơn. Ghế đã được trả lại; khoản thu đang được đối soát. Vui lòng liên hệ rạp để được hỗ trợ.'
-                : 'Đơn đã hết thời hạn thanh toán nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'}
+              {expiredMessage(b)}
             </p>
+            {b.paymentProviderOutcome === 'SUCCESS' && (
+              <p className="mt-2 max-w-prose text-dust">{resolutionMessage(b.resolutionStatus)}</p>
+            )}
             <Link to={retryPath} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               {retryLabel}
             </Link>
@@ -281,9 +285,7 @@ function PendingBooking() {
           <>
             <h1 className="display-wide text-step-3 font-bold sm:text-step-4">Đơn {b.id} thanh toán không thành công</h1>
             <p className="mt-3 max-w-prose text-dust">
-              {b.failureReason
-                ? `Lý do: ${b.failureReason}`
-                : 'Giao dịch thanh toán cho đơn này không thành công nên ghế đã được trả lại. Bạn có thể chọn ghế và đặt lại.'}
+              {getBookingFailureMessage('FAILED', b.failureReason)}
             </p>
             <Link to={retryPath} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               {retryLabel}
@@ -313,10 +315,14 @@ function PendingBooking() {
                 <Fact label="Thời hạn thanh toán">
                   <span
                     role="timer"
-                    aria-live={lowTime ? 'polite' : 'off'}
+                    aria-live="off"
                     className={`tabular transition-colors duration-200 ${lowTime ? 'text-velvet' : 'text-lamp'}`}
                   >
                     còn {formatCountdown(remaining)}
+                  </span>
+                  {/* Announced twice at most (last minute, deadline), never every second. */}
+                  <span role="status" className="sr-only">
+                    {remaining === 0 ? 'Đã hết thời hạn thanh toán.' : lowTime ? 'Còn dưới một phút để thanh toán.' : ''}
                   </span>
                 </Fact>
               )}
@@ -356,8 +362,34 @@ function PendingBooking() {
             </dd>
             <dt className="text-dust">Phòng</dt>
             <dd className="min-w-0">{q.roomName || 'Chưa có thông tin phòng'}</dd>
-            <dt className="text-dust">Ghế</dt>
-            <dd className="min-w-0 tabular">{seatSummary}</dd>
+            <dt className="text-dust">{lines ? 'Ghế và thành tiền' : 'Ghế'}</dt>
+            <dd className="min-w-0">
+              {lines ? (
+                <ul className="flex flex-col gap-1">
+                  {lines.map((i) => (
+                    <li key={i.seatId} className="flex flex-wrap items-baseline gap-x-4">
+                      <span className="min-w-44">
+                        <span className="tabular font-semibold">{i.seatLabel}</span>{' '}
+                        <span className="text-dust">({SEAT_TYPE_LABEL[i.seatType] ?? i.seatType})</span>
+                      </span>
+                      {/* Thành tiền = the server-saved payable; never recomputed here (D4, UCS 11.2.1). */}
+                      <span className="tabular">
+                        <span className="sr-only">Thành tiền </span>
+                        <span className="font-semibold">{formatVnd(i.payable)}</span>
+                        {i.discount > 0 && (
+                          <span className="text-dust"> (giá {formatVnd(i.unitPrice)}, giảm {formatVnd(i.discount)})</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <>
+                  <span className="tabular">{q.seatLabel || 'Chưa có thông tin ghế'}</span>
+                  <span className="mt-1 block text-caption text-dust">Đơn này không lưu giá từng ghế; xem tổng tiền bên dưới.</span>
+                </>
+              )}
+            </dd>
             <dt className="text-dust">Tạm tính</dt>
             <dd className="min-w-0 tabular">{formatVnd(q.subtotal)}</dd>
             <dt className="text-dust">Giảm giá</dt>
@@ -378,7 +410,9 @@ function PendingBooking() {
 
         {syncWarning && <p role="alert" className="mt-5 max-w-prose text-caption text-velvet">{syncWarning}</p>}
 
-        {pending && <PaymentCheckout booking={b} expired={remaining === 0} onRefresh={reload} />}
+        {pending && <PaymentCheckout booking={b} serverOffsetMs={Date.parse(b.serverTime) - state.sentAt} expired={remaining === 0} onRefresh={reload} />}
+
+        {b.status === 'SUCCESS' && <TicketStatuses bookingId={b.id} />}
 
         {b.status === 'SUCCESS' && (
           <div className="mt-8 flex flex-col items-start gap-3">
@@ -394,6 +428,79 @@ function PendingBooking() {
         )}
       </div>
     </Shell>
+  )
+}
+
+function expiredMessage(b: Booking): string {
+  if (b.paymentProviderOutcome === 'SUCCESS')
+    return 'Khoản thanh toán được ghi nhận sau thời hạn của đơn nên rạp không phát hành vé và ghế đã được trả lại.'
+  if (b.failureReason === 'SHOWTIME_CANCELLED')
+    return getBookingFailureMessage('EXPIRED', 'SHOWTIME_CANCELLED')
+  return getBookingFailureMessage('EXPIRED', b.failureReason)
+}
+
+function resolutionMessage(status: Booking['resolutionStatus']): string {
+  if (status === 'RESOLVED') return 'Rạp đã xử lý xong khoản thanh toán này.'
+  if (status === 'IN_PROGRESS') return 'Rạp đang xử lý hoàn tiền cho khoản thanh toán này.'
+  return 'Rạp sẽ đối soát và hoàn tiền; nếu cần hỗ trợ, liên hệ quầy vé kèm mã đơn.'
+}
+
+type TicketsState =
+  | { status: 'loading' }
+  | { status: 'issuing' }
+  | { status: 'error' }
+  | { status: 'ready'; tickets: Ticket[] }
+
+/** Admission status of each ticket, as the server reports it (UCS 11.2.1 step 5; D4). */
+function TicketStatuses({ bookingId }: { bookingId: Id }) {
+  const [result, setResult] = useState<{ id: Id; state: TicketsState } | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    listBookingTicketsApi(bookingId, controller.signal)
+      .then((r) => {
+        if (controller.signal.aborted) return
+        setResult({ id: bookingId, state: r.kind === 'ready' ? { status: 'ready', tickets: r.page.items } : { status: 'issuing' } })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ id: bookingId, state: { status: 'error' } })
+      })
+    return () => controller.abort()
+  }, [bookingId])
+  const state: TicketsState = result?.id === bookingId ? result.state : { status: 'loading' }
+
+  return (
+    <section aria-labelledby="tickets-h" aria-busy={state.status === 'loading' || undefined} className="mt-6 rounded-panel border border-aisle bg-wall p-6">
+      <h2 id="tickets-h" className="text-step-1 font-semibold">
+        Vé của đơn
+      </h2>
+      {state.status === 'loading' && <p className="mt-3 text-caption text-dust">Đang tải trạng thái vé…</p>}
+      {state.status === 'issuing' && (
+        <p className="mt-3 max-w-prose text-pretty text-caption text-dust">
+          Vé đang được phát hành nên chưa có trạng thái soát vé. Mở màn hình vé điện tử để theo dõi.
+        </p>
+      )}
+      {state.status === 'error' && (
+        <p className="mt-3 max-w-prose text-pretty text-caption text-dust">
+          Chưa tải được trạng thái vé. Mở màn hình vé điện tử để xem lại.
+        </p>
+      )}
+      {state.status === 'ready' && (
+        state.tickets.length === 0 ? (
+          <p className="mt-3 text-caption text-dust">Chưa có vé nào cho đơn này.</p>
+        ) : (
+          <ul className="mt-3 flex flex-col gap-2">
+            {state.tickets.map((t) => (
+              <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <span>
+                  Ghế <span className="tabular font-semibold">{t.seatLabel}</span>
+                </span>
+                <StatusBadge status={t.status} />
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </section>
   )
 }
 

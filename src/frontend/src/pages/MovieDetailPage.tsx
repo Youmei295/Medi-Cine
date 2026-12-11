@@ -1,10 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { MovieDetails, ScreenFormat } from '../types/api'
-import { dateKey, formatDuration, formatReleaseDate, formatTime, formatWeekdayDay } from '../lib/format'
+import { dateKey, formatDuration, formatRating, formatReleaseDate, formatTime, formatWeekdayDay } from '../lib/format'
 import { ageRatingMeaning, isKnownRating } from '../lib/ageRating'
 import AgeBadge from '../components/movie/AgeBadge'
 import MoviePoster from '../components/movie/MoviePoster'
+import MovieReviews, { RatingStars, type ReviewSummary } from './movie-detail/MovieReviews'
+import MovieTrailer from './movie-detail/MovieTrailer'
 import { useMovieDetail, type ShowtimeOption } from './movie-detail/useMovieDetail'
 import { usePageTitle } from '../lib/pageTitle'
 
@@ -40,16 +42,22 @@ export default function MovieDetailPage() {
   if (state.status === 'loading') return <DetailSkeleton />
   if (state.status === 'error') return <LoadError notFound={state.notFound} onRetry={retry} />
 
-  const { movie, showtimes, today } = state
+  return <MovieDetailReady key={state.movie.id} movie={state.movie} showtimes={state.showtimes} today={state.today} />
+}
+
+function MovieDetailReady({ movie, showtimes, today }: { movie: MovieDetails; showtimes: ShowtimeOption[]; today: string }) {
+  // The header and the reviews section show the same server average; a new review refreshes it.
+  const [summary, setSummary] = useState<ReviewSummary>({ averageRating: movie.averageRating, reviewCount: movie.reviewCount })
   return (
     <div className="relative isolate">
-      <MovieHeader movie={movie} />
+      <MovieHeader movie={movie} summary={summary} />
       <Showtimes movie={movie} options={showtimes} today={today} />
+      <MovieReviews movie={movie} summary={summary} onSummaryChange={setSummary} />
     </div>
   )
 }
 
-function MovieHeader({ movie }: { movie: MovieDetails }) {
+function MovieHeader({ movie, summary }: { movie: MovieDetails; summary: ReviewSummary }) {
   return (
     <section aria-labelledby="movie-h" className="relative">
       {/* House lights (brief §2): the still, dimmed by three house scrims. */}
@@ -79,6 +87,18 @@ function MovieHeader({ movie }: { movie: MovieDetails }) {
             {movie.releaseDate && (
               <span className="tabular">Khởi chiếu {formatReleaseDate(movie.releaseDate)}</span>
             )}
+            {summary.averageRating !== null && summary.reviewCount > 0 && (
+              <a
+                href="#reviews-h"
+                aria-label={`${formatRating(summary.averageRating)} trên 5 điểm, ${summary.reviewCount} đánh giá`}
+                className="inline-flex items-center gap-1.5 text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp"
+              >
+                <RatingStars value={summary.averageRating} />
+                <span className="tabular">
+                  {formatRating(summary.averageRating)}, {summary.reviewCount} đánh giá
+                </span>
+              </a>
+            )}
           </div>
 
           {/* Written out, not a tooltip: tooltips do not work on touch (brief §4 screen 2). */}
@@ -93,16 +113,7 @@ function MovieHeader({ movie }: { movie: MovieDetails }) {
             Định dạng: <span className="text-screen">{movie.supportedFormats.join(', ')}</span>
           </p>
 
-          {movie.trailerUrl && (
-            <a
-              href={movie.trailerUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-5 inline-block text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp"
-            >
-              Xem trailer (mở trang mới)
-            </a>
-          )}
+          {movie.trailerUrl && <MovieTrailer key={movie.id} title={movie.title} trailerUrl={movie.trailerUrl} />}
         </div>
       </div>
     </section>
@@ -125,7 +136,7 @@ function Showtimes({ movie, options, today }: { movie: MovieDetails; options: Sh
   const current = days.find((d) => d.key === params.get('date')) ?? days[0]
 
   return (
-    <section aria-labelledby="showtimes-h" className={`${WRAP} pb-24 pt-14 sm:pt-20`}>
+    <section aria-labelledby="showtimes-h" className={`${WRAP} pb-16 pt-14 sm:pt-20`}>
       <h2 id="showtimes-h" className="display-wide text-step-3 font-bold sm:text-step-4">
         Lịch chiếu
       </h2>
@@ -213,12 +224,14 @@ function DayShowtimes({ list, dayLabel }: { list: ShowtimeOption[]; dayLabel: st
 function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: string }) {
   const { showtime, availableSeats, soldOut } = option
   const time = formatTime(showtime.startsAt)
+  const roomName = showtime.roomName?.trim()
 
   // Sold out: not a link, and says so in words (not colour alone, brief §4 screen 2).
   if (soldOut)
     return (
-      <p className="flex min-w-32 flex-col rounded-control border border-dashed border-seat-line px-5 py-3 text-dust">
+      <p className="flex min-w-32 max-w-52 flex-col rounded-control border border-dashed border-seat-line px-5 py-3 text-dust">
         <span className="tabular text-step-2 font-bold leading-tight line-through decoration-1">{time}</span>
+        {roomName && <span className="wrap-anywhere text-caption">{roomName}</span>}
         <span className="text-caption font-semibold text-screen">Hết vé</span>
       </p>
     )
@@ -226,10 +239,11 @@ function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: stri
   return (
     <Link
       to={`/showtimes/${showtime.id}/seats`}
-      aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}, còn ${availableSeats} ghế trống`}
-      className="flex min-w-32 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"
+      aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}${roomName ? `, ${roomName}` : ''}, còn ${availableSeats} ghế trống`}
+      className="flex min-w-32 max-w-52 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"
     >
       <span className="tabular text-step-2 font-bold leading-tight">{time}</span>
+      {roomName && <span className="wrap-anywhere text-caption text-screen">{roomName}</span>}
       <span className="tabular text-caption text-dust">Còn {availableSeats} ghế</span>
     </Link>
   )
@@ -241,14 +255,14 @@ function NoShowtimes({ movie }: { movie: MovieDetails }) {
   return (
     <div className="mt-6 max-w-prose rounded-panel border border-aisle bg-wall p-6">
       <p className="text-step-1 font-semibold">
-        {soon && movie.releaseDate
-          ? `Phim khởi chiếu ngày ${formatReleaseDate(movie.releaseDate)}`
+        {soon
+          ? movie.releaseDate ? `Phim khởi chiếu ngày ${formatReleaseDate(movie.releaseDate)}` : 'Khởi chiếu chưa công bố'
           : 'Phim chưa có suất chiếu'}
       </p>
       <p className="mt-2 text-dust">
         {soon ? 'Lịch chiếu sẽ hiện ở đây khi rạp mở bán vé.' : 'Các suất mới sẽ hiện ở đây khi rạp xếp lịch.'}
       </p>
-      <Link to="/movies" className="mt-5 inline-block text-screen underline decoration-lamp underline-offset-4">
+      <Link to="/movies" className="mt-5 inline-block text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
         Xem các phim đang chiếu
       </Link>
     </div>

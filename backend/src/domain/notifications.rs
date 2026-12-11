@@ -6,6 +6,29 @@ use crate::domain::tickets::TicketStatus;
 /// Upcoming showtime reminder horizon (24 hours before `startsAt`).
 pub const REMINDER_HORIZON_HOURS: i64 = 24;
 
+pub(crate) fn format_vnd(amount: i64) -> String {
+    let digits = amount.unsigned_abs().to_string();
+    let mut formatted = String::new();
+    if amount.is_negative() {
+        formatted.push('-');
+    }
+    for (index, digit) in digits.bytes().enumerate() {
+        if index != 0 && (digits.len() - index).is_multiple_of(3) {
+            formatted.push('.');
+        }
+        formatted.push(char::from(digit));
+    }
+    formatted.push_str(" ₫");
+    formatted
+}
+
+/// PostgreSQL and the public schema bound notification copy by characters.
+pub(crate) fn fit_notification_text(text: &str, max_chars: usize) -> &str {
+    text.char_indices()
+        .nth(max_chars)
+        .map_or(text, |(end, _)| &text[..end])
+}
+
 /// OpenAPI `Notification.type` enum.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -96,6 +119,15 @@ pub struct NotificationDto {
     pub details: String,
 }
 
+/// OpenAPI `NotificationPage`. The unread total is for the entire owner's inbox.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationPage {
+    pub items: Vec<NotificationDto>,
+    pub next_cursor: Option<String>,
+    pub unread_count: i64,
+}
+
 /// Input for `JOB-NOTIFICATION` durable inbox creation (deduplicated per recipient + event).
 #[derive(Debug, Clone)]
 pub struct CreateNotificationCommand {
@@ -130,6 +162,19 @@ mod tests {
     use chrono::TimeZone;
 
     use super::*;
+
+    #[test]
+    fn vnd_amounts_group_integer_digits() {
+        for (amount, expected) in [
+            (0, "0 ₫"),
+            (1_000, "1.000 ₫"),
+            (180_000, "180.000 ₫"),
+            (1_000_000, "1.000.000 ₫"),
+            (i64::MAX, "9.223.372.036.854.775.807 ₫"),
+        ] {
+            assert_eq!(format_vnd(amount), expected);
+        }
+    }
 
     #[test]
     fn reminder_eligibility_suppresses_cancelled_used_expired_and_past() {

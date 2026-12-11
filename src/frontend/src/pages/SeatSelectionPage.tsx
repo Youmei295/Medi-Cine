@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import type { Hold, Id, SeatMap as SeatMapData, SeatType, SeatView } from '../types/api'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
-import { startSeatRealtime } from '../api/realtime'
 import { createHold, getHold, getShowtimeContext, releaseHold, type ShowtimeContext } from '../api/reservations'
 import { useCapabilities } from '../lib/capabilities'
 import { useSession } from '../lib/session'
@@ -14,18 +13,30 @@ import SeatMap from '../components/seat-map/SeatMap'
 import SeatLegend from '../components/seat-map/SeatLegend'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { usePageTitle } from '../lib/pageTitle'
+import type { SeatPageState } from '../lib/seatPageState'
+import { holdLive } from '../lib/holdStatus'
+import { newerSnapshot, useRealtimeSeats, type LiveSeatsStatus } from '../lib/realtimeSeats'
 
 const pendingKey = (showtimeId: Id) => `medicine.pendingSeats.${showtimeId}`
+// The customer's live hold for this showtime, so coming back from checkout (browser
+// Back) shows the seats as theirs with the timer instead of "held by someone".
+const holdKey = (showtimeId: Id) => `medicine.hold.${showtimeId}`
 
-type Notice = { tone: 'error' | 'info'; text: string } | null
+// retry: the saved hold could not be checked; offer to check it again.
+type Notice = { tone: 'error' | 'info'; text: string; retry?: boolean } | null
+
+function noticeFromState(state: unknown): Notice {
+  const n = (state as Partial<SeatPageState> | null)?.seatNotice
+  if (!n) return null
+  const seats = n.seats.length ? `Ghế ${n.seats.join(', ')}` : 'Các ghế bạn giữ'
+  return n.kind === 'released'
+    ? { tone: 'info', text: `Đã trả ghế, chưa tạo đơn đặt vé. ${seats} đã được trả lại, mời bạn chọn lại.` }
+    : { tone: 'error', text: `Hết thời gian giữ ghế, chưa tạo đơn đặt vé. ${seats} đã được trả lại, mời bạn chọn lại.` }
+}
 
 // Screen 4: Seat selection (UC02).
 export default function SeatSelectionPage() {
   const { showtimeId = '' } = useParams()
-  return <ShowtimeSeats key={showtimeId} showtimeId={showtimeId} />
-}
-
-function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
   const { session, verifySession } = useSession()
   const capabilities = useCapabilities()
   const maxSeats = Math.max(1, Math.min(20, capabilities.maxSeatsPerHold || 20))
@@ -35,11 +46,6 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
 
   const [context, setContext] = useState<ShowtimeContext | null>(null)
   const [seatMap, setSeatMap] = useState<SeatMapData | null>(null)
-  const mapRef = useRef<SeatMapData | null>(null)
-  const [resyncing, setResyncing] = useState(false)
-  const [closed, setClosed] = useState(false)
-  const closedRef = useRef(false)
-  const closingLookup = useRef<AbortController | null>(null)
   // 'notFound' = no such showtime (404); 'failed' = the server did not answer.
   const [loadError, setLoadError] = useState<'notFound' | 'failed' | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -55,94 +61,100 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
   const [selected, setSelected] = useState<Set<Id>>(() => restorePending(showtimeId))
   const [hold, setHold] = useState<Hold | null>(null)
   const [busy, setBusy] = useState(false)
+  // Read by the live-seat effect: during a hold request our own seats turn HELD on the stream
+  // before the response arrives, and must not be dropped from the selection.
+  const busyRef = useRef(false)
+  // The showtime was cancelled while the page was open (stream event showtime_closed).
+  const [closed, setClosed] = useState(false)
   const selectedRef = useRef(selected)
   const holdRef = useRef(hold)
-  const acquiringHold = useRef(false)
   const holdRetry = useRef<{ selection: string; key: string } | null>(null)
   const releaseRetry = useRef<{ holdId: Id; key: string } | null>(null)
-  const [notice, setNotice] = useState<Notice>(null)
+  const [notice, setNotice] = useState<Notice>(() => noticeFromState(location.state))
   // Seats lost to another customer in the last hold attempt (2.2.2.2): SeatMap pulses them once.
   const [taken, setTaken] = useState<{ ids: ReadonlySet<Id>; key: number } | null>(null)
 
-  const replaceSelection = useCallback((seats: Set<Id>) => {
-    selectedRef.current = seats
-    setSelected(seats)
-  }, [])
+  useEffect(() => {
+    selectedRef.current = selected
+  }, [selected])
 
   useEffect(() => {
     holdRef.current = hold
   }, [hold])
 
-  const pruneSelection = useCallback((map: SeatMapData) => {
-    if (acquiringHold.current || holdRef.current || closedRef.current || selectedRef.current.size === 0) return
-    const mapById = new Map(map.seats.map((seat) => [seat.seatId, seat]))
-    const available = new Set<Id>()
-    const removed: string[] = []
-    for (const id of selectedRef.current) {
-      const seat = mapById.get(id)
-      if (seat?.state === 'AVAILABLE') available.add(id)
-      else removed.push(seat?.label ?? id)
-    }
-    if (removed.length) {
-      replaceSelection(available)
-      setNotice({ tone: 'info', text: `Ghế ${removed.join(', ')} không còn trống và đã được bỏ chọn.` })
-    }
-  }, [replaceSelection])
-
-  const updateMap = useCallback((map: SeatMapData) => {
-    mapRef.current = map
-    setSeatMap(map)
-    pruneSelection(map)
-  }, [pruneSelection])
-
-  const refreshMap = useCallback(async (signal?: AbortSignal) => {
-    const before = mapRef.current
-    const snapshot = await getSeatMapApi(showtimeId, signal)
-    if (signal?.aborted || closedRef.current) return
-    const current = mapRef.current
-    if (current?.streamEpoch === snapshot.streamEpoch &&
-        (current.version > snapshot.version ||
-          (current.version === snapshot.version && Date.parse(current.serverTime) > Date.parse(snapshot.serverTime)))) return
-    // A request started before a newer epoch was installed cannot restore the old epoch.
-    if (current !== before && current?.streamEpoch !== before?.streamEpoch &&
-        snapshot.streamEpoch !== current?.streamEpoch) return
-    updateMap(snapshot)
-  }, [showtimeId, updateMap])
-
-  const closeShowtime = useCallback(() => {
-    if (closedRef.current) return
-    closedRef.current = true
-    setClosed(true)
-    replaceSelection(new Set())
-    setNotice(null)
-    clearPending(showtimeId)
-    const currentHold = holdRef.current
-    if (currentHold) {
-      holdRef.current = null
-      setHold(null)
-      const controller = new AbortController()
-      closingLookup.current = controller
-      void getHold(currentHold.id, controller.signal).then((latest) => {
-        if (!controller.signal.aborted && latest.bookingId) {
-          navigate(`/bookings/${encodeURIComponent(latest.bookingId)}`, { replace: true })
-        }
-      }).catch(() => undefined)
-    }
-  }, [navigate, replaceSelection, showtimeId])
+  const fetchMap = useCallback(() => getSeatMapApi(showtimeId), [showtimeId])
+  // A slower REST answer never undoes live events already applied (newerSnapshot).
+  const refreshMap = useCallback(
+    () => fetchMap().then((map) => setSeatMap((prev) => newerSnapshot(prev, map))),
+    [fetchMap],
+  )
 
   // The saved selection only bridges one trip to the login page (UC02 alt 2.2.2.1):
   // once restored into state above, it is dropped, so seats the customer later
   // deselects never come back on a later visit.
   useEffect(() => clearPending(showtimeId), [showtimeId])
-  useEffect(() => () => closingLookup.current?.abort(), [])
+
+  // Show the checkout's message once: drop it from history so a reload does not repeat it.
+  const arrivedWithNotice = Boolean((location.state as Partial<SeatPageState> | null)?.seatNotice)
+  // Checkout already returned (or lost) those seats: never restore that hold here.
+  const returnedFromCheckout = useRef(arrivedWithNotice)
+  useEffect(() => {
+    if (arrivedWithNotice) navigate(location.pathname, { replace: true, state: null })
+  }, [arrivedWithNotice, navigate, location.pathname])
 
   useEffect(() => {
     const controller = new AbortController()
-    Promise.all([getShowtimeContext(showtimeId, controller.signal), getSeatMapApi(showtimeId, controller.signal)])
-      .then(([ctx, map]) => {
+    if (returnedFromCheckout.current) clearStoredHold(showtimeId)
+    const storedHoldId = holdRef.current || returnedFromCheckout.current ? null : readStoredHold(showtimeId)
+    Promise.all([
+      getShowtimeContext(showtimeId, controller.signal),
+      getSeatMapApi(showtimeId, controller.signal),
+      // Only an answer from the server decides that the saved hold is gone; a lost connection
+      // or a server error keeps the saved ID so the customer can check again.
+      storedHoldId
+        ? getHold(storedHoldId, controller.signal).then(
+            (hold): HoldCheck => ({ kind: 'found', hold }),
+            (e: unknown): HoldCheck =>
+              e instanceof ApiHttpError && !e.network && (e.status === 404 || e.status === 403)
+                ? { kind: 'gone' }
+                : e instanceof ApiHttpError && e.status === 401
+                  ? { kind: 'signedOut' }
+                  : { kind: 'unknown' },
+          )
+        : Promise.resolve<HoldCheck>({ kind: 'gone' }),
+    ])
+      .then(([ctx, map, check]) => {
         if (controller.signal.aborted) return
         setContext(ctx)
-        updateMap(map)
+        setSeatMap(map)
+        if (storedHoldId) {
+          const label = (ids: Id[]) => ids.map((id) => map.seats.find((x) => x.seatId === id)?.label ?? id).join(', ')
+          if (check.kind === 'signedOut') {
+            // Keep the ID: after signing in again the hold is read once more.
+            void verifySession(true)
+            return
+          }
+          if (check.kind === 'unknown') {
+            setNotice({
+              tone: 'error',
+              text: 'Chưa kiểm tra được ghế bạn đang giữ do lỗi kết nối. Ghế của bạn có thể đang hiện là "Người khác đang giữ"; bấm "Kiểm tra lại" trước khi chọn ghế khác.',
+              retry: true,
+            })
+            return
+          }
+          const stored = check.kind === 'found' ? check.hold : null
+          // remainingSeconds is truncated (0 in the last second): compare the exact server timestamps.
+          if (stored && stored.status === 'ACTIVE' && !stored.bookingId && stored.showtimeId === showtimeId && holdLive(stored)) {
+            setHold(stored)
+            setSelected(new Set(stored.seatIds))
+            setNotice({ tone: 'info', text: `Ghế ${label(stored.seatIds)} vẫn đang được giữ cho bạn.` })
+            return
+          }
+          clearStoredHold(showtimeId)
+          if (stored?.bookingId) {
+            setNotice({ tone: 'info', text: `Ghế ${label(stored.seatIds)} đã nằm trong đơn đặt vé của bạn. Xem lại trong "Vé của tôi".` })
+          }
+        }
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
@@ -151,34 +163,62 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
     return () => {
       controller.abort()
     }
-  }, [showtimeId, attempt, updateMap])
-
-  const hasMap = seatMap !== null
-  useEffect(() => {
-    if (!hasMap || loadError || closed) return
-    return startSeatRealtime({
-      getMap: () => mapRef.current!,
-      updateMap,
-      refresh: refreshMap,
-      onClosed: closeShowtime,
-      onResync: setResyncing,
-    })
-  }, [hasMap, loadError, closed, updateMap, refreshMap, closeShowtime])
+  }, [showtimeId, attempt, verifySession])
 
   function retryLoad() {
+    setNotice(null)
     setLoadError(null)
     setAttempt((n) => n + 1)
   }
 
   // Hold expired (UC02 alt 2.2.2.5): clear selection, refresh the map.
   const onHoldExpired = useCallback(() => {
-    holdRef.current = null
+    clearStoredHold(showtimeId)
     setHold(null)
-    replaceSelection(new Set())
+    setSelected(new Set())
     setNotice({ tone: 'error', text: 'Hết thời gian giữ ghế. Các ghế đã được trả lại, mời bạn chọn lại.' })
     void refreshMap().catch(() => setLoadError('failed'))
-  }, [refreshMap, replaceSelection])
+  }, [refreshMap, showtimeId])
   const remaining = useCountdown(hold?.expiresAt ?? null, hold?.serverTime ?? null, onHoldExpired)
+
+  // Showtime cancelled while open (UC02, STATE_AND_EVENTS showtime_closed): stop selection.
+  // The backend's cancellation job returns any held seats; the customer picks another showtime.
+  const onShowtimeClosed = useCallback(() => {
+    clearStoredHold(showtimeId)
+    setHold(null)
+    setSelected(new Set())
+    setClosed(true)
+    setNotice({
+      tone: 'error',
+      // The ended panel next to it already offers "Xem suất khác".
+      text: 'Suất chiếu này không còn nhận đặt vé.',
+    })
+  }, [showtimeId])
+  const live = useRealtimeSeats({
+    showtimeId,
+    seatMap,
+    setSeatMap,
+    reload: fetchMap,
+    onClosed: onShowtimeClosed,
+    enabled: !closed,
+  })
+
+  // Seats picked (not yet held) that someone else takes, on load or live: drop them from the
+  // selection, pulse them once and say which (UC02 §2.3). Our own hold is never pruned.
+  useEffect(() => {
+    if (!seatMap || hold || busyRef.current) return
+    const current = selectedRef.current
+    if (current.size === 0) return
+    const byId = new Map(seatMap.seats.map((s) => [s.seatId, s]))
+    const lost = [...current].filter((id) => byId.get(id)?.state !== 'AVAILABLE')
+    if (lost.length === 0) return
+    setSelected(new Set([...current].filter((id) => !lost.includes(id))))
+    setTaken({ ids: new Set(lost), key: Date.now() })
+    setNotice({
+      tone: 'info',
+      text: `Ghế ${lost.map((id) => byId.get(id)?.label ?? id).join(', ')} không còn trống nên đã được bỏ chọn.`,
+    })
+  }, [seatMap, hold])
 
   const seatById = useMemo(() => new Map((seatMap?.seats ?? []).map((s) => [s.seatId, s])), [seatMap])
   const chosen = [...selected].map((id) => seatById.get(id)).filter((s): s is SeatView => !!s)
@@ -191,31 +231,34 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
     return out
   }, [seatMap])
   const soldOut = !hold && !!seatMap && seatMap.seats.every((s) => s.state !== 'AVAILABLE')
+  // Nothing left to pick here: sold out, or cancelled while the page was open.
+  const ended = closed || soldOut
   const mine = useMemo(() => new Set(hold?.seatIds ?? []), [hold])
 
   function toggle(seat: SeatView) {
-    if (closedRef.current || resyncing || busy) return
     setNotice(null)
     setTaken(null)
-    const next = new Set(selectedRef.current)
-    if (next.has(seat.seatId)) next.delete(seat.seatId)
-    else if (next.size < maxSeats) next.add(seat.seatId)
-    else setNotice({ tone: 'info', text: `Bạn chỉ chọn được tối đa ${maxSeats} ghế cho một lần đặt.` })
-    replaceSelection(next)
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(seat.seatId)) next.delete(seat.seatId)
+      else if (next.size < maxSeats) next.add(seat.seatId)
+      else setNotice({ tone: 'info', text: `Bạn chỉ chọn được tối đa ${maxSeats} ghế cho một lần đặt.` })
+      return next
+    })
   }
 
   async function onHold() {
-    if (closedRef.current || resyncing || busy || acquiringHold.current || !selectedRef.current.size) return
+    if (busy || closed || !selected.size) return
     if (!session) {
       // UC02 alt 2.2.2.1: keep the choice, ask to log in, come back here.
       savePending(showtimeId, selected)
       navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`)
       return
     }
-    acquiringHold.current = true
     setBusy(true)
+    busyRef.current = true
     setNotice(null)
-    const seatIds = [...selectedRef.current].sort()
+    const seatIds = [...selected].sort()
     const selection = JSON.stringify([showtimeId, seatIds])
     if (holdRetry.current?.selection !== selection) {
       holdRetry.current = { selection, key: generateIdempotencyKey('hold') }
@@ -223,13 +266,11 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
     try {
       const created = await createHold(showtimeId, seatIds, holdRetry.current.key)
       holdRetry.current = null
-      if (closedRef.current) return
-      holdRef.current = created
       setHold(created)
+      saveStoredHold(showtimeId, created.id)
       clearPending(showtimeId)
       await refreshMap().catch(() => undefined)
     } catch (error) {
-      if (closedRef.current) return
       if (error instanceof ApiHttpError) {
         const { status, body } = error
         if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
@@ -251,7 +292,7 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
           // Refresh first, then change selection, notice and pulse in one render:
           // the taken seats turn HELD exactly when they pulse, the notice follows.
           const refreshed = await refreshMap().then(() => true, () => false)
-          replaceSelection(new Set())
+          setSelected(new Set())
           setTaken({ ids: new Set(conflicting), key: Date.now() })
           setNotice({
             tone: 'error',
@@ -259,8 +300,18 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
           })
           return
         }
+        if (body.code === 'SHOWTIME_NOT_FOUND') {
+          setSelected(new Set())
+          setNotice({ tone: 'error', text: 'Suất chiếu này không còn trong lịch chiếu. Mời bạn chọn suất khác ("Đổi suất").' })
+          return
+        }
         if (body.code === 'SHOWTIME_CLOSED') {
-          closeShowtime()
+          await refreshMap().catch(() => undefined)
+          setSelected(new Set())
+          setNotice({
+            tone: 'error',
+            text: 'Suất chiếu này đã bắt đầu hoặc đã đóng nên không còn nhận đặt vé. Mời bạn chọn suất khác ("Đổi suất").',
+          })
           return
         }
         if (body.code === 'PRICING_UNAVAILABLE') {
@@ -279,7 +330,7 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
         }
         if (body.code === 'VALIDATION_ERROR' || status === 422) {
           await refreshMap().catch(() => undefined)
-          replaceSelection(new Set())
+          setSelected(new Set())
           setNotice({
             tone: 'error',
             text: 'Danh sách ghế đã chọn không còn hợp lệ. Sơ đồ đã được cập nhật, mời bạn chọn lại.',
@@ -289,14 +340,13 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
       }
       setNotice({ tone: 'error', text: 'Không giữ được ghế. Kiểm tra kết nối rồi bấm "Giữ ghế" lần nữa.' })
     } finally {
-      acquiringHold.current = false
-      if (mapRef.current) pruneSelection(mapRef.current)
+      busyRef.current = false
       setBusy(false)
     }
   }
 
   async function onRelease() {
-    if (!hold || busy || closedRef.current) return
+    if (!hold || busy) return
     setBusy(true)
     if (releaseRetry.current?.holdId !== hold.id) {
       releaseRetry.current = { holdId: hold.id, key: generateIdempotencyKey('release') }
@@ -304,14 +354,15 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
     try {
       await releaseHold(hold.id, releaseRetry.current.key)
       releaseRetry.current = null
-      if (closedRef.current) return
-      holdRef.current = null
+      clearStoredHold(showtimeId)
       setHold(null)
-      replaceSelection(new Set())
-      setNotice({ tone: 'info', text: 'Đã bỏ giữ ghế. Bạn có thể chọn lại.' })
+      setSelected(new Set())
+      setNotice({
+        tone: 'info',
+        text: `Đã trả ghế ${hold.seatIds.map((id) => seatById.get(id)?.label ?? id).join(', ')}, chưa tạo đơn đặt vé. Bạn có thể chọn lại.`,
+      })
       await refreshMap().catch(() => setLoadError('failed'))
     } catch (error) {
-      if (closedRef.current) return
       if (error instanceof ApiHttpError) {
         const { status, body } = error
         if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
@@ -326,15 +377,16 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
           onHoldExpired()
           return
         }
+        // releaseHold codes (backend reservations/hold.rs release): HOLD_CONSUMED, HOLD_HAS_BOOKING, HOLD_EXPIRED.
         if (body.code === 'HOLD_HAS_BOOKING' || body.code === 'HOLD_CONSUMED') {
+          clearStoredHold(showtimeId)
           const current = await getHold(hold.id).catch(() => null)
           if (current?.bookingId) {
             navigate(`/bookings/${current.bookingId}`, { replace: true })
             return
           }
-          holdRef.current = null
           setHold(null)
-          replaceSelection(new Set())
+          setSelected(new Set())
           await refreshMap().catch(() => undefined)
           setNotice({ tone: 'info', text: 'Lượt giữ ghế này đã được xử lý. Sơ đồ đã được cập nhật.' })
           return
@@ -371,16 +423,17 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
         <BookingSteps current={2} />
 
         <header className="mt-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <h1 className="display-wide text-step-4 font-bold">{movie.title}</h1>
             <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-dust">
+              {showtime.roomName?.trim() && <span className="wrap-anywhere">{showtime.roomName.trim()}</span>}
               <span className="tabular">
                 {formatTime(showtime.startsAt)}, {formatDate(showtime.startsAt)}
               </span>
               <span className="rounded-control border border-seat-line px-2 text-caption leading-6 text-screen">{showtime.format}</span>
             </p>
           </div>
-          <Link to={`/movies/${movie.id}`} className="text-lamp underline-offset-4 hover:underline">
+          <Link to={`/movies/${movie.id}`} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
             Đổi suất
           </Link>
         </header>
@@ -393,13 +446,14 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
             className={`mt-6 animate-notice-in rounded-control border px-4 py-3 text-caption lg:hidden ${notice.tone === 'error' ? 'border-velvet text-velvet' : 'border-seat-line text-screen'}`}
           >
             {notice.text}
+            {notice.retry && <NoticeRetry onRetry={retryLoad} />}
           </p>
         )}
 
         <div className="mt-8 grid gap-8 pb-28 lg:grid-cols-12 lg:pb-0">
           <section aria-label="Sơ đồ ghế" className="min-w-0 lg:col-span-8">
-            {resyncing && !closed && <p role="status" className="mb-3 text-dust">Đang cập nhật sơ đồ ghế…</p>}
-            <SeatMap seatMap={seatMap} selectedIds={selected} mineIds={mine} locked={!!hold || soldOut || closed || resyncing || busy} onToggle={toggle} taken={taken} />
+            <SeatMap seatMap={seatMap} selectedIds={selected} mineIds={mine} locked={!!hold || ended} onToggle={toggle} taken={taken} />
+            <LiveStatus status={live} />
             <div className="mt-10">
               <SeatLegend prices={prices} />
             </div>
@@ -408,11 +462,9 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
           {/* Bottom bar, < 1024 px (brief §7): count, total, countdown, main action */}
           <div className="fixed inset-x-0 bottom-0 z-30 border-t border-aisle bg-wall/95 px-4 py-3 backdrop-blur lg:hidden">
             <div className="mx-auto flex max-w-content items-center gap-4">
-              {closed || soldOut ? (
+              {ended ? (
                 <>
-                  <p className="min-w-0 flex-1 font-semibold" role={closed ? 'status' : undefined}>
-                    {closed ? 'Suất chiếu đã đóng' : 'Suất chiếu đã hết vé'}
-                  </p>
+                  <p className="min-w-0 flex-1 font-semibold">{closed ? 'Suất chiếu đã đóng' : 'Suất chiếu đã hết vé'}</p>
                   <Link to={`/movies/${movie.id}`} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] shrink-0 rounded-control bg-lamp px-4 py-3 font-semibold text-house">
                     Xem suất khác
                   </Link>
@@ -434,9 +486,10 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
                       {hold && (
                         <span
                           role="timer"
-                          className={`tabular whitespace-nowrap text-caption transition-colors duration-200 ${remaining <= 60 ? 'text-velvet' : 'text-lamp'}`}
+                          className={`inline-flex flex-wrap items-baseline gap-x-1 tabular text-caption transition-colors duration-200 ${remaining <= 60 ? 'text-velvet' : 'text-lamp'}`}
                         >
-                          Giữ ghế {formatCountdown(remaining)}
+                          {remaining <= 60 ? <HoldUrgency /> : 'Giữ ghế'}
+                          <span>{formatCountdown(remaining)}</span>
                         </span>
                       )}
                     </p>
@@ -454,7 +507,7 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
                     <button
                       type="button"
                       onClick={onHold}
-                      disabled={chosen.length === 0 || busy || resyncing}
+                      disabled={chosen.length === 0 || busy}
                       aria-busy={busy || undefined}
                       className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] shrink-0 rounded-control bg-lamp px-4 py-3 font-semibold text-house disabled:cursor-not-allowed disabled:bg-aisle disabled:text-dust"
                     >
@@ -468,11 +521,9 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
 
           <aside className="hidden lg:col-span-4 lg:block">
             <div className="rounded-panel border border-aisle bg-wall p-6 lg:sticky lg:top-6">
-              {closed || soldOut ? (
+              {ended ? (
                 <>
-                  <h2 className="text-step-1 font-semibold" role={closed ? 'status' : undefined}>
-                    {closed ? 'Suất chiếu đã đóng' : 'Suất chiếu đã hết vé'}
-                  </h2>
+                  <h2 className="text-step-1 font-semibold">{closed ? 'Suất chiếu đã đóng' : 'Suất chiếu đã hết vé'}</h2>
                   <p className="mt-2 text-dust">Mời bạn chọn suất khác của phim này.</p>
                   <Link to={`/movies/${movie.id}`} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
                     Xem suất khác
@@ -511,12 +562,12 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
                     // Timer and actions replace the hold button together, once per hold.
                     <div className="animate-panel-in">
                       <p
-                        className={`mt-5 flex items-baseline justify-between rounded-control px-4 py-3 transition-colors duration-200 ${remaining <= 60 ? 'animate-timer-beat bg-velvet/15 text-velvet' : 'bg-lamp/10 text-lamp'}`}
-                        role="timer"
-                        aria-live={remaining <= 60 ? 'polite' : 'off'}
+                        className={`mt-5 flex flex-wrap items-baseline justify-between gap-x-3 rounded-control px-4 py-3 transition-colors duration-200 ${remaining <= 60 ? 'motion-safe:animate-timer-beat bg-velvet/5 text-velvet' : 'bg-lamp/10 text-lamp'}`}
                       >
-                        <span>Đang giữ ghế cho bạn</span>
-                        <span className="tabular text-step-1 font-semibold">{formatCountdown(remaining)}</span>
+                        <span aria-live={remaining <= 60 ? 'polite' : 'off'}>
+                          {remaining <= 60 ? <HoldUrgency /> : 'Đang giữ ghế cho bạn'}
+                        </span>
+                        <span role="timer" className="tabular text-step-1 font-semibold">{formatCountdown(remaining)}</span>
                       </p>
                       <button
                         type="button"
@@ -538,7 +589,7 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
                     <button
                       type="button"
                       onClick={onHold}
-                      disabled={chosen.length === 0 || busy || resyncing}
+                      disabled={chosen.length === 0 || busy}
                       aria-busy={busy || undefined}
                       className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-5 w-full rounded-control bg-lamp px-5 py-3 font-semibold text-house disabled:cursor-not-allowed disabled:bg-aisle disabled:text-dust"
                     >
@@ -556,6 +607,7 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
                   className={`mt-4 animate-notice-in rounded-control border px-4 py-3 text-caption ${notice.tone === 'error' ? 'border-velvet text-velvet' : 'border-seat-line text-screen'}`}
                 >
                   {notice.text}
+                  {notice.retry && <NoticeRetry onRetry={retryLoad} />}
                 </p>
               )}
             </div>
@@ -563,6 +615,53 @@ function ShowtimeSeats({ showtimeId }: { showtimeId: Id }) {
         </div>
       </PageShell>
     </div>
+  )
+}
+
+/**
+ * How fresh the map is (UC02 §2.3). Shown in words with a mark, never colour alone. Only the
+ * lost-stream message is announced; "live" is quiet so it does not interrupt seat picking.
+ */
+function LiveStatus({ status }: { status: LiveSeatsStatus }) {
+  return (
+    <div className="mt-6 text-caption text-dust">
+      {status === 'live' && (
+        <p className="flex items-center gap-2">
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-dust" />
+          Sơ đồ ghế đang cập nhật trực tiếp.
+        </p>
+      )}
+      {/* Stays mounted so the lost-stream message is announced when it appears. */}
+      <p role="status" className="text-pretty">
+        {status === 'polling'
+          ? 'Mất kết nối cập nhật trực tiếp. Sơ đồ tự tải lại định kỳ; ghế vẫn được kiểm tra lại khi bạn bấm "Giữ ghế".'
+            : status === 'rest'
+              ? 'Sơ đồ ghế tự tải lại định kỳ.'
+              : ''}
+      </p>
+    </div>
+  )
+}
+
+type HoldCheck = { kind: 'found'; hold: Hold } | { kind: 'gone' } | { kind: 'signedOut' } | { kind: 'unknown' }
+
+function HoldUrgency() {
+  return (
+    <span className="inline-flex items-center gap-1.5 font-semibold">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <circle cx="10" cy="10" r="7.25" />
+        <path d="M10 6v4.2l2.6 1.6" strokeLinecap="round" />
+      </svg>
+      Sắp hết giờ
+    </span>
+  )
+}
+
+function NoticeRetry({ onRetry }: { onRetry: () => void }) {
+  return (
+    <button type="button" onClick={onRetry} className="mt-2 block font-semibold text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+      Kiểm tra lại
+    </button>
   )
 }
 
@@ -646,6 +745,30 @@ function savePending(showtimeId: Id, ids: Set<Id>) {
 function clearPending(showtimeId: Id) {
   try {
     sessionStorage.removeItem(pendingKey(showtimeId))
+  } catch {
+    /* ignore */
+  }
+}
+
+function readStoredHold(showtimeId: Id): Id | null {
+  try {
+    return sessionStorage.getItem(holdKey(showtimeId))
+  } catch {
+    return null
+  }
+}
+
+function saveStoredHold(showtimeId: Id, holdId: Id) {
+  try {
+    sessionStorage.setItem(holdKey(showtimeId), holdId)
+  } catch {
+    /* ignore */
+  }
+}
+
+function clearStoredHold(showtimeId: Id) {
+  try {
+    sessionStorage.removeItem(holdKey(showtimeId))
   } catch {
     /* ignore */
   }

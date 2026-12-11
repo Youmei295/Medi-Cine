@@ -1,4 +1,4 @@
-import type { CursorPage, Id, Movie, MovieInput, MovieUpdate } from '../types/api'
+import type { CursorPage, Id, Movie, MovieDetails, MovieInput, MovieUpdate } from '../types/api'
 import { apiRequest, generateIdempotencyKey } from './client'
 
 export interface ListAdminMoviesParams {
@@ -24,8 +24,8 @@ export function listAdminMoviesApi(
 }
 
 /** Admin movie detail (UC07, operationId: getAdminMovie). */
-export function getAdminMovieApi(movieId: Id, signal?: AbortSignal): Promise<Movie> {
-  return apiRequest<Movie>(`/admin/movies/${encodeURIComponent(movieId)}`, { signal })
+export function getAdminMovieApi(movieId: Id, signal?: AbortSignal): Promise<MovieDetails> {
+  return apiRequest<MovieDetails>(`/admin/movies/${encodeURIComponent(movieId)}`, { signal })
 }
 
 /** Create movie (UC07, operationId: createMovie). */

@@ -57,13 +57,14 @@ export function RequireRole({ allowed }: { allowed: Role[] }) {
 }
 
 function Centered({ children }: { children: ReactNode }) {
-  return <div className="mx-auto grid min-h-screen max-w-content content-center justify-items-center px-4 py-16 sm:px-6">{children}</div>
+  return <main className="mx-auto grid min-h-screen max-w-content content-center justify-items-center px-4 py-16 sm:px-6">{children}</main>
 }
 
 function CheckingSession() {
   usePageTitle('Đang kiểm tra phiên đăng nhập')
   return (
     <Centered>
+      <h1 className="sr-only">Xác minh quyền truy cập</h1>
       <p role="status" className="text-dust">
         Đang kiểm tra phiên đăng nhập…
       </p>
@@ -76,6 +77,7 @@ function VerifyFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <Centered>
       <ErrorState
+        headingLevel={1}
         title="Chưa kiểm tra được phiên đăng nhập"
         description="Máy chủ chưa phản hồi nên chưa thể xác nhận quyền truy cập. Khu vực này chưa được mở. Kiểm tra kết nối rồi thử lại."
         onRetry={onRetry}

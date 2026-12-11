@@ -83,6 +83,7 @@ export interface Movie {
   durationMinutes: number
   supportedFormats: ScreenFormat[]
   posterUrl: string | null
+  backdropUrl?: string | null
   trailerUrl: string | null
   /** Vietnamese rating label, e.g. P, K, T13, T16, T18. */
   ageRating: string
@@ -92,10 +93,12 @@ export interface Movie {
 
 export interface MovieInput {
   title: string
+  synopsis?: string | null
   genres: string[]
   durationMinutes: number
   supportedFormats: ScreenFormat[]
   posterUrl: string | null
+  backdropUrl?: string | null
   trailerUrl: string | null
   ageRating: string
   status: MovieStatus
@@ -104,26 +107,21 @@ export interface MovieInput {
 export interface MovieUpdate {
   expectedVersion: number
   title?: string
+  synopsis?: string | null
   genres?: string[]
   durationMinutes?: number
   supportedFormats?: ScreenFormat[]
   posterUrl?: string | null
+  backdropUrl?: string | null
   trailerUrl?: string | null
   ageRating?: string
   status?: MovieStatus
 }
 
-/**
- * UI-only extension. The contract's Movie has no synopsis, backdrop image or
- * release date yet, but the details screen (UCS UC01) shows "movie details"
- * and coming-soon movies need a date. Raised as HANDOVER OQ-02.
- */
 export interface MovieDetails extends Movie {
-  synopsis?: string
-  /** Landscape still (https), used as page background. */
-  backdropUrl?: string | null
-  /** YYYY-MM-DD, local release date. */
-  releaseDate?: string
+  synopsis?: string | null
+  /** YYYY-MM-DD, local release date from mock data. */
+  releaseDate?: string | null
 }
 
 export interface Showtime {
@@ -131,6 +129,8 @@ export interface Showtime {
   version: number
   movieId: Id
   roomId: Id
+  /** Optional until the public Showtime contract exposes the room name (OQ-03). */
+  roomName?: string
   startsAt: Timestamp
   endsAt: Timestamp
   cleaningMinutes: number
@@ -183,6 +183,60 @@ export interface Room {
   rows: number
   columns: number
   operationalStatus?: RoomOperationalStatus
+}
+
+// ---- Reviews (UC14) ----
+/** Public review: only the display name of the author (listMovieReviews, submitMovieReview). */
+export interface Review {
+  id: Id
+  movieId: Id
+  displayName: string
+  /** Integer 1–5 (Q-06). */
+  rating: number
+  /** Empty string when the author wrote no text. */
+  text: string
+  createdAt: Timestamp
+}
+
+export interface ReviewInput {
+  rating: number
+  text?: string
+}
+
+export type ReviewEligibilityReason = 'ELIGIBLE' | 'NO_USED_TICKET' | 'ALREADY_REVIEWED'
+
+export interface ReviewEligibility {
+  eligible: boolean
+  reason: ReviewEligibilityReason
+}
+
+// ---- Customer Notifications (UC16) ----
+export type NotificationType =
+  | 'BOOKING_CONFIRMED'
+  | 'PAYMENT_UPDATE'
+  | 'E_TICKET'
+  | 'SHOWTIME_REMINDER'
+  | 'PROMOTION'
+  | 'SHOWTIME_CANCELLED'
+
+export interface Notification {
+  id: Id
+  type: NotificationType
+  title: string
+  summary: string
+  details: string
+  createdAt: Timestamp
+  readAt: Timestamp | null
+  relatedType: 'BOOKING' | 'TICKET' | 'MOVIE' | 'SHOWTIME' | 'PROMOTION'
+  relatedId: Id
+  currentBookingStatus: BookingStatus | null
+  currentTicketStatus: TicketStatus | null
+  currentShowtimeStatus: Exclude<ShowtimeStatus, 'DRAFT'> | null
+}
+
+export interface NotificationPage extends CursorPage<Notification> {
+  /** Older backends may omit this owner-wide total. */
+  unreadCount?: number
 }
 
 // ---- Admin Rooms & Layout (UC08) ----

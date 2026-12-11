@@ -6,7 +6,19 @@ import {
   replaceRoomLayoutApi,
   updateRoomApi,
 } from '../../api/adminRooms'
-import { ApiHttpError } from '../../api/client'
+import RoomLayoutGrid, { RoomLayoutLegend, RoomLayoutTools, type BrushTool } from '../../components/admin/room-layout/RoomLayoutGrid'
+import { cellKey, coveringSeat, coupleIssues, keepsFootprint, placementError, rowCode, seatPosition } from '../../components/admin/room-layout/roomLayoutGeometry'
+import {
+  invalidLayout,
+  invalidRoomFields,
+  isRoomDimension,
+  layoutWriteError,
+  roomFieldIssue,
+  roomReadError,
+  roomWriteError,
+  type RoomFormFailure,
+} from '../../components/admin/room-layout/roomLayoutErrors'
+import { FormErrorSummary } from '../../components/ui/StateViews'
 import { SEAT_TYPE_LABEL } from '../../components/seat-map/seatVisual'
 import {
   Button,
@@ -36,32 +48,6 @@ import type {
 const PAGE_SIZE = 20
 const FORMATS: ScreenFormat[] = ['2D', '3D', 'IMAX']
 
-type BrushTool = 'REGULAR' | 'VIP' | 'SWEETBOX' | 'OUT_OF_SERVICE' | 'AISLE' | 'SELECT'
-
-const BRUSH_OPTIONS: { id: BrushTool; label: string; hint: string }[] = [
-  { id: 'REGULAR', label: 'Ghế thường', hint: 'Đặt hoặc đổi sang ghế thường đang hoạt động' },
-  { id: 'VIP', label: 'Ghế VIP', hint: 'Đặt hoặc đổi sang ghế VIP đang hoạt động' },
-  { id: 'SWEETBOX', label: 'Ghế đôi', hint: 'Đặt hoặc đổi sang ghế đôi (Sweetbox)' },
-  { id: 'OUT_OF_SERVICE', label: 'Tạm ngưng ghế', hint: 'Đánh dấu ghế OUT_OF_SERVICE hoặc mở lại' },
-  { id: 'AISLE', label: 'Lối đi (ô trống)', hint: 'Xoá ghế khỏi ô để tạo lối đi' },
-  { id: 'SELECT', label: 'Chọn sửa nhãn', hint: 'Chọn ghế để đổi mã nhãn thủ công' },
-]
-
-interface ErrorBanner {
-  code: string
-  title: string
-  message: string
-}
-
-function cellKey(row: number, col: number): string {
-  return `${row}:${col}`
-}
-
-function rowCode(row: number): string {
-  if (row >= 1 && row <= 26) return String.fromCharCode(64 + row)
-  return `R${row}`
-}
-
 function newSeatUuid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
@@ -83,62 +69,6 @@ function generateUniqueLabel(row: number, col: number, existingLabels: Set<strin
   return `${fallback}-${idx}`
 }
 
-function describeRoomError(err: unknown): ErrorBanner {
-  if (err instanceof ApiHttpError) {
-    const code = err.body.code
-    if (err.status === 409 && code === 'ROOM_NAME_DUPLICATE') {
-      return {
-        code,
-        title: 'Tên phòng chiếu đã tồn tại (409 ROOM_NAME_DUPLICATE)',
-        message: 'Đã có phòng chiếu khác sử dụng tên này. Vui lòng chọn tên phòng khác.',
-      }
-    }
-    if (err.status === 409 && code === 'LAYOUT_IN_USE') {
-      return {
-        code,
-        title: 'Phòng chiếu đang có suất chiếu hoạt động (409 LAYOUT_IN_USE)',
-        message:
-          'Không thể thay đổi định dạng, trạng thái hoặc sơ đồ ghế khi phòng vẫn còn suất chiếu đang hoạt động chưa kết thúc dọn phòng.',
-      }
-    }
-    if (err.status === 409 && code === 'VERSION_CONFLICT') {
-      const currentVersion = err.body.context?.currentVersion
-      return {
-        code,
-        title: 'Xung đột phiên bản phòng chiếu (409 VERSION_CONFLICT)',
-        message:
-          currentVersion !== undefined
-            ? `Phòng chiếu vừa được cập nhật lên phiên bản v${currentVersion}. Tải lại dữ liệu phòng mới nhất trước khi lưu.`
-            : 'Phòng chiếu vừa được cập nhật ở nơi khác. Tải lại dữ liệu mới nhất trước khi lưu.',
-      }
-    }
-    if (err.status === 422 && code === 'DUPLICATE_SEAT_LABEL') {
-      return {
-        code,
-        title: 'Trùng nhãn ghế trong phòng chiếu (422 DUPLICATE_SEAT_LABEL)',
-        message: 'Mỗi ghế trong cùng một phòng phải có nhãn duy nhất. Hãy đổi nhãn bị trùng hoặc bấm Đặt lại nhãn tự động.',
-      }
-    }
-    if (err.status === 422 && code === 'INVALID_LAYOUT') {
-      return {
-        code,
-        title: 'Sơ đồ ghế chưa hợp lệ (422 INVALID_LAYOUT)',
-        message: err.body.message || 'Kiểm tra lại kích thước hàng/cột và cấu hình ghế trong sơ đồ.',
-      }
-    }
-    return {
-      code,
-      title: `Không thể lưu phòng chiếu (${err.status} ${code})`,
-      message: err.body.message,
-    }
-  }
-  return {
-    code: 'UNKNOWN_ERROR',
-    title: 'Không kết nối được tới máy chủ',
-    message: 'Kiểm tra kết nối mạng rồi thử lại.',
-  }
-}
-
 function buildSeatMap(seats: SeatConfig[]): Map<string, SeatConfig> {
   const map = new Map<string, SeatConfig>()
   for (const s of seats) {
@@ -147,29 +77,8 @@ function buildSeatMap(seats: SeatConfig[]): Map<string, SeatConfig> {
   return map
 }
 
-function seatCellStyle(seat: SeatConfig | undefined, isSelected: boolean, isDuplicate: boolean): string {
-  const ring = isSelected ? ' ring-2 ring-lamp ring-offset-1 ring-offset-wall' : ''
-  if (!seat) {
-    return `border-dashed border-aisle bg-transparent text-dust/70 hover:border-seat-line hover:text-screen${ring}`
-  }
-  if (isDuplicate) {
-    return `border-velvet bg-velvet/15 text-velvet font-semibold${ring}`
-  }
-  if (seat.operationalStatus === 'OUT_OF_SERVICE') {
-    return `border-velvet/70 bg-velvet/10 text-velvet line-through${ring}`
-  }
-  if (seat.type === 'VIP') {
-    return `border-lamp/70 bg-lamp/15 text-screen font-semibold hover:border-lamp${ring}`
-  }
-  if (seat.type === 'SWEETBOX') {
-    return `border-moss/70 bg-moss/15 text-screen font-semibold hover:border-moss${ring}`
-  }
-  return `border-seat-line bg-house text-screen hover:border-lamp${ring}`
-}
-
 /**
- * FE-10 (UC08) — Quản lý phòng chiếu & Trình chỉnh sửa sơ đồ ghế 2D (/admin/rooms).
- * Kết nối listAdminRooms, createRoom, getAdminRoom, updateRoom, replaceRoomLayout.
+ * UC08 room management and seat layout editor (/admin/rooms).
  */
 export default function RoomLayoutEditor() {
   usePageTitle('Quản lý phòng chiếu và sơ đồ ghế')
@@ -183,6 +92,7 @@ export default function RoomLayoutEditor() {
     errorMessage?: string
   } | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState<string>()
 
   // Create room form state
   const [showCreate, setShowCreate] = useState(false)
@@ -190,9 +100,8 @@ export default function RoomLayoutEditor() {
   const [createFormat, setCreateFormat] = useState<ScreenFormat>('2D')
   const [createRows, setCreateRows] = useState('6')
   const [createCols, setCreateCols] = useState('10')
-  const [createFieldError, setCreateFieldError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState<ErrorBanner | null>(null)
+  const [createError, setCreateError] = useState<RoomFormFailure | null>(null)
 
   // Feedback banner
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'error'; title: string; message: string } | null>(null)
@@ -206,7 +115,7 @@ export default function RoomLayoutEditor() {
   const [metaFormat, setMetaFormat] = useState<ScreenFormat>('2D')
   const [metaStatus, setMetaStatus] = useState<RoomOperationalStatus>('ACTIVE')
   const [savingMeta, setSavingMeta] = useState(false)
-  const [metaError, setMetaError] = useState<ErrorBanner | null>(null)
+  const [metaError, setMetaError] = useState<RoomFormFailure | null>(null)
 
   // 2D seat layout draft state
   const [draftRows, setDraftRows] = useState(6)
@@ -217,7 +126,13 @@ export default function RoomLayoutEditor() {
   const [brush, setBrush] = useState<BrushTool>('REGULAR')
   const [selectedCell, setSelectedCell] = useState<string | null>(null)
   const [savingLayout, setSavingLayout] = useState(false)
-  const [layoutError, setLayoutError] = useState<ErrorBanner | null>(null)
+  const [layoutError, setLayoutError] = useState<RoomFormFailure | null>(null)
+  const [gridFeedback, setGridFeedback] = useState<{ sequence: number; text: string } | null>(null)
+  const [seatTypeError, setSeatTypeError] = useState<string>()
+
+  function announceGrid(text: string) {
+    setGridFeedback((previous) => ({ sequence: (previous?.sequence ?? 0) + 1, text }))
+  }
 
   useEffect(() => {
     let alive = true
@@ -239,7 +154,7 @@ export default function RoomLayoutEditor() {
           status: 'error',
           items: [],
           nextCursor: null,
-          errorMessage: err instanceof ApiHttpError ? err.body.message : 'Không kết nối được tới máy chủ.',
+          errorMessage: roomReadError(err, 'Danh sách phòng chiếu chưa sẵn sàng'),
         })
       })
     return () => {
@@ -278,6 +193,8 @@ export default function RoomLayoutEditor() {
     setSeatGrid(buildSeatMap(room.seats))
     setSelectedCell(null)
     setLayoutError(null)
+    setGridFeedback(null)
+    setSeatTypeError(undefined)
   }, [])
 
   const openRoom = useCallback(
@@ -292,7 +209,7 @@ export default function RoomLayoutEditor() {
         setFeedback({
           tone: 'error',
           title: 'Không tải được chi tiết phòng chiếu',
-          message: err instanceof ApiHttpError ? err.body.message : 'Vui lòng thử lại sau.',
+          message: roomReadError(err, 'Chi tiết phòng chiếu chưa sẵn sàng'),
         })
       } finally {
         setLoadingRoomId(null)
@@ -301,8 +218,14 @@ export default function RoomLayoutEditor() {
     [hydrateWorkspace, upsertRoom],
   )
 
+  const reloadList = () => {
+    setLoadMoreError(undefined)
+    setAttempt((n) => n + 1)
+  }
+
   const handleLoadMore = useCallback(() => {
     if (!nextCursor || loadingMore) return
+    setLoadMoreError(undefined)
     setLoadingMore(true)
     listAdminRoomsApi({ limit: PAGE_SIZE, cursor: nextCursor })
       .then((page) => {
@@ -317,28 +240,23 @@ export default function RoomLayoutEditor() {
           }
         })
       })
-      .catch(() => undefined)
+      .catch((err: unknown) => setLoadMoreError(roomReadError(err, 'Chưa nhận được các phòng tiếp theo')))
       .finally(() => setLoadingMore(false))
   }, [nextCursor, loadingMore])
 
   const handleCreateRoom = async (e: FormEvent) => {
     e.preventDefault()
     setCreateError(null)
-    setCreateFieldError(null)
 
     const name = createName.trim()
     const rows = Number(createRows)
     const columns = Number(createCols)
-    if (!name || name.length > 100) {
-      setCreateFieldError('Tên phòng phải từ 1 đến 100 ký tự.')
-      return
-    }
-    if (!Number.isInteger(rows) || rows < 1 || rows > 100) {
-      setCreateFieldError('Số hàng phải là số nguyên từ 1 đến 100.')
-      return
-    }
-    if (!Number.isInteger(columns) || columns < 1 || columns > 100) {
-      setCreateFieldError('Số cột phải là số nguyên từ 1 đến 100.')
+    const issues = []
+    if (!name || name.length > 100) issues.push(roomFieldIssue(createNameId, 'name'))
+    if (!isRoomDimension(rows)) issues.push(roomFieldIssue(createRowsId, 'rows'))
+    if (!isRoomDimension(columns)) issues.push(roomFieldIssue(createColsId, 'columns'))
+    if (issues.length) {
+      setCreateError(invalidRoomFields(issues))
       return
     }
 
@@ -355,7 +273,7 @@ export default function RoomLayoutEditor() {
         message: `Hệ thống đã khởi tạo ${created.seats.length} ghế thường (${created.rows} × ${created.columns}). Bạn có thể chỉnh sửa sơ đồ ghế ngay bên dưới.`,
       })
     } catch (err: unknown) {
-      setCreateError(describeRoomError(err))
+      setCreateError(roomWriteError(err, { name: createNameId, format: createFormatId, rows: createRowsId, columns: createColsId }))
     } finally {
       setCreating(false)
     }
@@ -366,11 +284,7 @@ export default function RoomLayoutEditor() {
     if (!activeRoom) return
     const name = metaName.trim()
     if (!name || name.length > 100) {
-      setMetaError({
-        code: 'VALIDATION_ERROR',
-        title: 'Tên phòng chưa hợp lệ',
-        message: 'Tên phòng phải từ 1 đến 100 ký tự.',
-      })
+      setMetaError(invalidRoomFields([roomFieldIssue(metaNameId, 'name')]))
       return
     }
 
@@ -388,10 +302,10 @@ export default function RoomLayoutEditor() {
       setFeedback({
         tone: 'success',
         title: `Đã cập nhật phòng “${updated.name}”`,
-        message: `Phiên bản mới: v${updated.version}.`,
+        message: 'Thông tin phòng đã được lưu.',
       })
     } catch (err: unknown) {
-      setMetaError(describeRoomError(err))
+      setMetaError(roomWriteError(err, { name: metaNameId, format: metaFormatId, operationalStatus: metaStatusId }))
     } finally {
       setSavingMeta(false)
     }
@@ -400,35 +314,32 @@ export default function RoomLayoutEditor() {
   const handleApplyDimensions = () => {
     const nextRows = Number(rowsInput)
     const nextCols = Number(colsInput)
-    if (!Number.isInteger(nextRows) || nextRows < 1 || nextRows > 100) {
-      setLayoutError({
-        code: 'INVALID_DIMENSIONS',
-        title: 'Số hàng không hợp lệ',
-        message: 'Nhập số nguyên từ 1 đến 100.',
-      })
+    const issues = []
+    if (!isRoomDimension(nextRows)) issues.push(roomFieldIssue(dimRowsId, 'rows'))
+    if (!isRoomDimension(nextCols)) issues.push(roomFieldIssue(dimColsId, 'columns'))
+    if (issues.length) {
+      setLayoutError(invalidRoomFields(issues))
       return
     }
-    if (!Number.isInteger(nextCols) || nextCols < 1 || nextCols > 100) {
-      setLayoutError({
-        code: 'INVALID_DIMENSIONS',
-        title: 'Số cột không hợp lệ',
-        message: 'Nhập số nguyên từ 1 đến 100.',
-      })
+    const next = new Map<string, SeatConfig>()
+    for (const [k, seat] of seatGrid) {
+      if (seat.row <= nextRows && seat.number <= nextCols) {
+        next.set(k, seat)
+      }
+    }
+    const existing = new Set(coupleIssues(seatGrid, draftCols).map(({ key }) => key))
+    const clipped = coupleIssues(next, nextCols).filter(({ key }) => !existing.has(key))
+    if (clipped.length) {
+      announceGrid(`Chưa áp dụng kích thước. ${clipped.map(({ message }) => message).join(' ')} Đổi các ghế này trước khi thu nhỏ.`)
       return
     }
     setLayoutError(null)
     setDraftRows(nextRows)
     setDraftCols(nextCols)
-    setSeatGrid((prev) => {
-      const next = new Map<string, SeatConfig>()
-      for (const [k, seat] of prev.entries()) {
-        if (seat.row <= nextRows && seat.number <= nextCols) {
-          next.set(k, seat)
-        }
-      }
-      return next
-    })
+    setSeatGrid(next)
     setSelectedCell(null)
+    setSeatTypeError(undefined)
+    announceGrid(`Đã áp dụng kích thước ${nextRows} hàng, ${nextCols} cột.`)
   }
 
   const handleFillEmptyCells = () => {
@@ -438,7 +349,7 @@ export default function RoomLayoutEditor() {
       for (let r = 1; r <= draftRows; r += 1) {
         for (let c = 1; c <= draftCols; c += 1) {
           const key = cellKey(r, c)
-          if (!next.has(key)) {
+          if (!next.has(key) && !coveringSeat(next, r, c)) {
             const label = generateUniqueLabel(r, c, labels)
             labels.add(label)
             next.set(key, {
@@ -454,6 +365,7 @@ export default function RoomLayoutEditor() {
       }
       return next
     })
+    announceGrid('Đã điền ghế thường vào các ô trống ngoài ghế đôi.')
   }
 
   const handleAutoRelabel = () => {
@@ -475,39 +387,51 @@ export default function RoomLayoutEditor() {
       return next
     })
     setLayoutError(null)
+    announceGrid('Đã đặt lại nhãn ghế tự động.')
   }
 
-  const handleCellClick = (row: number, col: number) => {
+  const handleCellClick = (row: number, col: number, rightHalf: boolean) => {
     const key = cellKey(row, col)
-    setLayoutError(null)
+    setSeatTypeError(undefined)
+    const existing = seatGrid.get(key)
+    const position = seatPosition(row, col)
+    const label = existing?.label.trim() || position
 
     if (brush === 'SELECT') {
-      setSelectedCell(seatGrid.has(key) ? key : null)
+      setSelectedCell(existing ? key : null)
+      announceGrid(existing ? `Đã chọn ghế ${label} để chỉnh sửa.` : `Ô ${position} là lối đi. Chọn một ghế để chỉnh sửa.`)
       return
     }
 
-    setSeatGrid((prev) => {
-      const next = new Map(prev)
-      const existing = next.get(key)
-
-      if (brush === 'AISLE') {
-        next.delete(key)
-        return next
+    setLayoutError(null)
+    if (brush === 'OUT_OF_SERVICE' && !existing) {
+      announceGrid(`Ô ${position} là lối đi. Chọn một ghế để đổi trạng thái.`)
+      return
+    }
+    if (brush !== 'AISLE' && brush !== 'OUT_OF_SERVICE') {
+      const error = placementError(seatGrid, row, col + Number(rightHalf), draftCols, brush)
+      // An existing seat may keep or shrink its footprint (a legacy overlap gets no worse),
+      // so only a new seat or a wider type has to fit.
+      if (error && (rightHalf || !keepsFootprint(existing, brush))) {
+        announceGrid(error)
+        return
       }
+    }
 
-      if (brush === 'OUT_OF_SERVICE') {
-        if (!existing) return prev
-        const toggled: SeatOperationalStatus =
-          existing.operationalStatus === 'OUT_OF_SERVICE' ? 'ACTIVE' : 'OUT_OF_SERVICE'
-        next.set(key, { ...existing, operationalStatus: toggled })
-        return next
-      }
-
-      // Painting REGULAR / VIP / SWEETBOX
+    const next = new Map(seatGrid)
+    if (brush === 'AISLE') {
+      next.delete(key)
+      if (selectedCell === key) setSelectedCell(null)
+      announceGrid(`Ô ${position} là lối đi.`)
+    } else if (brush === 'OUT_OF_SERVICE' && existing) {
+      const toggled: SeatOperationalStatus = existing.operationalStatus === 'OUT_OF_SERVICE' ? 'ACTIVE' : 'OUT_OF_SERVICE'
+      next.set(key, { ...existing, operationalStatus: toggled })
+      announceGrid(`Ghế ${label} ${toggled === 'ACTIVE' ? 'đã mở lại' : 'đã tạm ngưng'}.`)
+    } else if (brush !== 'OUT_OF_SERVICE') {
       if (existing) {
         next.set(key, { ...existing, type: brush, operationalStatus: 'ACTIVE' })
       } else {
-        const existingLabels = new Set([...next.values()].map((s) => s.label))
+        const existingLabels = new Set([...next.values()].map((seat) => seat.label))
         next.set(key, {
           id: newSeatUuid(),
           row,
@@ -517,15 +441,24 @@ export default function RoomLayoutEditor() {
           operationalStatus: 'ACTIVE',
         })
       }
-      return next
-    })
-    if (brush === 'AISLE' && selectedCell === key) setSelectedCell(null)
+      announceGrid(`${next.get(key)?.label.trim() || position} thành ${SEAT_TYPE_LABEL[brush].replace(/^Ghế/, 'ghế')}.`)
+    }
+    setSeatGrid(next)
   }
 
   const selectedSeat = selectedCell ? seatGrid.get(selectedCell) ?? null : null
 
   const updateSelectedSeat = (patch: Partial<Pick<SeatConfig, 'label' | 'type' | 'operationalStatus'>>) => {
-    if (!selectedCell) return
+    if (!selectedCell || !selectedSeat) return
+    if (patch.type && patch.type !== selectedSeat.type) {
+      const error = placementError(seatGrid, selectedSeat.row, selectedSeat.number, draftCols, patch.type)
+      if (error && !keepsFootprint(selectedSeat, patch.type)) {
+        setSeatTypeError(error)
+        announceGrid(error)
+        return
+      }
+    }
+    setSeatTypeError(undefined)
     setSeatGrid((prev) => {
       const current = prev.get(selectedCell)
       if (!current) return prev
@@ -554,38 +487,36 @@ export default function RoomLayoutEditor() {
     return dups
   }, [seatList])
 
+  const legacyCoupleIssues = useMemo(() => coupleIssues(seatGrid, draftCols), [seatGrid, draftCols])
+  const originalCoupleIssues = useMemo(() => new Set(
+    activeRoom ? coupleIssues(buildSeatMap(activeRoom.seats), activeRoom.columns).map(({ key }) => key) : [],
+  ), [activeRoom])
+
   const layoutStats = useMemo(() => {
     let regular = 0
     let vip = 0
     let sweetbox = 0
     let outOfService = 0
+    let covered = 0
     for (const s of seatList) {
       if (s.type === 'REGULAR') regular += 1
       else if (s.type === 'VIP') vip += 1
       else sweetbox += 1
       if (s.operationalStatus === 'OUT_OF_SERVICE') outOfService += 1
+      if (s.type === 'SWEETBOX' && s.number < draftCols && !seatGrid.has(cellKey(s.row, s.number + 1))) covered += 1
     }
     const totalCells = draftRows * draftCols
-    const aisles = Math.max(0, totalCells - seatList.length)
+    const aisles = Math.max(0, totalCells - seatList.length - covered)
     return { total: seatList.length, regular, vip, sweetbox, outOfService, aisles }
-  }, [seatList, draftRows, draftCols])
+  }, [seatList, seatGrid, draftRows, draftCols])
 
-  const handleSaveLayout = async () => {
+  const handleSaveLayout = async (event: FormEvent) => {
+    event.preventDefault()
     if (!activeRoom) return
-    if (seatList.length === 0) {
-      setLayoutError({
-        code: 'INVALID_LAYOUT',
-        title: 'Sơ đồ chưa có ghế nào',
-        message: 'Phòng chiếu cần ít nhất một ghế trước khi lưu sơ đồ.',
-      })
-      return
-    }
-    if (seatList.some((s) => !s.label.trim() || s.label.trim().length > 20)) {
-      setLayoutError({
-        code: 'INVALID_LAYOUT',
-        title: 'Nhãn ghế chưa hợp lệ',
-        message: 'Nhãn ghế không được để trống và tối đa 20 ký tự.',
-      })
+    const newOverlaps = legacyCoupleIssues.filter(({ key }) => !originalCoupleIssues.has(key))
+    const failure = invalidLayout(gridId, seatList, duplicateLabels, newOverlaps)
+    if (failure) {
+      setLayoutError(failure)
       return
     }
 
@@ -603,10 +534,10 @@ export default function RoomLayoutEditor() {
       setFeedback({
         tone: 'success',
         title: `Đã lưu sơ đồ ghế phòng “${updated.name}”`,
-        message: `${updated.seats.length} ghế (${updated.rows} hàng × ${updated.columns} cột), phiên bản mới: v${updated.version}.`,
+        message: `${updated.seats.length} ghế trong sơ đồ ${updated.rows} hàng × ${updated.columns} cột.`,
       })
     } catch (err: unknown) {
-      setLayoutError(describeRoomError(err))
+      setLayoutError(layoutWriteError(err, { rows: dimRowsId, columns: dimColsId }, gridId, seatList))
     } finally {
       setSavingLayout(false)
     }
@@ -619,10 +550,10 @@ export default function RoomLayoutEditor() {
         header: 'Phòng chiếu',
         render: (room) => (
           <div>
-            <p className="font-semibold text-screen">{room.name}</p>
+            <p className="wrap-anywhere font-semibold text-screen">{room.name}</p>
             <p className="mt-0.5 text-caption text-dust">
               {room.seats.filter((s) => s.operationalStatus === 'OUT_OF_SERVICE').length > 0
-                ? `${room.seats.filter((s) => s.operationalStatus === 'OUT_OF_SERVICE').length} ghế đang bảo trì`
+                ? `${room.seats.filter((s) => s.operationalStatus === 'OUT_OF_SERVICE').length} ghế đang tạm ngưng`
                 : 'Tất cả ghế đang hoạt động'}
             </p>
           </div>
@@ -656,13 +587,6 @@ export default function RoomLayoutEditor() {
         render: (room) => <StatusBadge status={room.operationalStatus} />,
       },
       {
-        key: 'version',
-        header: 'Phiên bản',
-        align: 'right',
-        tabular: true,
-        render: (room) => <span className="text-dust">v{room.version}</span>,
-      },
-      {
         key: 'actions',
         header: 'Thao tác',
         align: 'right',
@@ -694,9 +618,24 @@ export default function RoomLayoutEditor() {
   const seatLabelId = useId()
   const seatTypeId = useId()
   const seatStatusId = useId()
+  const gridId = useId()
+  const selectedIssues = selectedCell ? layoutError?.seatIssues.get(selectedCell) : undefined
+  const seatFieldError = (field: 'label' | 'type' | 'operationalStatus') =>
+    selectedIssues?.find((issue) => issue.field === field)?.message
+
+  const reloadRoom = activeRoom && (
+    <Button
+      variant="secondary"
+      size="sm"
+      busy={loadingRoomId === activeRoom.id}
+      onClick={() => void openRoom(activeRoom.id)}
+    >
+      Tải lại phòng mới nhất
+    </Button>
+  )
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="display-wide text-step-3 font-bold">Quản lý phòng chiếu và sơ đồ ghế</h1>
@@ -705,13 +644,12 @@ export default function RoomLayoutEditor() {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+          <Button variant="secondary" onClick={reloadList}>
             Làm mới
           </Button>
           <Button
             onClick={() => {
               setCreateError(null)
-              setCreateFieldError(null)
               setShowCreate((v) => !v)
             }}
           >
@@ -733,26 +671,11 @@ export default function RoomLayoutEditor() {
             Phòng mới sẽ khởi tạo lưới ghế thường mặc định; sau khi tạo bạn có thể tuỳ chỉnh lối đi và loại ghế.
           </p>
 
-          {createError && (
-            <div className="mt-4">
-              <Notice tone="error" title={createError.title}>
-                {createError.message}
-              </Notice>
-            </div>
-          )}
-
-          {createFieldError && (
-            <div className="mt-4">
-              <Notice tone="error" title="Dữ liệu chưa hợp lệ">
-                {createFieldError}
-              </Notice>
-            </div>
-          )}
-
-          <form onSubmit={(e) => void handleCreateRoom(e)} noValidate className="mt-5 grid gap-5">
+          <form onSubmit={handleCreateRoom} noValidate className="mt-5 grid gap-5">
+            {createError && <FormErrorSummary errors={createError.links} message={createError.message} />}
             <div className="grid gap-5 md:grid-cols-4">
               <div className="md:col-span-2">
-                <Field id={createNameId} label="Tên phòng chiếu" required>
+                <Field id={createNameId} label="Tên phòng chiếu" required error={createError?.fieldErrors[createNameId]}>
                   <Input
                     value={createName}
                     maxLength={100}
@@ -761,7 +684,7 @@ export default function RoomLayoutEditor() {
                   />
                 </Field>
               </div>
-              <Field id={createFormatId} label="Định dạng" required>
+              <Field id={createFormatId} label="Định dạng" required error={createError?.fieldErrors[createFormatId]}>
                 <Select
                   value={createFormat}
                   onChange={(e) => setCreateFormat(e.target.value as ScreenFormat)}
@@ -774,7 +697,7 @@ export default function RoomLayoutEditor() {
                 </Select>
               </Field>
               <div className="grid grid-cols-2 gap-3">
-                <Field id={createRowsId} label="Số hàng" required>
+                <Field id={createRowsId} label="Số hàng" required error={createError?.fieldErrors[createRowsId]}>
                   <Input
                     type="number"
                     min={1}
@@ -783,7 +706,7 @@ export default function RoomLayoutEditor() {
                     onChange={(e) => setCreateRows(e.target.value)}
                   />
                 </Field>
-                <Field id={createColsId} label="Số cột" required>
+                <Field id={createColsId} label="Số cột" required error={createError?.fieldErrors[createColsId]}>
                   <Input
                     type="number"
                     min={1}
@@ -812,7 +735,7 @@ export default function RoomLayoutEditor() {
         <ErrorState
           title="Không tải được danh sách phòng chiếu"
           description={currentList.errorMessage ?? 'Không thể kết nối máy chủ.'}
-          onRetry={() => setAttempt((n) => n + 1)}
+          onRetry={reloadList}
         />
       ) : rooms.length === 0 ? (
         <EmptyState
@@ -829,6 +752,14 @@ export default function RoomLayoutEditor() {
             caption="Danh sách phòng chiếu của rạp"
           />
           <CursorPagination hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
+          {loadMoreError && (
+            <Notice
+              tone="error" title="Không tải được thêm phòng chiếu" className="mt-3"
+              action={<Button variant="secondary" size="sm" onClick={handleLoadMore}>Thử lại</Button>}
+            >
+              {loadMoreError}
+            </Notice>
+          )}
         </div>
       )}
 
@@ -836,52 +767,30 @@ export default function RoomLayoutEditor() {
         <>
           <Panel>
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-aisle pb-4">
-              <div>
-                <h2 className="display-wide text-step-2 font-bold">
-                  Thông tin phòng: {activeRoom.name}
-                </h2>
-                <p className="mt-1 text-caption text-dust">
-                  Phiên bản hiện tại: v{activeRoom.version} (expectedVersion sẽ được gửi khi cập nhật).
-                </p>
-              </div>
+              <h2 className="display-wide min-w-0 wrap-anywhere text-step-2 font-bold">
+                Thông tin phòng {activeRoom.name}
+              </h2>
               <Button variant="ghost" size="sm" onClick={() => setActiveRoom(null)}>
                 Đóng trình chỉnh sửa
               </Button>
             </div>
 
-            {metaError && (
-              <div className="mt-4">
-                <Notice
-                  tone="error"
-                  title={metaError.title}
-                  action={
-                    metaError.code === 'VERSION_CONFLICT' ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        busy={loadingRoomId === activeRoom.id}
-                        onClick={() => void openRoom(activeRoom.id)}
-                      >
-                        Tải lại phòng mới nhất
-                      </Button>
-                    ) : undefined
-                  }
-                >
-                  {metaError.message}
-                </Notice>
-              </div>
-            )}
-
-            <form onSubmit={(e) => void handleSaveMeta(e)} noValidate className="mt-5 grid gap-5">
+            <form onSubmit={handleSaveMeta} noValidate className="mt-5 grid gap-5">
+              {metaError && (
+                <div className="space-y-3">
+                  <FormErrorSummary errors={metaError.links} message={metaError.message} />
+                  {metaError.code === 'VERSION_CONFLICT' && reloadRoom}
+                </div>
+              )}
               <div className="grid gap-5 md:grid-cols-3">
-                <Field id={metaNameId} label="Tên phòng chiếu" required>
+                <Field id={metaNameId} label="Tên phòng chiếu" required error={metaError?.fieldErrors[metaNameId]}>
                   <Input
                     value={metaName}
                     maxLength={100}
                     onChange={(e) => setMetaName(e.target.value)}
                   />
                 </Field>
-                <Field id={metaFormatId} label="Định dạng chiếu" required>
+                <Field id={metaFormatId} label="Định dạng chiếu" required error={metaError?.fieldErrors[metaFormatId]}>
                   <Select
                     value={metaFormat}
                     onChange={(e) => setMetaFormat(e.target.value as ScreenFormat)}
@@ -893,13 +802,13 @@ export default function RoomLayoutEditor() {
                     ))}
                   </Select>
                 </Field>
-                <Field id={metaStatusId} label="Trạng thái vận hành" required>
+                <Field id={metaStatusId} label="Trạng thái vận hành" required error={metaError?.fieldErrors[metaStatusId]}>
                   <Select
                     value={metaStatus}
                     onChange={(e) => setMetaStatus(e.target.value as RoomOperationalStatus)}
                   >
                     <option value="ACTIVE">Đang hoạt động</option>
-                    <option value="INACTIVE">Ngưng hoạt động</option>
+                    <option value="INACTIVE">Tạm ngưng hoạt động</option>
                   </Select>
                 </Field>
               </div>
@@ -932,245 +841,141 @@ export default function RoomLayoutEditor() {
               </div>
             </div>
 
-            {layoutError && (
-              <div className="mt-4">
-                <Notice
-                  tone="error"
-                  title={layoutError.title}
-                  action={
-                    layoutError.code === 'VERSION_CONFLICT' ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        busy={loadingRoomId === activeRoom.id}
-                        onClick={() => void openRoom(activeRoom.id)}
-                      >
-                        Tải lại phòng mới nhất
-                      </Button>
-                    ) : undefined
-                  }
-                >
-                  {layoutError.message}
-                </Notice>
-              </div>
-            )}
-
-            {duplicateLabels.size > 0 && (
-              <div className="mt-4">
-                <Notice tone="warning" title="Phát hiện nhãn ghế trùng lặp">
-                  Các nhãn đang bị trùng: {[...duplicateLabels].join(', ')}. Máy chủ sẽ từ chối với lỗi 422 DUPLICATE_SEAT_LABEL nếu chưa xử lý.
-                </Notice>
-              </div>
-            )}
-
-            <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-              <div className="flex flex-wrap items-end gap-3">
-                <div className="w-28">
-                  <Field id={dimRowsId} label="Số hàng">
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={rowsInput}
-                      onChange={(e) => setRowsInput(e.target.value)}
-                    />
-                  </Field>
+            <form
+              onSubmit={handleSaveLayout}
+              onKeyDown={(event) => {
+                // Typing in a draft field must not submit the layout implicitly.
+                if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault()
+              }}
+              noValidate
+              className="min-w-0"
+            >
+              {layoutError && (
+                <div className="mt-4 space-y-3">
+                  <FormErrorSummary errors={layoutError.links} message={layoutError.message} />
+                  {layoutError.code === 'VERSION_CONFLICT' && reloadRoom}
                 </div>
-                <div className="w-28">
-                  <Field id={dimColsId} label="Số cột">
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={colsInput}
-                      onChange={(e) => setColsInput(e.target.value)}
-                    />
-                  </Field>
+              )}
+
+              {legacyCoupleIssues.length > 0 && (
+                <Notice tone="warning" title="Ghế đôi cần đủ hai ô" className="mt-4">
+                  <ul className="list-disc space-y-1 pl-5">
+                    {legacyCoupleIssues.map(({ key, message }) => <li key={key}>{message}</li>)}
+                  </ul>
+                  <p className="mt-2">Bạn vẫn có thể lưu các thay đổi khác của sơ đồ này.</p>
+                </Notice>
+              )}
+
+              {duplicateLabels.size > 0 && (
+                <div className="mt-4">
+                  <Notice tone="warning" title="Phát hiện nhãn ghế trùng lặp">
+                    Đổi các nhãn bị trùng hoặc bấm Đặt lại nhãn tự động trước khi lưu.
+                  </Notice>
                 </div>
-                <Button variant="secondary" onClick={handleApplyDimensions}>
-                  Áp dụng kích thước
-                </Button>
-              </div>
+              )}
 
-              <div className="flex flex-wrap gap-x-5 gap-y-1 text-caption text-dust tabular">
-                <span>Tổng ghế: <strong className="text-screen">{layoutStats.total}</strong></span>
-                <span>Thường: <strong className="text-screen">{layoutStats.regular}</strong></span>
-                <span>VIP: <strong className="text-screen">{layoutStats.vip}</strong></span>
-                <span>Ghế đôi: <strong className="text-screen">{layoutStats.sweetbox}</strong></span>
-                <span>Tạm ngưng: <strong className="text-velvet">{layoutStats.outOfService}</strong></span>
-                <span>Lối đi: <strong className="text-screen">{layoutStats.aisles}</strong></span>
-              </div>
-            </div>
-
-            <div role="group" aria-label="Công cụ chỉnh sửa sơ đồ ghế" className="mt-5 flex flex-wrap gap-2">
-              {BRUSH_OPTIONS.map((opt) => {
-                const active = brush === opt.id
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    title={opt.hint}
-                    onClick={() => setBrush(opt.id)}
-                    className={`rounded-control border px-3.5 py-2 text-caption font-semibold transition-colors duration-150 ${
-                      active
-                        ? 'border-lamp bg-lamp text-house'
-                        : 'border-seat-line bg-house text-screen hover:border-lamp'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                )
-              })}
-            </div>
-
-            {selectedSeat && (
-              <div className="mt-5 rounded-control border border-seat-line bg-house p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold text-screen">
-                    Chỉnh sửa ghế tại Hàng {selectedSeat.row}, Cột {selectedSeat.number}
-                  </p>
-                  <Button variant="ghost" size="sm" onClick={() => setSelectedCell(null)}>
-                    Bỏ chọn
+              <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="w-28">
+                    <Field id={dimRowsId} label="Số hàng" error={layoutError?.fieldErrors[dimRowsId]}>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={rowsInput}
+                        onChange={(e) => setRowsInput(e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="w-28">
+                    <Field id={dimColsId} label="Số cột" error={layoutError?.fieldErrors[dimColsId]}>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={colsInput}
+                        onChange={(e) => setColsInput(e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <Button variant="secondary" onClick={handleApplyDimensions}>
+                    Áp dụng kích thước
                   </Button>
                 </div>
-                <div className="mt-3 grid gap-4 sm:grid-cols-3">
-                  <Field id={seatLabelId} label="Nhãn ghế">
-                    <Input
-                      value={selectedSeat.label}
-                      maxLength={20}
-                      onChange={(e) => updateSelectedSeat({ label: e.target.value })}
-                    />
-                  </Field>
-                  <Field id={seatTypeId} label="Loại ghế">
-                    <Select
-                      value={selectedSeat.type}
-                      onChange={(e) => updateSelectedSeat({ type: e.target.value as SeatType })}
-                    >
-                      <option value="REGULAR">{SEAT_TYPE_LABEL.REGULAR}</option>
-                      <option value="VIP">{SEAT_TYPE_LABEL.VIP}</option>
-                      <option value="SWEETBOX">{SEAT_TYPE_LABEL.SWEETBOX}</option>
-                    </Select>
-                  </Field>
-                  <Field id={seatStatusId} label="Trạng thái ghế">
-                    <Select
-                      value={selectedSeat.operationalStatus}
-                      onChange={(e) =>
-                        updateSelectedSeat({ operationalStatus: e.target.value as SeatOperationalStatus })
-                      }
-                    >
-                      <option value="ACTIVE">Đang hoạt động</option>
-                      <option value="OUT_OF_SERVICE">Tạm ngưng phục vụ</option>
-                    </Select>
-                  </Field>
+
+                <div className="flex flex-wrap gap-x-5 gap-y-1 text-caption text-dust tabular">
+                  <span>Tổng ghế: <strong className="text-screen">{layoutStats.total}</strong></span>
+                  <span>Thường: <strong className="text-screen">{layoutStats.regular}</strong></span>
+                  <span>VIP: <strong className="text-screen">{layoutStats.vip}</strong></span>
+                  <span>Ghế đôi: <strong className="text-screen">{layoutStats.sweetbox}</strong></span>
+                  <span>Tạm ngưng: <strong className="text-screen">{layoutStats.outOfService}</strong></span>
+                  <span>Lối đi: <strong className="text-screen">{layoutStats.aisles}</strong></span>
                 </div>
               </div>
-            )}
 
-            <div className="mt-6 overflow-x-auto pb-2">
-              <div className="mx-auto w-fit min-w-full">
-                <div className="mb-5 rounded-control border border-aisle bg-house py-2 text-center text-caption font-semibold text-dust">
-                  Màn hình (Hàng 1 gần màn hình nhất)
-                </div>
+              <div className="mt-5">
+                <RoomLayoutTools brush={brush} onChange={setBrush} />
+              </div>
 
-                <div className="grid gap-1.5">
-                  <div
-                    className="grid items-center gap-1.5"
-                    style={{ gridTemplateColumns: `3.25rem repeat(${draftCols}, minmax(3.25rem, 1fr))` }}
-                  >
-                    <span className="text-caption text-dust" />
-                    {Array.from({ length: draftCols }, (_, idx) => (
-                      <span key={idx + 1} className="tabular text-center text-caption text-dust">
-                        {idx + 1}
-                      </span>
-                    ))}
+              {selectedSeat && (
+                <div className="mt-5 rounded-control border border-seat-line bg-house p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-screen">
+                      Chỉnh sửa ghế tại ô {seatPosition(selectedSeat.row, selectedSeat.number)}
+                    </p>
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedCell(null)}>
+                      Bỏ chọn
+                    </Button>
                   </div>
-
-                  {Array.from({ length: draftRows }, (_, rIdx) => {
-                    const r = rIdx + 1
-                    return (
-                      <div
-                        key={r}
-                        className="grid items-center gap-1.5"
-                        style={{ gridTemplateColumns: `3.25rem repeat(${draftCols}, minmax(3.25rem, 1fr))` }}
+                  <div className="mt-3 grid gap-4 sm:grid-cols-3">
+                    <Field id={seatLabelId} label="Nhãn ghế" error={seatFieldError('label')}>
+                      <Input
+                        value={selectedSeat.label}
+                        maxLength={20}
+                        onChange={(e) => updateSelectedSeat({ label: e.target.value })}
+                      />
+                    </Field>
+                    <Field id={seatTypeId} label="Loại ghế" error={seatTypeError ?? seatFieldError('type')}>
+                      <Select
+                        value={selectedSeat.type}
+                        onChange={(e) => updateSelectedSeat({ type: e.target.value as SeatType })}
                       >
-                        <span className="tabular pr-1 text-right text-caption font-semibold text-dust">
-                          {rowCode(r)}
-                        </span>
-                        {Array.from({ length: draftCols }, (_, cIdx) => {
-                          const c = cIdx + 1
-                          const key = cellKey(r, c)
-                          const seat = seatGrid.get(key)
-                          const isSelected = selectedCell === key
-                          const isDup = seat ? duplicateLabels.has(seat.label.trim()) : false
-                          const aria = seat
-                            ? `Hàng ${r} cột ${c}, ghế ${seat.label}, ${SEAT_TYPE_LABEL[seat.type]}, ${
-                                seat.operationalStatus === 'OUT_OF_SERVICE' ? 'tạm ngưng phục vụ' : 'đang hoạt động'
-                              }`
-                            : `Hàng ${r} cột ${c}, lối đi trống`
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              aria-label={aria}
-                              data-row={r}
-                              data-col={c}
-                              onClick={() => handleCellClick(r, c)}
-                              className={`flex h-11 flex-col items-center justify-center rounded-control border px-1 text-caption transition-colors duration-100 ${seatCellStyle(
-                                seat,
-                                isSelected,
-                                isDup,
-                              )}`}
-                            >
-                              {seat ? (
-                                <>
-                                  <span className="tabular leading-tight">{seat.label}</span>
-                                  <span className="text-[10px] leading-none opacity-80">
-                                    {seat.operationalStatus === 'OUT_OF_SERVICE'
-                                      ? 'Ngưng'
-                                      : seat.type === 'VIP'
-                                        ? 'VIP'
-                                        : seat.type === 'SWEETBOX'
-                                          ? 'Đôi'
-                                          : 'Thường'}
-                                  </span>
-                                </>
-                              ) : (
-                                <span aria-hidden="true">Lối đi</span>
-                              )}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    )
-                  })}
+                        <option value="REGULAR">{SEAT_TYPE_LABEL.REGULAR}</option>
+                        <option value="VIP">{SEAT_TYPE_LABEL.VIP}</option>
+                        <option value="SWEETBOX">{SEAT_TYPE_LABEL.SWEETBOX} (2 người)</option>
+                      </Select>
+                    </Field>
+                    <Field id={seatStatusId} label="Trạng thái ghế" error={seatFieldError('operationalStatus')}>
+                      <Select
+                        value={selectedSeat.operationalStatus}
+                        onChange={(e) =>
+                          updateSelectedSeat({ operationalStatus: e.target.value as SeatOperationalStatus })
+                        }
+                      >
+                        <option value="ACTIVE">Đang hoạt động</option>
+                        <option value="OUT_OF_SERVICE">Tạm ngưng phục vụ</option>
+                      </Select>
+                    </Field>
+                  </div>
                 </div>
-              </div>
-            </div>
+              )}
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-aisle pt-4">
-              <div className="flex flex-wrap items-center gap-4 text-caption text-dust">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block size-3.5 rounded-sm border border-seat-line bg-house" /> Ghế thường
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block size-3.5 rounded-sm border border-lamp/70 bg-lamp/15" /> Ghế VIP
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block size-3.5 rounded-sm border border-moss/70 bg-moss/15" /> Ghế đôi
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block size-3.5 rounded-sm border border-velvet/70 bg-velvet/10" /> Tạm ngưng
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="inline-block size-3.5 rounded-sm border border-dashed border-aisle" /> Lối đi
-                </span>
+              <div className="mt-5">
+                <RoomLayoutGrid
+                  key={activeRoom.id} id={gridId} roomName={activeRoom.name}
+                  rows={draftRows} columns={draftCols} seats={seatGrid} duplicates={duplicateLabels}
+                  selected={selectedCell} cellErrors={layoutError?.seatIssues} feedback={gridFeedback} onPaint={handleCellClick}
+                />
               </div>
 
-              <Button busy={savingLayout} busyLabel="Đang lưu sơ đồ…" onClick={() => void handleSaveLayout()}>
-                Lưu sơ đồ ghế
-              </Button>
-            </div>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-aisle pt-4">
+                <RoomLayoutLegend />
+
+                <Button type="submit" busy={savingLayout} busyLabel="Đang lưu sơ đồ…">
+                  Lưu sơ đồ ghế
+                </Button>
+              </div>
+            </form>
           </Panel>
         </>
       )}

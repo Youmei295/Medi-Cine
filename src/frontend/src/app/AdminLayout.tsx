@@ -105,10 +105,10 @@ export default function AdminLayout() {
                       to={item.to}
                       end={item.end}
                       className={({ isActive }) =>
-                        `block whitespace-nowrap border-b-2 px-3 py-2.5 transition-colors duration-150 lg:border-b-0 lg:border-l-2 ${
+                        `block whitespace-nowrap px-3 py-2.5 transition-colors duration-150 ${
                           isActive
-                            ? 'border-lamp font-semibold text-screen'
-                            : 'border-transparent text-dust hover:text-screen'
+                            ? 'font-semibold text-screen underline decoration-lamp decoration-2 underline-offset-8'
+                            : 'text-dust hover:text-screen'
                         }`
                       }
                     >

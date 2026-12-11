@@ -19,15 +19,15 @@ use uuid::Uuid;
 use crate::{
     domain::{
         notifications::{
-            CreateNotificationCommand, NotificationDto, NotificationType, RelatedResourceType,
-            is_reminder_eligible,
+            CreateNotificationCommand, NotificationDto, NotificationPage, NotificationType,
+            RelatedResourceType, fit_notification_text, format_vnd, is_reminder_eligible,
         },
         tickets::TicketStatus,
     },
     http::{
         auth::{AuthenticatedActor, BoxFuture, CustomerActor},
         extract::{ValidatedQuery, extract_idempotency_key},
-        pagination::{CursorToken, Page, parse_page_limit},
+        pagination::{CursorToken, parse_page_limit},
         request_id::is_valid_opaque_id,
         v1::pricing::{WriteOutcome, check_idempotency_replay, store_idempotency_record},
         v1_error::ApiError,
@@ -60,7 +60,7 @@ pub trait NotificationStore: Send + Sync {
         limit: u32,
         cursor: Option<&'a CursorToken>,
         scope_parts: &'a [&'a str],
-    ) -> BoxFuture<'a, Result<Page<NotificationDto>, ApiError>>;
+    ) -> BoxFuture<'a, Result<NotificationPage, ApiError>>;
 
     fn get_notification<'a>(
         &'a self,
@@ -185,10 +185,10 @@ impl PgNotificationStore {
             let cmd = CreateNotificationCommand {
                 user_id,
                 notification_type: NotificationType::ShowtimeReminder,
-                title: format!("Upcoming showtime: {movie_title}"),
-                summary: format!("Seat {seat_label} in {room_name} starts soon."),
+                title: format!("Nhắc lịch chiếu: {movie_title}"),
+                summary: format!("Ghế {seat_label}, {room_name}."),
                 details: format!(
-                    "Reminder for {movie_title} in {room_name}, seat {seat_label}. Admission opens 30 minutes before showtime."
+                    "Ghế {seat_label}, {room_name}. Cửa soát vé mở 30 phút trước giờ chiếu. Mở vé để xem giờ chiếu và thông tin vào rạp."
                 ),
                 related_type: RelatedResourceType::Ticket,
                 related_internal_id: ticket_id,
@@ -219,7 +219,6 @@ impl PgNotificationStore {
             r#"
             SELECT
                 pde.event_type,
-                pde.payload,
                 b.id AS booking_id,
                 b.public_id AS booking_public_id,
                 b.user_id,
@@ -252,9 +251,6 @@ impl PgNotificationStore {
             let event_type: String = row
                 .try_get("event_type")
                 .map_err(|_| ApiError::internal("Failed to read event_type"))?;
-            let payload: serde_json::Value = row
-                .try_get("payload")
-                .map_err(|_| ApiError::internal("Failed to read payload"))?;
             let booking_id: i64 = row
                 .try_get("booking_id")
                 .map_err(|_| ApiError::internal("Failed to read booking_id"))?;
@@ -269,33 +265,26 @@ impl PgNotificationStore {
                 .map_err(|_| ApiError::internal("Failed to read total_amount"))?;
 
             let cmd = if event_type == "EVT-PAYMENT-CONFIRMED" {
+                let total_amount = format_vnd(total_amount);
                 CreateNotificationCommand {
                     user_id,
                     notification_type: NotificationType::BookingConfirmed,
-                    title: "Booking confirmed".to_owned(),
-                    summary: format!(
-                        "Payment of {total_amount} VND confirmed for booking {booking_public_id}."
-                    ),
+                    title: "Đã xác nhận đặt vé".to_owned(),
+                    summary: format!("Đã thanh toán {total_amount}. Đơn đặt vé đã được xác nhận."),
                     details: format!(
-                        "Your booking {booking_public_id} is confirmed. E-tickets are being issued."
+                        "Đã thanh toán {total_amount}. Đơn đặt vé đã được xác nhận, vé điện tử đang được cấp. Mở đơn để xem tình trạng cấp vé."
                     ),
                     related_type: RelatedResourceType::Booking,
                     related_internal_id: booking_id,
                     related_public_id: booking_public_id.to_string(),
                 }
             } else {
-                let reason = payload
-                    .get("reason")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("PAYMENT_FAILED");
                 CreateNotificationCommand {
                     user_id,
                     notification_type: NotificationType::PaymentUpdate,
-                    title: "Payment update".to_owned(),
-                    summary: format!("Payment for booking {booking_public_id} did not complete."),
-                    details: format!(
-                        "Payment for booking {booking_public_id} failed ({reason}). Any held seats have been released."
-                    ),
+                    title: "Thanh toán chưa hoàn tất".to_owned(),
+                    summary: "Thanh toán cho đơn của bạn chưa hoàn tất.".to_owned(),
+                    details: "Thanh toán chưa hoàn tất. Ghế giữ cho đơn này đã được trả lại. Mở đơn để xem trạng thái hiện tại.".to_owned(),
                     related_type: RelatedResourceType::Booking,
                     related_internal_id: booking_id,
                     related_public_id: booking_public_id.to_string(),
@@ -390,10 +379,10 @@ impl PgNotificationStore {
                 let cmd = CreateNotificationCommand {
                     user_id,
                     notification_type: NotificationType::ETicket,
-                    title: format!("E-ticket ready: {movie_title}"),
-                    summary: format!("Seat {seat_label} in {room_name} is ready for check-in."),
+                    title: format!("Vé điện tử đã sẵn sàng: {movie_title}"),
+                    summary: format!("Ghế {seat_label}, {room_name}."),
                     details: format!(
-                        "Your e-ticket for {movie_title} ({room_name}, seat {seat_label}) is ready in your account."
+                        "Ghế {seat_label}, {room_name}. Mở vé để xem mã QR và thông tin chi tiết."
                     ),
                     related_type: RelatedResourceType::Ticket,
                     related_internal_id: ticket_id,
@@ -483,9 +472,9 @@ async fn insert_notification_with_outbox_tx(
     .bind(public_id)
     .bind(cmd.user_id)
     .bind(cmd.notification_type.as_str())
-    .bind(&cmd.title)
-    .bind(&cmd.summary)
-    .bind(&cmd.details)
+    .bind(fit_notification_text(&cmd.title, 160))
+    .bind(fit_notification_text(&cmd.summary, 500))
+    .bind(fit_notification_text(&cmd.details, 2000))
     .bind(cmd.related_type.as_str())
     .bind(cmd.related_internal_id)
     .bind(now)
@@ -515,14 +504,17 @@ impl NotificationStore for PgNotificationStore {
         limit: u32,
         cursor: Option<&'a CursorToken>,
         scope_parts: &'a [&'a str],
-    ) -> BoxFuture<'a, Result<Page<NotificationDto>, ApiError>> {
+    ) -> BoxFuture<'a, Result<NotificationPage, ApiError>> {
         Box::pin(async move {
             let fetch_limit = i64::from(limit) + 1;
             let cursor_ts = cursor.map(|c| c.ts);
             let cursor_id = cursor.map(|c| c.id);
 
+            // One statement keeps the page and total on the same snapshot. An empty
+            // filtered page still returns the owner's count in a single null-item row.
             let rows = sqlx::query(
                 r#"
+                WITH page AS (
                 SELECT
                     n.id,
                     n.public_id,
@@ -574,6 +566,14 @@ impl NotificationStore for PgNotificationStore {
                   AND ($3::timestamptz IS NULL OR (n.created_at, n.id) < ($3, $4))
                 ORDER BY n.created_at DESC, n.id DESC
                 LIMIT $5
+                ), unread AS (
+                    SELECT count(*) AS unread_count
+                    FROM notifications
+                    WHERE user_id = $1 AND read_at IS NULL
+                )
+                SELECT page.*, unread.unread_count
+                FROM unread LEFT JOIN page ON TRUE
+                ORDER BY page.created_at DESC, page.id DESC
                 "#,
             )
             .bind(owner_user_id)
@@ -585,15 +585,23 @@ impl NotificationStore for PgNotificationStore {
             .await
             .map_err(|_| ApiError::service_unavailable("Database unavailable"))?;
 
+            let unread_count = rows
+                .first()
+                .ok_or_else(|| ApiError::internal("Missing notification count"))?
+                .try_get("unread_count")
+                .map_err(|_| ApiError::internal("Failed to read notification count"))?;
             let has_more = rows.len() > limit as usize;
             let take = rows.len().min(limit as usize);
             let mut items = Vec::with_capacity(take);
             let mut last_key = None;
 
             for row in rows.into_iter().take(take) {
-                let id: i64 = row
+                let id: Option<i64> = row
                     .try_get("id")
                     .map_err(|_| ApiError::internal("Failed to read notification id"))?;
+                let Some(id) = id else {
+                    break;
+                };
                 let created_at: DateTime<Utc> = row
                     .try_get("created_at")
                     .map_err(|_| ApiError::internal("Failed to read created_at"))?;
@@ -611,7 +619,11 @@ impl NotificationStore for PgNotificationStore {
                 None
             };
 
-            Ok(Page::new(items, next_cursor))
+            Ok(NotificationPage {
+                items,
+                next_cursor,
+                unread_count,
+            })
         })
     }
 
@@ -982,17 +994,19 @@ impl NotificationStore for InMemoryNotificationStore {
         limit: u32,
         cursor: Option<&'a CursorToken>,
         scope_parts: &'a [&'a str],
-    ) -> BoxFuture<'a, Result<Page<NotificationDto>, ApiError>> {
+    ) -> BoxFuture<'a, Result<NotificationPage, ApiError>> {
         Box::pin(async move {
             let guard = self
                 .inner
                 .lock()
                 .map_err(|_| ApiError::internal("Store lock poisoned"))?;
 
-            let mut filtered: Vec<InMemoryNotificationRecord> = guard
+            let owned = guard
                 .items
                 .iter()
-                .filter(|r| r.owner_user_id == owner_user_id)
+                .filter(|r| r.owner_user_id == owner_user_id);
+            let unread_count = owned.clone().filter(|r| r.dto.read_at.is_none()).count() as i64;
+            let mut filtered: Vec<InMemoryNotificationRecord> = owned
                 .filter(|r| match read_filter {
                     None => true,
                     Some(true) => r.dto.read_at.is_some(),
@@ -1018,7 +1032,11 @@ impl NotificationStore for InMemoryNotificationStore {
             }
             .transpose()?;
 
-            Ok(Page::new(items, next_cursor))
+            Ok(NotificationPage {
+                items,
+                next_cursor,
+                unread_count,
+            })
         })
     }
 
@@ -1178,7 +1196,7 @@ async fn list_notifications(
     CustomerActor(actor): CustomerActor,
     State(state): State<AppState>,
     ValidatedQuery(query): ValidatedQuery<NotificationListQuery>,
-) -> Result<Json<Page<NotificationDto>>, ApiError> {
+) -> Result<Json<NotificationPage>, ApiError> {
     let limit = parse_page_limit(query.limit)?;
     let user_scope = format!("user={}", actor.user_id);
     let read_scope = format!(

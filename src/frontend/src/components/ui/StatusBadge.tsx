@@ -15,7 +15,7 @@ export type KnownStatus =
   | 'NOW_SHOWING'
   | 'COMING_SOON'
 
-type Tone = 'lamp' | 'moss' | 'velvet' | 'neutral'
+type Tone = 'moss' | 'velvet' | 'neutral'
 
 interface StatusMeta {
   label: string
@@ -24,7 +24,7 @@ interface StatusMeta {
 }
 
 const STATUS_MAP: Record<KnownStatus, StatusMeta> = {
-  PENDING: { label: 'Chờ thanh toán', tone: 'lamp', icon: 'clock' },
+  PENDING: { label: 'Chờ thanh toán', tone: 'neutral', icon: 'clock' },
   SUCCESS: { label: 'Đã thanh toán', tone: 'moss', icon: 'check' },
   FAILED: { label: 'Thanh toán thất bại', tone: 'velvet', icon: 'cross' },
   EXPIRED: { label: 'Hết hạn', tone: 'velvet', icon: 'clock' },
@@ -38,13 +38,12 @@ const STATUS_MAP: Record<KnownStatus, StatusMeta> = {
   DRAFT: { label: 'Bản nháp', tone: 'neutral', icon: 'dot' },
   COMPLETED: { label: 'Đã chiếu xong', tone: 'neutral', icon: 'check' },
   NOW_SHOWING: { label: 'Đang chiếu', tone: 'moss', icon: 'dot' },
-  COMING_SOON: { label: 'Sắp chiếu', tone: 'lamp', icon: 'clock' },
+  COMING_SOON: { label: 'Sắp chiếu', tone: 'neutral', icon: 'clock' },
 }
 
 const TONE_CLASS: Record<Tone, string> = {
-  lamp: 'border-lamp/60 bg-lamp/10 text-lamp',
-  moss: 'border-moss/60 bg-moss/10 text-moss',
-  velvet: 'border-velvet/60 bg-velvet/10 text-velvet',
+  moss: 'border-moss/60 bg-house text-moss',
+  velvet: 'border-velvet bg-house text-velvet',
   neutral: 'border-seat-line bg-house text-dust',
 }
 
@@ -60,13 +59,16 @@ export function StatusBadge({
   labelOverride?: string
   className?: string
 }) {
-  const meta = STATUS_MAP[status]
+  // A status the contract adds later must not crash a whole table: show a neutral badge instead.
+  const meta: StatusMeta = Object.hasOwn(STATUS_MAP, status)
+    ? STATUS_MAP[status]
+    : { label: 'Trạng thái khác', tone: 'neutral', icon: 'dot' }
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-control border px-2.5 py-0.5 text-caption font-semibold ${TONE_CLASS[meta.tone]} ${className}`.trim()}
     >
       <StatusIcon kind={meta.icon} />
-      <span>{labelOverride ?? meta.label}</span>
+      <span className="min-w-0 wrap-anywhere">{labelOverride ?? meta.label}</span>
     </span>
   )
 }

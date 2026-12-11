@@ -26,6 +26,11 @@ interface SessionValue {
   verifySession: (force?: boolean) => Promise<void>
   /** Verifies again after status `error`, showing the checking state meanwhile. */
   retrySession: () => Promise<void>
+  /**
+   * Forgets the session locally without calling logout: for when the server has already
+   * revoked every token of the account (password changed, updateCredentials 204).
+   */
+  forgetRevokedSession: () => void
 }
 
 const STORAGE_KEY = 'medi-cine.access-token'
@@ -153,8 +158,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [session, clearSession])
 
   const value = useMemo(
-    () => ({ session, status, signIn, signOut, verifySession, retrySession }),
-    [session, status, signIn, signOut, verifySession, retrySession],
+    () => ({ session, status, signIn, signOut, verifySession, retrySession, forgetRevokedSession: clearSession }),
+    [session, status, signIn, signOut, verifySession, retrySession, clearSession],
   )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }

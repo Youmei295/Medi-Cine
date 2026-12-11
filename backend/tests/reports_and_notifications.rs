@@ -11,7 +11,8 @@ use medi_cine_backend::{
     clock::FixedClock,
     domain::{
         notifications::{
-            CreateNotificationCommand, NotificationDto, NotificationType, RelatedResourceType,
+            CreateNotificationCommand, NotificationDto, NotificationPage, NotificationType,
+            RelatedResourceType,
         },
         reports::{ReportDto, ReportGroupBy, ShowtimeCohortMetrics},
         tickets::TicketStatus,
@@ -20,7 +21,6 @@ use medi_cine_backend::{
         self,
         auth::{AuthenticatedActor, Role, StaticAuthVerifier},
         error::ErrorBody,
-        pagination::Page,
         v1::{
             notifications::{
                 InMemoryNotificationRecord, InMemoryNotificationStore, NotificationStore,
@@ -253,9 +253,10 @@ async fn uc16_notifications_read_only_explicit_mark_read_dedup_and_isolation() {
         .await
         .unwrap();
     assert_eq!(list_unread.status(), StatusCode::OK);
-    let page: Page<NotificationDto> = common::read_json(list_unread).await;
+    let page: NotificationPage = common::read_json(list_unread).await;
     assert_eq!(page.items.len(), 1);
     assert!(page.items[0].read_at.is_none());
+    assert_eq!(page.unread_count, 1);
 
     let detail = app
         .clone()
@@ -586,6 +587,133 @@ async fn pg_uc13_reports_includes_conflict_and_reconciliation_required_in_pendin
 }
 
 #[sqlx::test(migrations = "../sql/migrations")]
+async fn pg_uc16_unread_count_is_owner_wide_through_filters_cursors_and_retries(
+    pool: sqlx::PgPool,
+) {
+    use medi_cine_backend::http::v1::notifications::PgNotificationStore;
+
+    let users: Vec<(i64, Uuid)> = sqlx::query_as(
+        "INSERT INTO users (email, password_hash, full_name, role) VALUES
+         ('uc16.owner@example.com', 'hash', 'Owner', 'CUSTOMER'),
+         ('uc16.other@example.com', 'hash', 'Other', 'CUSTOMER')
+         RETURNING id, public_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let (owner, owner_id) = users[0];
+    let (other, other_id) = users[1];
+    let now = Utc::now();
+    sqlx::query(
+        "INSERT INTO notifications(user_id,type,title,summary,details,related_type,related_id,created_at,read_at)
+         SELECT owner_id, 'PROMOTION', 'Ưu đãi', 'Thông tin ưu đãi', 'Mở danh mục phim.', 'PROMOTION', age + 1,
+                $3::timestamptz - age * interval '1 minute', CASE WHEN seen THEN $3 END
+         FROM (VALUES ($1::bigint,0,false), ($1,1,false), ($1,2,true), ($1,3,true), ($2,0,false))
+              AS sample(owner_id, age, seen)",
+    )
+    .bind(owner)
+    .bind(other)
+    .bind(now)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let verifier = StaticAuthVerifier::new()
+        .with_token(
+            common::CUSTOMER_TOKEN,
+            AuthenticatedActor {
+                user_id: owner,
+                public_id: owner_id,
+                role: Role::Customer,
+                session_id: 101,
+            },
+        )
+        .with_token(
+            FOREIGN_CUSTOMER_TOKEN,
+            AuthenticatedActor {
+                user_id: other,
+                public_id: other_id,
+                role: Role::Customer,
+                session_id: 102,
+            },
+        );
+    let app = http::router(
+        AppState::with_auth(pool.clone(), Arc::new(verifier))
+            .with_clock(Arc::new(FixedClock::new(now)))
+            .with_notifications(Arc::new(PgNotificationStore::new(pool))),
+    );
+    let list = async |query: &str, token: &str| -> NotificationPage {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/me/notifications?{query}"))
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        common::read_json(res).await
+    };
+
+    let first_read = list("read=true&limit=1", common::CUSTOMER_TOKEN).await;
+    assert_eq!(first_read.items.len(), 1);
+    assert!(first_read.items[0].read_at.is_some());
+    assert_eq!(first_read.unread_count, 2);
+    let second_read = list(
+        &format!(
+            "read=true&limit=1&cursor={}",
+            first_read.next_cursor.unwrap()
+        ),
+        common::CUSTOMER_TOKEN,
+    )
+    .await;
+    assert_eq!(second_read.items.len(), 1);
+    assert_ne!(first_read.items[0].id, second_read.items[0].id);
+    assert_eq!(second_read.unread_count, 2);
+    assert!(second_read.next_cursor.is_none());
+
+    let foreign = list("read=true", FOREIGN_CUSTOMER_TOKEN).await;
+    assert!(foreign.items.is_empty());
+    assert_eq!(foreign.unread_count, 1);
+
+    let unread = list("read=false&limit=1", common::CUSTOMER_TOKEN).await;
+    assert_eq!(unread.items.len(), 1);
+    assert_eq!(unread.unread_count, 2);
+    for key in [
+        "read_count_same_01",
+        "read_count_same_01",
+        "read_count_new_002",
+    ] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!(
+                        "/api/v1/me/notifications/{}/read",
+                        unread.items[0].id
+                    ))
+                    .header(
+                        header::AUTHORIZATION,
+                        format!("Bearer {}", common::CUSTOMER_TOKEN),
+                    )
+                    .header("Idempotency-Key", key)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let page = list("read=false", common::CUSTOMER_TOKEN).await;
+        assert_eq!(page.unread_count, 1);
+        assert_eq!(page.items.len(), 1);
+        assert_ne!(page.items[0].id, unread.items[0].id);
+    }
+}
+
+#[sqlx::test(migrations = "../sql/migrations")]
 async fn pg_uc16_notification_event_worker_and_reminder_job(pool: sqlx::PgPool) {
     use medi_cine_backend::http::v1::notifications::PgNotificationStore;
 
@@ -813,6 +941,40 @@ async fn pg_uc16_notification_event_worker_and_reminder_job(pool: sqlx::PgPool) 
     // Run reminder job -> creates 1 SHOWTIME_REMINDER and deduplicates on repeat
     assert_eq!(store.run_reminder_job(now).await.unwrap(), 1);
     assert_eq!(store.run_reminder_job(now).await.unwrap(), 0);
+
+    let messages: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT title, summary, details FROM notifications WHERE user_id = $1 ORDER BY type",
+    )
+    .bind(user_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        messages,
+        [
+            (
+                "Đã xác nhận đặt vé",
+                "Đã thanh toán 90.000 ₫. Đơn đặt vé đã được xác nhận.",
+                "Đã thanh toán 90.000 ₫. Đơn đặt vé đã được xác nhận, vé điện tử đang được cấp. Mở đơn để xem tình trạng cấp vé.",
+            ),
+            (
+                "Vé điện tử đã sẵn sàng: UC16 Film",
+                "Ghế A1, UC16 Room.",
+                "Ghế A1, UC16 Room. Mở vé để xem mã QR và thông tin chi tiết.",
+            ),
+            (
+                "Thanh toán chưa hoàn tất",
+                "Thanh toán cho đơn của bạn chưa hoàn tất.",
+                "Thanh toán chưa hoàn tất. Ghế giữ cho đơn này đã được trả lại. Mở đơn để xem trạng thái hiện tại.",
+            ),
+            (
+                "Nhắc lịch chiếu: UC16 Film",
+                "Ghế A1, UC16 Room.",
+                "Ghế A1, UC16 Room. Cửa soát vé mở 30 phút trước giờ chiếu. Mở vé để xem giờ chiếu và thông tin vào rạp.",
+            ),
+        ]
+        .map(|(title, summary, details)| (title.to_owned(), summary.to_owned(), details.to_owned()))
+    );
 }
 
 #[sqlx::test(migrations = "../sql/migrations")]

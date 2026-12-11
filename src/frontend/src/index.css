@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* Design tokens from docs/analysis and design/UI_Design_Brief.md v0.2 (§3).
+/* Design tokens from docs/analysis and design/UI_Design_Brief.md (§3).
    Every screen, Home included (D20), uses only these values.
    Tailwind v4 turns each token into utilities, e.g. bg-house, text-screen,
    border-seat-line, font-display, text-step-2, rounded-seat. */
@@ -14,7 +14,7 @@
   --color-dust: #9db5b2; /* secondary text */
   --color-lamp: #f4b23e; /* primary action, selected seat, focus, time */
   --color-velvet: #e07280; /* errors, conflicts, expiring hold */
-  --color-moss: #6ec49c; /* confirmed/valid status (8.2:1 on house, 7.1:1 on wall, muted non-neon) */
+  --color-moss: #6ec49c; /* confirmed, valid or successful states only (8.52:1 on house, 7.35:1 on wall) */
 
   /* Type — Anybody (display, set wide) + Commissioner (text/UI) */
   --font-display: 'Anybody', 'Commissioner', system-ui, sans-serif;

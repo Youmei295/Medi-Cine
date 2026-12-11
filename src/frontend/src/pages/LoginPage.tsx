@@ -1,14 +1,16 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { loginApi, registerCustomerApi } from '../api/auth'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
 import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
-import { Button, Field, Input } from '../components/ui'
+import { Button, Field, Input, Notice } from '../components/ui'
+import { getApiErrorMessage } from '../lib/apiErrorMessages'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
 import { formatTime, formatWeekdayDay } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
+import type { LoginPageState } from '../lib/loginPageState'
 
 /*
  * Screen 3: Login / register (UC06; shown by UC02 alt 2.2.2.1 when a guest
@@ -30,8 +32,18 @@ export default function LoginPage() {
   const redirect = safeRedirect(rawRedirect)
   const hasExplicitRedirect = Boolean(rawRedirect && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//'))
   const mode: Mode = params.get('mode') === 'register' ? 'register' : 'login'
-  const { session } = useSession()
+  const { session: currentSession, forgetRevokedSession } = useSession()
   const booking = useBookingContext(redirect)
+  const passwordChanged = (useLocation().state as Partial<LoginPageState> | null)?.authNotice === 'password-changed'
+  // After a password change the server has revoked every token of the account (UC06): drop
+  // the one this tab still held when the page opened (never a session signed in here later);
+  // until then the page already shows the login form.
+  const [revokedToken] = useState(() => (passwordChanged ? (currentSession?.accessToken ?? null) : null))
+  const holdsRevoked = revokedToken !== null && currentSession?.accessToken === revokedToken
+  useEffect(() => {
+    if (holdsRevoked) forgetRevokedSession()
+  }, [holdsRevoked, forgetRevokedSession])
+  const session = holdsRevoked ? null : currentSession
 
   // The email typed in one mode is kept when switching to the other.
   const [carryEmail, setCarryEmail] = useState('')
@@ -82,6 +94,11 @@ export default function LoginPage() {
             <SignedIn name={session.user.displayName} redirect={redirect} />
           ) : (
             <>
+              {passwordChanged && mode === 'login' && (
+                <Notice tone="success" title="Đã đổi mật khẩu" className="mt-6">
+                  Mọi phiên đăng nhập của tài khoản đã kết thúc. Đăng nhập lại bằng mật khẩu mới.
+                </Notice>
+              )}
               <div role="group" aria-label="Đăng nhập hoặc đăng ký" className="mt-6 flex gap-6 border-b border-aisle">
                 {(['login', 'register'] as const).map((m) => (
                   <button
@@ -138,10 +155,17 @@ function AuthForm({
   const [formError, setFormError] = useState<ReactNode>(null)
   const [busy, setBusy] = useState(false)
   const summaryRef = useRef<HTMLDivElement>(null)
+  const focusSummary = useRef(false)
   const registerRetryRef = useRef<{ inputKey: string; key: string } | null>(null)
   const registeredRef = useRef<string | null>(null)
   const ids = { displayName: useId(), email: useId(), password: useId() }
   const register = mode === 'register'
+
+  useLayoutEffect(() => {
+    if (busy || !focusSummary.current) return
+    focusSummary.current = false
+    summaryRef.current?.focus()
+  }, [busy, errors, formError])
 
   function validate(): Errors {
     const e: Errors = {}
@@ -160,7 +184,7 @@ function AuthForm({
     const found = validate()
     setErrors(found)
     if (Object.keys(found).length > 0) {
-      requestAnimationFrame(() => summaryRef.current?.focus())
+      focusSummary.current = true
       return
     }
     setBusy(true)
@@ -180,6 +204,7 @@ function AuthForm({
       const destination = hasExplicitRedirect ? redirect : defaultRouteForRole(nextSession.user.role)
       navigate(destination, { replace: true })
     } catch (e) {
+      focusSummary.current = true
       const apiErr = e instanceof ApiHttpError ? e : null
       const code = apiErr?.body.code ?? null
       if (apiErr && (apiErr.status === 409 || apiErr.status === 422)) {
@@ -232,16 +257,22 @@ function AuthForm({
         if (Object.keys(mapped).length > 0) {
           setFormError(null)
         } else {
-          setFormError(apiErr?.body.message.trim() || 'Thông tin nhập chưa hợp lệ. Vui lòng kiểm tra lại.')
+          const copy = getApiErrorMessage(e, {
+            overrides: {
+              LIMIT_EXCEEDED: ['Thông tin nhập quá dài', 'Rút ngắn thông tin đã nhập rồi thử lại.'],
+            },
+          })
+          setFormError(copy && `${copy.title}. ${copy.message}`)
         }
       } else if (code === 'INVALID_CREDENTIALS') {
         setFormError('Email hoặc mật khẩu không đúng hoặc tài khoản đã bị khoá. Kiểm tra lại rồi thử lần nữa.')
       } else if (code === 'RATE_LIMITED') {
-        setFormError('Bạn thử đăng nhập quá nhiều lần. Vui lòng đợi một phút rồi thử lại.')
+        setFormError(`Bạn thử ${register ? 'đăng ký' : 'đăng nhập'} quá nhiều lần. Vui lòng đợi một phút rồi thử lại.`)
       } else {
-        setFormError(`Không ${register ? 'tạo được tài khoản' : 'đăng nhập được'}. Kiểm tra kết nối rồi thử lại.`)
+        const title = register ? 'Chưa tạo được tài khoản' : 'Chưa đăng nhập được'
+        const copy = getApiErrorMessage(e, { fallback: [title, 'Hãy thử lại sau.'] })
+        setFormError(copy && `${copy.title}. ${copy.message}`)
       }
-      requestAnimationFrame(() => summaryRef.current?.focus())
     } finally {
       setBusy(false)
     }
@@ -341,6 +372,7 @@ interface BookingInfo {
 /** What the customer was doing: movie, time, room and the seats picked (not held yet). */
 function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn: boolean }) {
   const { movie, showtime } = booking.context
+  const roomName = showtime.roomName?.trim()
   return (
     <div className="mt-3 text-dust">
       <p>
@@ -348,6 +380,7 @@ function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn:
         <span className="tabular">
           {formatTime(showtime.startsAt)} {formatWeekdayDay(showtime.startsAt)}
         </span>
+        {roomName && <>, {roomName}</>}
       </p>
       {booking.seatLabels.length > 0 && (
         <p className="mt-2 text-caption">
