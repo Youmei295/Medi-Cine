@@ -1,4 +1,4 @@
-import type { CursorPage, Id, Notification } from '../types/api'
+import type { Id, Notification, NotificationPage } from '../types/api'
 import { apiRequest } from './client'
 
 const inboxPath = '/me/notifications'
@@ -6,7 +6,7 @@ const inboxPath = '/me/notifications'
 export function listNotificationsApi(
   params: { read?: boolean; limit?: number; cursor?: string } = {},
   signal?: AbortSignal,
-): Promise<CursorPage<Notification>> {
+): Promise<NotificationPage> {
   return apiRequest(inboxPath, { query: params, signal })
 }
 

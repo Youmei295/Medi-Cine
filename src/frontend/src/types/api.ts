@@ -234,6 +234,11 @@ export interface Notification {
   currentShowtimeStatus: Exclude<ShowtimeStatus, 'DRAFT'> | null
 }
 
+export interface NotificationPage extends CursorPage<Notification> {
+  /** Older backends may omit this owner-wide total. */
+  unreadCount?: number
+}
+
 // ---- Admin Rooms & Layout (UC08) ----
 export interface SeatConfig {
   id: Id

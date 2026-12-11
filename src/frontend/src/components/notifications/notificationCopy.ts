@@ -20,10 +20,8 @@ interface Copy {
 const isGeneratedEnglish = (text: string) => /[a-z]/i.test(text) && /^[\x20-\x7E\s]*$/.test(text)
 
 /**
- * Vietnamese copy for a notification (OQ-16). The current backend workers store English
- * templates with the booking id inside. This keeps the movie, seat, room, amount and any
- * text an admin wrote, drops raw ids, and falls back to plain Vietnamese per type when a
- * worker template changes, so English never reaches the customer.
+ * New worker records already have Vietnamese copy and pass through. Legacy English
+ * records still need translation. Current statuses can supersede an outdated reminder.
  */
 export function notificationCopy(item: Notification): Copy {
   const clean = (text: string) => [item.id, item.relatedId]
@@ -67,7 +65,8 @@ export function notificationCopy(item: Notification): Copy {
         details: 'Trạng thái thanh toán của đơn đã thay đổi. Mở đơn để xem trạng thái hiện tại.',
       }
     case 'SHOWTIME_CANCELLED': {
-      // details holds the cancellation reason an admin typed; keep it as written.
+      if (!generated) break
+      // In older records, details only contains the cancellation reason.
       const localTitle = isGeneratedEnglish(title) ? 'Suất chiếu đã huỷ' : title
       const localSummary = isGeneratedEnglish(summary) ? 'Suất chiếu của bạn đã bị huỷ.' : summary
       return { title: localTitle, summary: localSummary, details: details ? `${localSummary} Lý do: ${details}` : localSummary }
