@@ -34,7 +34,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="mx-auto min-h-[60vh] max-w-4xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
-      <RequireCustomer what="thông báo">
+      <RequireCustomer what="thông báo" headingLevel={1}>
         {notificationId
           ? <NotificationDetail key={`${session?.user.id}:${notificationId}`} id={notificationId} filter={filter} />
           : <NotificationList key={`${session?.user.id}:${filter.value}`} filter={filter} />}
