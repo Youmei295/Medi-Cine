@@ -184,7 +184,7 @@ export default function ReportsPage() {
   const [query, setQuery] = useState<ReportQuery>(() => toQuery(filters) as ReportQuery)
   const [report, setReport] = useState<Report | null>(null)
   const [busy, setBusy] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<'invalid-query' | 'load' | null>(null)
   const [rangeError, setRangeError] = useState('')
   const [catalog, setCatalog] = useState<Catalog>(EMPTY_CATALOG)
   const [catalogError, setCatalogError] = useState(false)
@@ -239,8 +239,8 @@ export default function ReportsPage() {
         if (controller.signal.aborted) return
         setError(
           err instanceof ApiHttpError && err.body.code === 'INVALID_QUERY'
-            ? 'Bộ lọc chưa hợp lệ. Vui lòng điều chỉnh rồi xem lại.'
-            : 'Chưa tải được báo cáo. Vui lòng thử lại.',
+            ? 'invalid-query'
+            : 'load',
         )
       })
       .finally(() => {
@@ -270,7 +270,7 @@ export default function ReportsPage() {
       setRangeError('Chọn khoảng từ 1 đến 366 ngày, ngày kết thúc từ ngày bắt đầu trở đi.')
       return
     }
-    setError('')
+    setError(null)
     setRangeError('')
     setBusy(true)
     setQuery(next)
@@ -354,7 +354,26 @@ export default function ReportsPage() {
           }
         />
       )}
-      {error && <Notice title={error}>{report && 'Bảng bên dưới là kết quả lần tải trước.'}</Notice>}
+      {error && (
+        <Notice
+          title={error === 'invalid-query' ? 'Bộ lọc chưa hợp lệ' : 'Chưa tải được báo cáo'}
+          action={error === 'load' && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setError(null)
+                setBusy(true)
+                setQuery({ ...query })
+              }}
+            >
+              Thử lại
+            </Button>
+          )}
+        >
+          {error === 'invalid-query' && <p>Điều chỉnh bộ lọc rồi chọn Xem báo cáo.</p>}
+          {report && <p>Bảng bên dưới là kết quả lần tải trước.</p>}
+        </Notice>
+      )}
       {report ? <Results report={report} catalog={catalog} /> : busy && <LoadingSkeleton label="Đang tải báo cáo" />}
 
       <PaymentLookup />
