@@ -375,7 +375,7 @@ function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn:
   const roomName = showtime.roomName?.trim()
   return (
     <div className="mt-3 text-dust">
-      <p>
+      <p className="text-pretty">
         <span className="text-screen">{movie.title}</span>, suất{' '}
         <span className="tabular">
           {formatTime(showtime.startsAt)} {formatWeekdayDay(showtime.startsAt)}

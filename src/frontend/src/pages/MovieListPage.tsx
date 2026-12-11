@@ -273,19 +273,21 @@ export default function MovieListPage() {
         </form>
       </div>
 
-      <section aria-labelledby="result-h" aria-busy={shown === null || undefined} className="mt-10">
-        <h2 id="result-h" aria-live="polite" className="text-dust">
-          {failed
-            ? 'Không tải được danh sách phim'
-            : movies === null
-              ? 'Đang tải danh sách phim…'
-              : nextCursor !== null
-                ? filtered
-                  ? `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc (còn thêm)`
-                  : `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} (còn thêm)`
-                : filtered
-                  ? `${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc`
-                  : `${movies.length} phim ${tab.label.toLowerCase()}`}
+      <section aria-labelledby="result-h" className="mt-10">
+        <h2 id="result-h" className="text-dust">
+          <span role="status">
+            {failed
+              ? 'Không tải được danh sách phim'
+              : movies === null
+                ? 'Đang tải danh sách phim…'
+                : nextCursor !== null
+                  ? filtered
+                    ? `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc (còn thêm)`
+                    : `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} (còn thêm)`
+                  : filtered
+                    ? `${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc`
+                    : `${movies.length} phim ${tab.label.toLowerCase()}`}
+          </span>
         </h2>
 
         {failed ? (

@@ -700,11 +700,12 @@ function LoadError({ kind, onRetry }: { kind: 'notFound' | 'failed'; onRetry: ()
 /** Loading: the page's real shape (steps, title, seat rows, summary panel), no spinner (brief §6). */
 function SeatPageSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Đang tải sơ đồ ghế">
-      <div className="h-4 w-72 max-w-full rounded-sm bg-wall" />
-      <div className="mt-6 h-11 w-96 max-w-full rounded-sm bg-wall" />
-      <div className="mt-3 h-5 w-64 max-w-full rounded-sm bg-wall" />
-      <div className="mt-8 grid gap-8 lg:grid-cols-12">
+    <div role="status" aria-label="Đang tải sơ đồ ghế">
+      <span className="sr-only">Đang tải sơ đồ ghế</span>
+      <div aria-hidden="true" className="h-4 w-72 max-w-full rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-6 h-11 w-96 max-w-full rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-3 h-5 w-64 max-w-full rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-8 grid gap-8 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <div className="mx-auto h-1 w-full max-w-[44rem] rounded-full bg-wall" />
           <div className="mx-auto mt-12 grid max-w-[30rem] grid-cols-8 gap-1.5 sm:grid-cols-12">

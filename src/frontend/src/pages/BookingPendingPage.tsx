@@ -36,7 +36,9 @@ export default function BookingPendingPage() {
   if (status === 'checking') {
     return (
       <Shell>
-        <div aria-busy="true" aria-label="Đang kiểm tra phiên đăng nhập" className="mt-8 h-64 max-w-3xl rounded-panel bg-wall" />
+        <div role="status" aria-label="Đang kiểm tra phiên đăng nhập" className="mt-8 h-64 max-w-3xl rounded-panel bg-wall">
+          <span className="sr-only">Đang kiểm tra phiên đăng nhập</span>
+        </div>
       </Shell>
     )
   }
@@ -215,7 +217,9 @@ function PendingBooking() {
   if (state.status === 'loading')
     return (
       <Shell>
-        <div aria-busy="true" aria-label="Đang tải đơn đặt vé" className="mt-8 h-64 max-w-3xl rounded-panel bg-wall" />
+        <div role="status" aria-label="Đang tải đơn đặt vé" className="mt-8 h-64 max-w-3xl rounded-panel bg-wall">
+          <span className="sr-only">Đang tải đơn đặt vé</span>
+        </div>
       </Shell>
     )
   if (state.status === 'error')
@@ -368,12 +372,12 @@ function PendingBooking() {
                 <ul className="flex flex-col gap-1">
                   {lines.map((i) => (
                     <li key={i.seatId} className="flex flex-wrap items-baseline gap-x-4">
-                      <span className="min-w-44">
+                      <span className="min-w-0 wrap-anywhere sm:min-w-44">
                         <span className="tabular font-semibold">{i.seatLabel}</span>{' '}
                         <span className="text-dust">({SEAT_TYPE_LABEL[i.seatType] ?? i.seatType})</span>
                       </span>
                       {/* Thành tiền = the server-saved payable; never recomputed here (D4, UCS 11.2.1). */}
-                      <span className="tabular">
+                      <span className="min-w-0 wrap-anywhere tabular">
                         <span className="sr-only">Thành tiền </span>
                         <span className="font-semibold">{formatVnd(i.payable)}</span>
                         {i.discount > 0 && (

@@ -171,7 +171,7 @@ function TodayHero({ data, enter }: { data: HomeData; enter: boolean }) {
             <div className="mt-3 overflow-hidden pb-1 pt-[0.2em]">
               <h1
                 id="hero-h"
-                className={`display-wide max-w-[18ch] text-step-4 font-extrabold sm:text-step-5 lg:text-step-6 ${on('animate-enter-rise')}`}
+                className={`display-wide max-w-[18ch] wrap-anywhere text-step-4 font-extrabold max-[320px]:text-step-2 sm:text-step-5 lg:text-step-6 ${on('animate-enter-rise')}`}
               >
                 {movie.title}
               </h1>
@@ -351,8 +351,9 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
 
 function HeroSkeleton() {
   return (
-    <section aria-busy="true" aria-label="Đang tải phim chiếu hôm nay" className={`${HERO_HEIGHT} flex bg-wall/40`}>
-      <div className={`${WRAP} flex flex-col justify-end gap-4 pb-12 sm:pb-16`}>
+    <section role="status" aria-label="Đang tải phim chiếu hôm nay" className={`${HERO_HEIGHT} flex bg-wall/40`}>
+      <span className="sr-only">Đang tải phim chiếu hôm nay</span>
+      <div aria-hidden="true" className={`${WRAP} flex flex-col justify-end gap-4 pb-12 sm:pb-16`}>
         <div className="h-5 w-56 rounded-sm bg-wall" />
         <div className="h-14 w-2/3 rounded-sm bg-wall" />
         <div className="mt-6 flex gap-3">

@@ -38,7 +38,7 @@ export default function BookingHistoryPage() {
   return (
     <div className="mx-auto max-w-content px-4 py-8 sm:px-6">
       <h1 className="display-wide text-step-3 font-bold sm:text-step-4">Vé của tôi</h1>
-      <p className="mt-2 max-w-prose text-dust">Các đơn đặt vé của bạn, đơn mới nhất ở trên cùng.</p>
+      <p className="mt-2 max-w-prose text-pretty text-dust">Các đơn đặt vé của bạn, đơn mới nhất ở trên cùng.</p>
       <div className="mt-8">
         <RequireCustomer what="lịch sử đặt vé">
           <History />
@@ -148,9 +148,10 @@ function History() {
 
       <div className="mt-6">
         {state.status === 'loading' ? (
-          <div aria-busy="true" aria-label="Đang tải lịch sử đặt vé" className="grid gap-4">
+          <div role="status" aria-label="Đang tải lịch sử đặt vé" className="grid gap-4">
+            <span className="sr-only">Đang tải lịch sử đặt vé</span>
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-40 rounded-panel border border-aisle bg-wall" />
+              <div key={i} aria-hidden="true" className="h-40 rounded-panel border border-aisle bg-wall" />
             ))}
           </div>
         ) : state.status === 'error' ? (

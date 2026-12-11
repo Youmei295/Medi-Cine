@@ -223,7 +223,7 @@ function Kpi({ label, value, note }: { label: string; value: string; note: strin
     <Panel compact>
       <dt className="text-dust">{label}</dt>
       <dd className="mt-2 text-step-3 font-bold tabular-nums">{value}</dd>
-      <dd className="mt-1 text-caption text-dust tabular-nums">{note}</dd>
+      <dd className="mt-1 text-pretty text-caption text-dust tabular-nums">{note}</dd>
     </Panel>
   )
 }
@@ -299,13 +299,14 @@ function DailyTable({ report, days, from }: { report: Report; days: number; from
 
 function DashboardSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Đang tải số liệu tổng quan" className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div role="status" aria-label="Đang tải số liệu tổng quan" className="space-y-6">
+      <span className="sr-only">Đang tải số liệu tổng quan</span>
+      <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="h-32 rounded-panel border border-aisle bg-wall" />
         ))}
       </div>
-      <div className="h-64 rounded-panel border border-aisle bg-wall" />
+      <div aria-hidden="true" className="h-64 rounded-panel border border-aisle bg-wall" />
     </div>
   )
 }

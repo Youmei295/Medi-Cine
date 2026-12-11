@@ -998,7 +998,7 @@ function BeforeArrivalChecklist() {
       <h2 id="before-arrival-title" className="text-step-0 font-semibold text-screen">
         Trước khi đến rạp
       </h2>
-      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-dust">
+      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-pretty text-dust">
         <li>Mang theo mã QR (trên màn hình hoặc tệp PDF đã tải).</li>
         <li>Đến rạp trong khung 30 phút trước đến 15 phút sau giờ chiếu.</li>
         <li>Không chia sẻ ảnh chụp mã QR với người khác.</li>

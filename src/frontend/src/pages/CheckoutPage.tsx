@@ -950,9 +950,10 @@ function Problem({ title, children }: { title: string; children: ReactNode }) {
 
 function CheckoutSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Đang tải đơn đặt vé">
-      <div className="h-5 w-72 rounded-sm bg-wall" />
-      <div className="mt-8 grid gap-10 lg:grid-cols-12">
+    <div role="status" aria-label="Đang tải đơn đặt vé">
+      <span className="sr-only">Đang tải đơn đặt vé</span>
+      <div aria-hidden="true" className="h-5 w-72 max-w-full rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-8 grid gap-10 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
           <div className="h-12 w-2/3 rounded-sm bg-wall" />
           <div className="h-5 w-1/2 rounded-sm bg-wall" />

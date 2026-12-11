@@ -530,7 +530,7 @@ export default function MovieManagementPage() {
         header: 'Phim',
         render: (movie) => (
           <div>
-            <p className="wrap-anywhere font-semibold text-screen">{movie.title.trim() || 'Phim chưa có tên'}</p>
+            <p className="wrap-anywhere text-pretty font-semibold text-screen">{movie.title.trim() || 'Phim chưa có tên'}</p>
             <p className="mt-0.5 wrap-anywhere text-caption text-dust">{movie.genres.join(', ') || 'Chưa gắn thể loại'}</p>
             {movie.titleReviewRequired && (
               <p className="mt-1 text-caption font-semibold text-screen">Cần rà soát trùng tên</p>

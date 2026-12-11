@@ -303,8 +303,9 @@ function LoadError({ notFound, onRetry }: { notFound: boolean; onRetry: () => vo
 
 function DetailSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Đang tải thông tin phim" className={`${WRAP} pt-12 sm:pt-24`}>
-      <div className="grid gap-8 md:grid-cols-[13rem_minmax(0,1fr)] md:items-end lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-12">
+    <div role="status" aria-label="Đang tải thông tin phim" className={`${WRAP} pt-12 sm:pt-24`}>
+      <span className="sr-only">Đang tải thông tin phim</span>
+      <div aria-hidden="true" className="grid gap-8 md:grid-cols-[13rem_minmax(0,1fr)] md:items-end lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-12">
         <div className="aspect-[2/3] w-36 rounded-poster bg-wall sm:w-44 md:w-full" />
         <div className="space-y-4">
           <div className="h-14 w-3/4 rounded-sm bg-wall" />
@@ -312,8 +313,8 @@ function DetailSkeleton() {
           <div className="h-20 max-w-prose rounded-sm bg-wall" />
         </div>
       </div>
-      <div className="mt-20 h-10 w-48 rounded-sm bg-wall" />
-      <div className="mt-6 flex gap-3">
+      <div aria-hidden="true" className="mt-20 h-10 w-48 rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-6 flex gap-3">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="h-16 w-28 rounded-control bg-wall" />
         ))}
