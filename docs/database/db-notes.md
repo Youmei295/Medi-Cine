@@ -44,7 +44,7 @@ Tổng số bảng hiện tại: **34 bảng** (không tính `schema_migrations`
 | `promotions.usage_limit` / `per_user_limit` NULL | Không giới hạn | Giữ nguyên từ v6 |
 | `refunds.processed_by` | Nullable khi `status = 'AWAITING_APPROVAL'`, bắt buộc khi `PENDING`/`SUCCESS`/`FAILED` | Q-03 / Q-05 |
 | `DEFAULT now()` cho cột thời gian tạo | Áp dụng cho các bảng mới và cũ; `expires_at` **không** có default | Backend tính từ `system_settings` |
-| Seed phát triển (`sql/seed/`) | Suất chiếu neo ở UTC +2 ngày, fixture `PENDING` có TTL 24 giờ và làm mới qua `ON CONFLICT DO UPDATE`; dùng `make reseed` (`scripts/seed.sh --reset`) để xóa sạch dữ liệu nghiệp vụ và nạp lại mà vẫn giữ `schema_migrations` và `system_settings` | Tránh suất quá hạn / `PENDING` hết hạn khi tái sử dụng môi trường dev |
+| Seed phát triển (`sql/seed/`) | `make seed` nạp danh mục phim và lịch chiếu demo. `make reseed` xóa dữ liệu nghiệp vụ rồi nạp lại, giữ `schema_migrations` và `system_settings`. | Các bộ phim và giao dịch giả lập dành cho kiểm thử nằm trong `sql/fixtures/`. |
 
 ## D. Kết nối
 

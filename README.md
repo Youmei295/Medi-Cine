@@ -57,7 +57,7 @@ make seed
 make test
 ```
 
-To refresh seed data without deleting the volume, run the following command. It truncates application tables with `TRUNCATE ... RESTART IDENTITY` while preserving `schema_migrations` and `system_settings`.
+To replace an older local demo catalogue (including previously seeded test films) without deleting the volume, run the following command. It truncates application tables with `TRUNCATE ... RESTART IDENTITY` while preserving `schema_migrations` and `system_settings`.
 
 ```bash
 make reseed
@@ -76,7 +76,7 @@ make reset CONFIRM=yes
 | `make up` | Starts PostgreSQL 16 and waits for it to become ready. |
 | `make down` | Stops the containers and preserves the volume. |
 | `make migrate` | Applies pending migrations from `sql/migrations/` in order; safe to rerun. |
-| `make seed` | Loads or refreshes `sql/seed/`, including future showtimes and `PENDING` fixtures with a 24-hour TTL. |
+| `make seed` | Loads the demo movie catalogue, showtimes, rooms, prices and accounts from `sql/seed/`. Synthetic booking and payment scenarios live in `sql/fixtures/` for isolated tests. |
 | `make reseed` | Clears application tables and reloads `sql/seed/` using `scripts/seed.sh --reset`. |
 | `make test` | Runs `sql/tests/` and checks for 38 public tables, excluding migration history. |
 | `make test-upgrade` | Tests the v6 data upgrade (`001`–`009` to `010`–`016`) and seed refresh in a temporary database. |
