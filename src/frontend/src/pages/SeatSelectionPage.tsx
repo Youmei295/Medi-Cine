@@ -191,7 +191,7 @@ export default function SeatSelectionPage() {
     setNotice({
       tone: 'error',
       // The ended panel next to it already offers "Xem suất khác".
-      text: 'Suất chiếu này vừa bị huỷ nên không còn nhận đặt vé. Ghế bạn đang chọn hoặc giữ đã được trả lại.',
+      text: 'Suất chiếu này không còn nhận đặt vé.',
     })
   }, [showtimeId])
   const live = useRealtimeSeats({
@@ -464,7 +464,7 @@ export default function SeatSelectionPage() {
             <div className="mx-auto flex max-w-content items-center gap-4">
               {ended ? (
                 <>
-                  <p className="min-w-0 flex-1 font-semibold">{closed ? 'Suất chiếu đã bị huỷ' : 'Suất chiếu đã hết vé'}</p>
+                  <p className="min-w-0 flex-1 font-semibold">{closed ? 'Suất chiếu đã đóng' : 'Suất chiếu đã hết vé'}</p>
                   <Link to={`/movies/${movie.id}`} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] shrink-0 rounded-control bg-lamp px-4 py-3 font-semibold text-house">
                     Xem suất khác
                   </Link>
@@ -523,7 +523,7 @@ export default function SeatSelectionPage() {
             <div className="rounded-panel border border-aisle bg-wall p-6 lg:sticky lg:top-6">
               {ended ? (
                 <>
-                  <h2 className="text-step-1 font-semibold">{closed ? 'Suất chiếu đã bị huỷ' : 'Suất chiếu đã hết vé'}</h2>
+                  <h2 className="text-step-1 font-semibold">{closed ? 'Suất chiếu đã đóng' : 'Suất chiếu đã hết vé'}</h2>
                   <p className="mt-2 text-dust">Mời bạn chọn suất khác của phim này.</p>
                   <Link to={`/movies/${movie.id}`} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
                     Xem suất khác
@@ -635,7 +635,9 @@ function LiveStatus({ status }: { status: LiveSeatsStatus }) {
       <p role="status" className="text-pretty">
         {status === 'polling'
           ? 'Mất kết nối cập nhật trực tiếp. Sơ đồ tự tải lại định kỳ; ghế vẫn được kiểm tra lại khi bạn bấm "Giữ ghế".'
-          : ''}
+            : status === 'rest'
+              ? 'Sơ đồ ghế tự tải lại định kỳ.'
+              : ''}
       </p>
     </div>
   )
