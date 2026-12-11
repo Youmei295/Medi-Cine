@@ -141,8 +141,8 @@ Tổng cộng 59 tệp thay đổi/thêm/xóa. Không gồm dependency, runtime 
 | [scripts/verify_mock_gateway.py](<../../scripts/verify_mock_gateway.py>) | Điều khiển scenario, export/replay và kiểm chữ ký webhook. |
 | `scripts/verify_vnpay_sandbox.py` (đã xóa) | Xóa công cụ/fixture provider cũ; thay bằng công cụ mock. |
 | [sql/migrations/024_mock_gateway_checkout_urls.sql](<../../sql/migrations/024_mock_gateway_checkout_urls.sql>) | Constraint loopback checkout và unique timeout job; không đổi dữ liệu tài chính. |
-| [sql/seed/002_seed_payments.sql](<../../sql/seed/002_seed_payments.sql>) | Chuyển tên gateway, field hoặc checkout URL trong fixture/seed/test; giữ kịch bản nghiệp vụ. |
-| [sql/seed/003_uc0609.sql](<../../sql/seed/003_uc0609.sql>) | Chuyển tên gateway, field hoặc checkout URL trong fixture/seed/test; giữ kịch bản nghiệp vụ. |
+| [sql/fixtures/002_seed_payments.sql](<../../sql/fixtures/002_seed_payments.sql>) | Chuyển tên gateway, field hoặc checkout URL trong fixture/seed/test; giữ kịch bản nghiệp vụ. |
+| [sql/fixtures/003_uc0609_catalogue.sql](<../../sql/fixtures/003_uc0609_catalogue.sql>) | Chuyển tên gateway, field hoặc checkout URL trong fixture/seed/test; giữ kịch bản nghiệp vụ. |
 | [sql/tests/006_payments_unique_ref.sql](<../../sql/tests/006_payments_unique_ref.sql>) | Chuyển tên gateway, field hoặc checkout URL trong fixture/seed/test; giữ kịch bản nghiệp vụ. |
 | [sql/tests/015_one_payment_per_booking_and_ipn_dedup.sql](<../../sql/tests/015_one_payment_per_booking_and_ipn_dedup.sql>) | Chuyển tên gateway, field hoặc checkout URL trong fixture/seed/test; giữ kịch bản nghiệp vụ. |
 | [sql/tests/018_refunds_awaiting_approval.sql](<../../sql/tests/018_refunds_awaiting_approval.sql>) | Chuyển tên gateway, field hoặc checkout URL trong fixture/seed/test; giữ kịch bản nghiệp vụ. |

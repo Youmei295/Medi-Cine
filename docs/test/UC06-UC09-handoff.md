@@ -34,7 +34,7 @@ advisory lock để thống nhất thứ tự khóa giữa phim, phòng và su�
 
 ## Seed và vận hành
 
-Seed độc lập `sql/seed/003_uc0609.sql` dành riêng dev/test, có UUID ổn định:
+Tài khoản và phòng ở `sql/seed/003_uc0609.sql`. Trong database kiểm thử, nạp tiếp `sql/fixtures/003_uc0609_catalogue.sql` để tạo phim và lịch sử đặt vé với UUID ổn định:
 
 | Email | Vai trò/quyền |
 | --- | --- |

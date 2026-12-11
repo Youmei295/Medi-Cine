@@ -1,6 +1,6 @@
 -- Refreshable seed for payment lifecycle states (PENDING, SUCCESS, FAILED, EXPIRED)
 -- along with seat_holds, quotes, bookings, booking_items, payment_events, tickets, and refunds.
--- Re-running scripts/seed.sh refreshes all fixture timestamps and restores the active
+-- Reapplying this fixture refreshes all fixture timestamps and restores the active
 -- PENDING window (24h TTL) and Showtime 1 fixture seat states (A1 HELD, A2 SOLD, A3/A4 AVAILABLE).
 
 -- 1) Seat holds for 4 payment scenarios on Showtime 1 (Customer id=1)

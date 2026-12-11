@@ -288,7 +288,8 @@ for file in sql/migrations/*.sql; do
   psql_on_db "$SEED_DB" -q -o /dev/null -f - < "$file"
 done
 
-for file in sql/seed/*.sql; do
+fixture_files=(sql/seed/001_seed.sql sql/seed/003_uc0609.sql sql/fixtures/*.sql)
+for file in "${fixture_files[@]}"; do
   psql_on_db "$SEED_DB" -q -o /dev/null -f - < "$file"
 done
 
@@ -323,7 +324,7 @@ FROM seats s
 WHERE ss.seat_id = s.id AND ss.showtime_id = 1 AND s.label = 'A1';
 SQL
 
-for file in sql/seed/*.sql; do
+for file in "${fixture_files[@]}"; do
   psql_on_db "$SEED_DB" -q -o /dev/null -f - < "$file"
 done
 
@@ -392,9 +393,13 @@ BEGIN
     RAISE EXCEPTION 'expected system_settings to be preserved across seed --reset';
   END IF;
 
-  SELECT count(*) INTO v_showtimes FROM showtimes WHERE id IN (1, 2) AND start_time > now();
-  IF v_showtimes <> 2 THEN
-    RAISE EXCEPTION 'expected 2 future showtimes after seed --reset, got %', v_showtimes;
+  IF EXISTS (SELECT 1 FROM movies WHERE title IN
+      ('Night Runner', 'Quiet Harbor', 'Star Picnic', 'UC0609 Published Film', 'UC0609 Historical Film')) THEN
+    RAISE EXCEPTION 'test movies leaked into the reset demo database';
+  END IF;
+  SELECT count(*) INTO v_showtimes FROM showtimes;
+  IF v_showtimes <> 19 OR (SELECT count(*) FROM showtime_seats) <> 380 THEN
+    RAISE EXCEPTION 'expected 19 demo shows and 380 seat allocations after seed --reset';
   END IF;
 END;
 $$;

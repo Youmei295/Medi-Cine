@@ -10,7 +10,7 @@ DECLARE
   hid BIGINT;
 BEGIN
   SELECT id INTO uid FROM users WHERE role = 'CUSTOMER' LIMIT 1;
-  SELECT id INTO sid FROM showtimes ORDER BY id LIMIT 1;
+  SELECT id INTO sid FROM showtimes ORDER BY occupied_until DESC, id LIMIT 1;
 
   INSERT INTO showtimes (
     movie_id, room_id, start_time, end_time, pricing_category,
