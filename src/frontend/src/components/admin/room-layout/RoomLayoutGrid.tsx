@@ -28,6 +28,7 @@ export function RoomLayoutTools({ brush, onChange }: { brush: BrushTool; onChang
           return (
             <button
               key={id}
+              id={`admin-room-tool-${id.toLowerCase().replaceAll('_', '-')}`}
               type="button"
               aria-pressed={active}
               onClick={() => onChange(id)}
@@ -85,6 +86,7 @@ const GridCell = memo(function GridCell({ gridId, row, col, seat, width, selecte
   return (
     <button
       id={id}
+      data-seat-position={`${rowCode(row)}${col}`}
       type="button"
       role="gridcell"
       tabIndex={tabbable ? 0 : -1}

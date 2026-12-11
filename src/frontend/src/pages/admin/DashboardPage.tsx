@@ -118,6 +118,7 @@ export default function DashboardPage() {
             {PERIODS.map((p) => (
               <button
                 key={p.id}
+                id={`dashboard-period-${p.id}`}
                 type="button"
                 aria-pressed={period === p.id}
                 onClick={() => choosePeriod(p)}
@@ -135,6 +136,7 @@ export default function DashboardPage() {
             busy={state.status === 'ready' && state.refreshing}
             busyLabel="Đang cập nhật…"
             disabled={state.status === 'loading'}
+            id="dashboard-refresh"
             onClick={() => load(days)}
           >
             Cập nhật số liệu

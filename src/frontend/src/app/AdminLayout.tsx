@@ -138,6 +138,7 @@ export default function AdminLayout() {
             <Button
               variant="secondary"
               size="sm"
+              id="workspace-logout"
               busy={signingOut}
               busyLabel="Đang đăng xuất…"
               onClick={() => void handleSignOut()}

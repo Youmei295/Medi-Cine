@@ -283,13 +283,13 @@ export default function ReportsPage() {
       <Panel>
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <Field id="report-start" label="Từ ngày">
-            <Input required type="date" value={filters.start} onChange={(e) => update({ start: e.target.value })} />
+            <Input name="from" required type="date" value={filters.start} onChange={(e) => update({ start: e.target.value })} />
           </Field>
           <Field id="report-end" label="Đến ngày" error={rangeError}>
-            <Input required type="date" value={filters.end} onChange={(e) => update({ end: e.target.value })} />
+            <Input name="to" required type="date" value={filters.end} onChange={(e) => update({ end: e.target.value })} />
           </Field>
           <Field id="report-group" label="Nhóm theo">
-            <Select value={filters.groupBy} onChange={(e) => update({ groupBy: e.target.value as ReportGroupBy })}>
+            <Select name="groupBy" value={filters.groupBy} onChange={(e) => update({ groupBy: e.target.value as ReportGroupBy })}>
               {(Object.keys(GROUP_LABELS) as ReportGroupBy[]).map((group) => (
                 <option key={group} value={group}>
                   {GROUP_LABELS[group]}
@@ -298,7 +298,7 @@ export default function ReportsPage() {
             </Select>
           </Field>
           <Field id="report-movie" label="Phim">
-            <Select value={filters.movieId} onChange={(e) => update({ movieId: e.target.value })}>
+            <Select name="movieId" value={filters.movieId} onChange={(e) => update({ movieId: e.target.value })}>
               <option value="">Tất cả</option>
               {Array.from(catalog.movies, ([id, title]) => (
                 <option key={id} value={id}>
@@ -308,7 +308,7 @@ export default function ReportsPage() {
             </Select>
           </Field>
           <Field id="report-room" label="Phòng">
-            <Select value={filters.roomId} onChange={(e) => update({ roomId: e.target.value })}>
+            <Select name="roomId" value={filters.roomId} onChange={(e) => update({ roomId: e.target.value })}>
               <option value="">Tất cả</option>
               {Array.from(catalog.rooms, ([id, name]) => (
                 <option key={id} value={id}>
@@ -322,7 +322,7 @@ export default function ReportsPage() {
             label="Suất chiếu"
             hint={`${showtimes.length} suất khớp khoảng ngày, phim và phòng đã chọn.`}
           >
-            <Select value={filters.showtimeId} onChange={(e) => update({ showtimeId: e.target.value })}>
+            <Select name="showtimeId" value={filters.showtimeId} onChange={(e) => update({ showtimeId: e.target.value })}>
               <option value="">Tất cả</option>
               {showtimes.map((showtime) => (
                 <option key={showtime.id} value={showtime.id}>
@@ -332,7 +332,7 @@ export default function ReportsPage() {
             </Select>
           </Field>
           <div>
-            <Button type="submit" busy={busy} busyLabel="Đang tải…">
+            <Button id="report-submit" type="submit" busy={busy} busyLabel="Đang tải…">
               Xem báo cáo
             </Button>
           </div>
@@ -344,6 +344,7 @@ export default function ReportsPage() {
           title="Chưa tải được danh sách bộ lọc"
           action={
             <Button
+              id="report-retry-filters"
               onClick={() => {
                 setCatalogError(false)
                 setCatalogAttempt((n) => n + 1)
@@ -360,6 +361,7 @@ export default function ReportsPage() {
           action={error === 'load' && (
             <Button
               variant="secondary"
+              id="report-retry"
               onClick={() => {
                 setError(null)
                 setBusy(true)

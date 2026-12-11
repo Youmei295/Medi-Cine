@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   createRoomApi,
   getAdminRoomApi,
@@ -596,6 +596,7 @@ export default function RoomLayoutEditor() {
             size="sm"
             busy={loadingRoomId === room.id}
             busyLabel="Đang mở…"
+            data-row-action="edit"
             onClick={() => void openRoom(room.id)}
           >
             {activeRoom?.id === room.id ? 'Đang chỉnh sửa' : 'Sửa phòng và sơ đồ'}
@@ -606,19 +607,19 @@ export default function RoomLayoutEditor() {
     [activeRoom?.id, loadingRoomId, openRoom],
   )
 
-  const createNameId = useId()
-  const createFormatId = useId()
-  const createRowsId = useId()
-  const createColsId = useId()
-  const metaNameId = useId()
-  const metaFormatId = useId()
-  const metaStatusId = useId()
-  const dimRowsId = useId()
-  const dimColsId = useId()
-  const seatLabelId = useId()
-  const seatTypeId = useId()
-  const seatStatusId = useId()
-  const gridId = useId()
+  const createNameId = 'admin-room-create-name'
+  const createFormatId = 'admin-room-create-format'
+  const createRowsId = 'admin-room-create-rows'
+  const createColsId = 'admin-room-create-columns'
+  const metaNameId = 'admin-room-name'
+  const metaFormatId = 'admin-room-format'
+  const metaStatusId = 'admin-room-status'
+  const dimRowsId = 'admin-room-layout-rows'
+  const dimColsId = 'admin-room-layout-columns'
+  const seatLabelId = 'admin-room-seat-label'
+  const seatTypeId = 'admin-room-seat-type'
+  const seatStatusId = 'admin-room-seat-status'
+  const gridId = 'admin-room-grid'
   const selectedIssues = selectedCell ? layoutError?.seatIssues.get(selectedCell) : undefined
   const seatFieldError = (field: 'label' | 'type' | 'operationalStatus') =>
     selectedIssues?.find((issue) => issue.field === field)?.message
@@ -648,6 +649,7 @@ export default function RoomLayoutEditor() {
             Làm mới
           </Button>
           <Button
+            id="admin-room-create"
             onClick={() => {
               setCreateError(null)
               setShowCreate((v) => !v)
@@ -676,7 +678,7 @@ export default function RoomLayoutEditor() {
             <div className="grid gap-5 md:grid-cols-4">
               <div className="md:col-span-2">
                 <Field id={createNameId} label="Tên phòng chiếu" required error={createError?.fieldErrors[createNameId]}>
-                  <Input
+                  <Input name="name"
                     value={createName}
                     maxLength={100}
                     placeholder="Ví dụ: Phòng 3 IMAX"
@@ -685,7 +687,7 @@ export default function RoomLayoutEditor() {
                 </Field>
               </div>
               <Field id={createFormatId} label="Định dạng" required error={createError?.fieldErrors[createFormatId]}>
-                <Select
+                <Select name="format"
                   value={createFormat}
                   onChange={(e) => setCreateFormat(e.target.value as ScreenFormat)}
                 >
@@ -698,7 +700,7 @@ export default function RoomLayoutEditor() {
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field id={createRowsId} label="Số hàng" required error={createError?.fieldErrors[createRowsId]}>
-                  <Input
+                  <Input name="rowCount"
                     type="number"
                     min={1}
                     max={100}
@@ -707,7 +709,7 @@ export default function RoomLayoutEditor() {
                   />
                 </Field>
                 <Field id={createColsId} label="Số cột" required error={createError?.fieldErrors[createColsId]}>
-                  <Input
+                  <Input name="columnCount"
                     type="number"
                     min={1}
                     max={100}
@@ -718,10 +720,10 @@ export default function RoomLayoutEditor() {
               </div>
             </div>
             <div className="flex justify-end gap-3 border-t border-aisle pt-4">
-              <Button variant="secondary" disabled={creating} onClick={() => setShowCreate(false)}>
+              <Button id="admin-room-create-cancel" variant="secondary" disabled={creating} onClick={() => setShowCreate(false)}>
                 Huỷ
               </Button>
-              <Button type="submit" busy={creating} busyLabel="Đang tạo…">
+              <Button id="admin-room-create-save" type="submit" busy={creating} busyLabel="Đang tạo…">
                 Tạo phòng chiếu
               </Button>
             </div>
@@ -741,7 +743,7 @@ export default function RoomLayoutEditor() {
         <EmptyState
           title="Chưa có phòng chiếu nào"
           description="Tạo phòng chiếu đầu tiên để bắt đầu thiết kế sơ đồ ghế và xếp lịch chiếu."
-          action={<Button onClick={() => setShowCreate(true)}>Thêm phòng chiếu mới</Button>}
+          action={<Button id="admin-room-create-empty" onClick={() => setShowCreate(true)}>Thêm phòng chiếu mới</Button>}
         />
       ) : (
         <div>
@@ -749,9 +751,10 @@ export default function RoomLayoutEditor() {
             columns={columns}
             rows={rooms}
             rowKey={(r) => r.id}
+            dataRowKey={(r) => r.name.trim()}
             caption="Danh sách phòng chiếu của rạp"
           />
-          <CursorPagination hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
+          <CursorPagination buttonId="admin-rooms-load-more" hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
           {loadMoreError && (
             <Notice
               tone="error" title="Không tải được thêm phòng chiếu" className="mt-3"
@@ -784,14 +787,14 @@ export default function RoomLayoutEditor() {
               )}
               <div className="grid gap-5 md:grid-cols-3">
                 <Field id={metaNameId} label="Tên phòng chiếu" required error={metaError?.fieldErrors[metaNameId]}>
-                  <Input
+                  <Input name="name"
                     value={metaName}
                     maxLength={100}
                     onChange={(e) => setMetaName(e.target.value)}
                   />
                 </Field>
                 <Field id={metaFormatId} label="Định dạng chiếu" required error={metaError?.fieldErrors[metaFormatId]}>
-                  <Select
+                  <Select name="format"
                     value={metaFormat}
                     onChange={(e) => setMetaFormat(e.target.value as ScreenFormat)}
                   >
@@ -803,7 +806,7 @@ export default function RoomLayoutEditor() {
                   </Select>
                 </Field>
                 <Field id={metaStatusId} label="Trạng thái vận hành" required error={metaError?.fieldErrors[metaStatusId]}>
-                  <Select
+                  <Select name="operationalStatus"
                     value={metaStatus}
                     onChange={(e) => setMetaStatus(e.target.value as RoomOperationalStatus)}
                   >
@@ -813,7 +816,7 @@ export default function RoomLayoutEditor() {
                 </Field>
               </div>
               <div className="flex justify-end">
-                <Button type="submit" busy={savingMeta} busyLabel="Đang lưu…">
+                <Button id="admin-room-save" type="submit" busy={savingMeta} busyLabel="Đang lưu…">
                   Lưu thông tin phòng
                 </Button>
               </div>
@@ -829,10 +832,10 @@ export default function RoomLayoutEditor() {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" size="sm" onClick={handleFillEmptyCells}>
+                <Button id="admin-room-layout-fill" variant="secondary" size="sm" onClick={handleFillEmptyCells}>
                   Điền ghế vào ô trống
                 </Button>
-                <Button variant="secondary" size="sm" onClick={handleAutoRelabel}>
+                <Button id="admin-room-layout-relabel" variant="secondary" size="sm" onClick={handleAutoRelabel}>
                   Đặt lại nhãn tự động
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => hydrateWorkspace(activeRoom)}>
@@ -878,7 +881,7 @@ export default function RoomLayoutEditor() {
                 <div className="flex flex-wrap items-end gap-3">
                   <div className="w-28">
                     <Field id={dimRowsId} label="Số hàng" error={layoutError?.fieldErrors[dimRowsId]}>
-                      <Input
+                      <Input name="rowCount"
                         type="number"
                         min={1}
                         max={100}
@@ -889,7 +892,7 @@ export default function RoomLayoutEditor() {
                   </div>
                   <div className="w-28">
                     <Field id={dimColsId} label="Số cột" error={layoutError?.fieldErrors[dimColsId]}>
-                      <Input
+                      <Input name="columnCount"
                         type="number"
                         min={1}
                         max={100}
@@ -898,7 +901,7 @@ export default function RoomLayoutEditor() {
                       />
                     </Field>
                   </div>
-                  <Button variant="secondary" onClick={handleApplyDimensions}>
+                  <Button id="admin-room-layout-apply-size" variant="secondary" onClick={handleApplyDimensions}>
                     Áp dụng kích thước
                   </Button>
                 </div>
@@ -929,14 +932,14 @@ export default function RoomLayoutEditor() {
                   </div>
                   <div className="mt-3 grid gap-4 sm:grid-cols-3">
                     <Field id={seatLabelId} label="Nhãn ghế" error={seatFieldError('label')}>
-                      <Input
+                      <Input name="label"
                         value={selectedSeat.label}
                         maxLength={20}
                         onChange={(e) => updateSelectedSeat({ label: e.target.value })}
                       />
                     </Field>
                     <Field id={seatTypeId} label="Loại ghế" error={seatTypeError ?? seatFieldError('type')}>
-                      <Select
+                      <Select name="seatType"
                         value={selectedSeat.type}
                         onChange={(e) => updateSelectedSeat({ type: e.target.value as SeatType })}
                       >
@@ -946,7 +949,7 @@ export default function RoomLayoutEditor() {
                       </Select>
                     </Field>
                     <Field id={seatStatusId} label="Trạng thái ghế" error={seatFieldError('operationalStatus')}>
-                      <Select
+                      <Select name="operationalStatus"
                         value={selectedSeat.operationalStatus}
                         onChange={(e) =>
                           updateSelectedSeat({ operationalStatus: e.target.value as SeatOperationalStatus })
@@ -971,7 +974,7 @@ export default function RoomLayoutEditor() {
               <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-aisle pt-4">
                 <RoomLayoutLegend />
 
-                <Button type="submit" busy={savingLayout} busyLabel="Đang lưu sơ đồ…">
+                <Button id="admin-room-layout-save" type="submit" busy={savingLayout} busyLabel="Đang lưu sơ đồ…">
                   Lưu sơ đồ ghế
                 </Button>
               </div>

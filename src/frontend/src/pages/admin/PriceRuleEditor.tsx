@@ -140,16 +140,16 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
             />
           </Field>
           <div className="flex flex-wrap justify-end gap-3">
-            <Button variant="secondary" disabled={busy} onClick={onClose}>Hủy</Button>
+            <Button id="price-cancel" variant="secondary" disabled={busy} onClick={onClose}>Hủy</Button>
             {recovery ? (
-              <Button busy={busy} onClick={loadCurrent}>{recovery === 'duplicate' ? 'Sửa giá hiện có' : 'Thử lại'}</Button>
+              <Button id="price-recover" busy={busy} onClick={loadCurrent}>{recovery === 'duplicate' ? 'Sửa giá hiện có' : 'Thử lại'}</Button>
             ) : (
-              <Button type="submit" busy={busy} busyLabel="Đang lưu…">{message && !refreshed ? 'Thử lại' : 'Lưu giá'}</Button>
+              <Button id="price-save" type="submit" busy={busy} busyLabel="Đang lưu…">{message && !refreshed ? 'Thử lại' : 'Lưu giá'}</Button>
             )}
           </div>
         </form>
       </dialog>
-      <ConfirmDialog open={confirming} title="Xác nhận sửa giá vé"
+      <ConfirmDialog confirmId="price-edit-confirm" cancelId="price-edit-cancel" open={confirming} title="Xác nhận sửa giá vé"
         description={<><p>{SEAT_TYPE_LABEL[seatType]} · {categoryLabel}: {rule && formatVnd(rule.amount)} → {formatVnd(amount)}</p>
           <p className="mt-2">Các đơn đã tạo giữ nguyên giá cũ. Giá mới áp dụng cho các lượt báo giá sau.</p></>}
         cancelLabel="Quay lại" confirmLabel="Xác nhận lưu" onCancel={() => setConfirming(false)} onConfirm={save}

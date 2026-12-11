@@ -14,6 +14,7 @@ export interface DataTableProps<T> {
   columns: Column<T>[]
   rows: T[]
   rowKey: (row: T) => string
+  dataRowKey?: (row: T) => string
   caption?: string
 }
 
@@ -27,7 +28,7 @@ const ALIGN_CLASS = {
  * Shared table for Admin CRUD pages and Customer booking history.
  * Horizontally scrollable inside its panel on narrow screens so the page never overflows.
  */
-export function DataTable<T>({ columns, rows, rowKey, caption }: DataTableProps<T>) {
+export function DataTable<T>({ columns, rows, rowKey, dataRowKey, caption }: DataTableProps<T>) {
   return (
     <div className="overflow-x-auto rounded-panel border border-aisle bg-wall">
       <table className="w-full min-w-[38rem] border-collapse text-step-0">
@@ -47,7 +48,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption }: DataTableProps<
         </thead>
         <tbody className="divide-y divide-aisle">
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="hover:bg-house/40">
+            <tr key={rowKey(row)} data-row-key={dataRowKey?.(row)} className="hover:bg-house/40">
               {columns.map((col) => (
                 <td
                   key={col.key}

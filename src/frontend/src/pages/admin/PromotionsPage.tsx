@@ -82,8 +82,8 @@ export default function PromotionsPage() {
     { key: 'scope', header: 'Điều kiện', render: scopeSummary },
     { key: 'status', header: 'Trạng thái', render: (p) => <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} labelOverride={p.active ? 'Hoạt động' : 'Ngừng'} /> },
     { key: 'actions', header: 'Thao tác', render: (p) => <div className="flex gap-2">
-      <Button variant="secondary" size="sm" aria-label={'Sửa mã ' + p.code} onClick={() => { setEditor(p); setFeedback(null) }}>Sửa</Button>
-      {p.active && <Button variant="ghost" size="sm" aria-label={'Ngừng mã ' + p.code} onClick={() => {
+      <Button data-row-action="edit" variant="secondary" size="sm" aria-label={'Sửa mã ' + p.code} onClick={() => { setEditor(p); setFeedback(null) }}>Sửa</Button>
+      {p.active && <Button data-row-action="deactivate" variant="ghost" size="sm" aria-label={'Ngừng mã ' + p.code} onClick={() => {
         setFeedback(null)
         setStop({ row: p, key: generateIdempotencyKey('promo_stop') })
       }}>Ngừng</Button>}
@@ -93,16 +93,16 @@ export default function PromotionsPage() {
   return <section className="min-w-0 space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="display-wide text-step-3 font-bold">Quản lý khuyến mãi</h1>
-      {rows && !editor && <Button onClick={() => { setFeedback(null); setEditor('new') }}>Tạo mã</Button>}
+      {rows && !editor && <Button id="promo-create" onClick={() => { setFeedback(null); setEditor('new') }}>Tạo mã</Button>}
     </header>
     {feedback && !stop && <Notice tone={feedback.error ? 'error' : 'success'} title={feedback.text} />}
     {editor ? <PromotionForm original={editor === 'new' ? undefined : editor} onCancel={() => setEditor(null)}
       onSaved={(row) => saved(row, 'Đã lưu mã ' + row.code + '.')} onConflict={conflict} /> :
       failed ? <ErrorState title="Chưa tải được khuyến mãi" description="Vui lòng thử tải lại danh sách." onRetry={reload} /> :
       !rows ? <LoadingSkeleton label="Đang tải khuyến mãi" /> :
-      rows.length ? <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} caption="Danh sách mã khuyến mãi" /> :
+      rows.length ? <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} dataRowKey={(row) => row.code} caption="Danh sách mã khuyến mãi" /> :
       <EmptyState title="Chưa có mã khuyến mãi" description="Chọn Tạo mã để thiết lập chương trình đầu tiên." />}
-    <ConfirmDialog open={!!stop} title={'Ngừng mã ' + (stop?.row.code ?? '') + '?'} busy={busy}
+    <ConfirmDialog confirmId="promotion-deactivate-confirm" cancelId="promotion-deactivate-cancel" open={!!stop} title={'Ngừng mã ' + (stop?.row.code ?? '') + '?'} busy={busy}
       description={<><p>Các đơn đã dùng mã giữ nguyên. Đơn mới sẽ không thể áp dụng mã này.</p>
         {stop && feedback?.error && <p role="alert" className="mt-2">{feedback.text}</p>}</>}
       confirmLabel="Ngừng mã" onCancel={() => { setStop(null); setFeedback(null) }} onConfirm={deactivate} />
