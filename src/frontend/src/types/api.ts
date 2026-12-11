@@ -128,8 +128,10 @@ export interface Showtime {
   id: Id
   version: number
   movieId: Id
+  /** Included by the staff showtime listing. */
+  movieTitle?: string
   roomId: Id
-  /** Optional until the public Showtime contract exposes the room name (OQ-03). */
+  /** Older API deployments can omit the room name. */
   roomName?: string
   startsAt: Timestamp
   endsAt: Timestamp

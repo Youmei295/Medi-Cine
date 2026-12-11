@@ -22,7 +22,7 @@ export const MISSING_SHOWTIME_MOVIE_TITLE = 'Chưa có thông tin tên phim'
 export function getShowtimeMovieTitle(
   showtime: Showtime, moviesById: Map<string, Movie>, ticketMovieTitles: Map<string, string>,
 ): string | undefined {
-  return moviesById.get(showtime.movieId)?.title.trim() || ticketMovieTitles.get(showtime.id)
+  return showtime.movieTitle?.trim() || moviesById.get(showtime.movieId)?.title.trim() || ticketMovieTitles.get(showtime.id)
 }
 
 type WindowHintKind = 'open' | 'upcoming' | 'closed' | 'blocked'
