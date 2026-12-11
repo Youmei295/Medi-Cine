@@ -51,15 +51,15 @@ export default function MovieTrailer({ title, trailerUrl }: { title: string; tra
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close()
         }}
-        className="m-auto w-[calc(100%_-_2rem)] max-w-[min(72rem,calc((100dvh_-_2rem)*16/9))] overflow-hidden rounded-panel border-0 bg-transparent p-0 backdrop:bg-house/80"
+        className="m-auto aspect-video w-[calc(100%_-_2rem)] max-w-[min(72rem,calc((100dvh_-_2rem)*16/9))] overflow-hidden rounded-panel border-0 bg-black p-0 backdrop:bg-house/80"
       >
         {showPlayer && (
           <iframe
-            className="block aspect-video w-full"
-            src={`https://www.youtube-nocookie.com/embed/${videoId}`}
+            className="absolute inset-0 h-full w-full border-0"
+            src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1`}
             title={`Trình phát trailer ${title}`}
             referrerPolicy="strict-origin-when-cross-origin"
-            allow="encrypted-media; picture-in-picture"
+            allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
           />
         )}
