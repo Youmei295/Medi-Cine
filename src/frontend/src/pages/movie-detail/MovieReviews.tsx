@@ -177,7 +177,7 @@ export default function MovieReviews({
                   {list.more === 'error' && (
                     <p role="alert" className="text-caption text-velvet">Không tải thêm được đánh giá. Thử lại.</p>
                   )}
-                  <Button variant="secondary" busy={list.more === 'loading'} busyLabel="Đang tải" onClick={() => void loadMore()}>
+                  <Button id="reviews-load-more" variant="secondary" busy={list.more === 'loading'} busyLabel="Đang tải" onClick={() => void loadMore()}>
                     Xem thêm đánh giá
                   </Button>
                 </div>
@@ -372,7 +372,7 @@ function ReviewForm({
   const keyRef = useRef<string | null>(null)
   const firstStarRef = useRef<HTMLInputElement>(null)
   const textRef = useRef<HTMLTextAreaElement>(null)
-  const ids = { rating: useId(), ratingError: useId(), text: useId() }
+  const ids = { ratingError: useId(), text: "reviews-text" }
 
   const edit = () => {
     keyRef.current = null
@@ -442,7 +442,8 @@ function ReviewForm({
                   <input
                     ref={i === 0 ? firstStarRef : undefined}
                     type="radio"
-                    name={ids.rating}
+                    id={`reviews-rating-${value}`}
+                    name="rating"
                     value={value}
                     checked={rating === value}
                     required
@@ -478,6 +479,7 @@ function ReviewForm({
         error={textError}
       >
         <Textarea
+          name="text"
           ref={textRef}
           rows={4}
           value={text}
@@ -493,7 +495,7 @@ function ReviewForm({
 
       {formError && <Notice title={formError.title}>{formError.message}</Notice>}
 
-      <Button type="submit" busy={busy} busyLabel="Đang gửi">Gửi đánh giá</Button>
+      <Button id="reviews-submit" type="submit" busy={busy} busyLabel="Đang gửi">Gửi đánh giá</Button>
     </form>
   )
 }

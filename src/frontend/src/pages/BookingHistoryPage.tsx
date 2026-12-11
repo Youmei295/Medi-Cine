@@ -131,6 +131,7 @@ function History() {
               key={f.label}
               type="button"
               aria-pressed={active}
+              id={`bookings-filter-${f.value?.toLowerCase() ?? "all"}`}
               onClick={() => choose(f.value)}
               className={`rounded-control border px-3.5 py-2 text-caption font-semibold transition-colors ${
                 active ? 'border-lamp bg-lamp/10 text-screen' : 'border-seat-line text-dust hover:border-lamp hover:text-screen'
@@ -196,7 +197,7 @@ function History() {
                 Kiểm tra kết nối rồi bấm "Tải thêm" lần nữa.
               </Notice>
             )}
-            <CursorPagination hasMore={Boolean(state.nextCursor)} loading={more === 'loading'} onLoadMore={() => void loadMore()} />
+            <CursorPagination buttonId="bookings-load-more" hasMore={Boolean(state.nextCursor)} loading={more === 'loading'} onLoadMore={() => void loadMore()} />
           </>
         )}
       </div>
@@ -216,10 +217,10 @@ function BookingCard({ booking: b }: { booking: Booking }) {
   const titleId = `booking-${b.id}`
 
   return (
-    <article aria-labelledby={titleId} className="rounded-panel border border-aisle bg-wall p-5 sm:p-6">
+    <article data-booking-code={b.id} aria-labelledby={titleId} className="rounded-panel border border-aisle bg-wall p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <h2 id={titleId} className="min-w-0 text-step-1 font-semibold">
-          <Link to={detailPath} className="underline decoration-transparent underline-offset-4 hover:decoration-lamp">
+          <Link data-booking-action="open" to={detailPath} className="underline decoration-transparent underline-offset-4 hover:decoration-lamp">
             {q.movieTitle || 'Chưa có thông tin phim'}
           </Link>
         </h2>
@@ -274,16 +275,16 @@ function BookingCard({ booking: b }: { booking: Booking }) {
         </p>
         <div className="flex flex-wrap items-center gap-3">
           {b.status === 'SUCCESS' && b.showtimeStatus !== 'CANCELLED' && (
-            <LinkButton to={`${detailPath}/tickets`} size="sm">
+            <LinkButton data-booking-action="tickets" to={`${detailPath}/tickets`} size="sm">
               Xem vé
             </LinkButton>
           )}
           {canPay && (
-            <LinkButton to={detailPath} size="sm">
+            <LinkButton data-booking-action="pay" to={detailPath} size="sm">
               Tiếp tục thanh toán
             </LinkButton>
           )}
-          <LinkButton to={detailPath} size="sm" variant="secondary" aria-label={`Chi tiết đơn ${b.id}`}>
+          <LinkButton data-booking-action="details" to={detailPath} size="sm" variant="secondary" aria-label={`Chi tiết đơn ${b.id}`}>
             Chi tiết đơn
           </LinkButton>
         </div>
