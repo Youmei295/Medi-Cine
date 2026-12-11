@@ -47,12 +47,12 @@ VALUES
   (2, 2)
 ON CONFLICT DO NOTHING;
 
--- Rooms (4 rows x 6 cols, aisle gap at col 3)
+-- Rooms (4 rows x 7 cols, aisle at col 3, couple seats span cols 6 and 7)
 INSERT INTO rooms (id, name, format, row_count, column_count, layout_version, status)
 OVERRIDING SYSTEM VALUE
 VALUES
-  (1, 'Room A', '2D',   4, 6, 1, 'ACTIVE'),
-  (2, 'Room B', 'IMAX', 4, 6, 1, 'ACTIVE')
+  (1, 'Room A', '2D',   4, 7, 1, 'ACTIVE'),
+  (2, 'Room B', 'IMAX', 4, 7, 1, 'ACTIVE')
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('rooms', 'id'), GREATEST((SELECT MAX(id) FROM rooms), 1));
@@ -63,6 +63,47 @@ VALUES ('REGULAR'), ('VIP'), ('SWEETBOX')
 ON CONFLICT (name) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('seat_types', 'id'), GREATEST((SELECT MAX(id) FROM seat_types), 1));
+
+-- Repair only the original six-column layout. Verify the live seats and the stored
+-- snapshot before inserting any missing seed seats, then widen both records atomically.
+WITH original_seats AS (
+  SELECT s.room_id, jsonb_agg(jsonb_build_object(
+    'seatId', s.public_id,
+    'row', s.row_index,
+    'number', s.col_index,
+    'label', s.label,
+    'type', st.name,
+    'operationalStatus', 'ACTIVE'
+  ) ORDER BY s.row_index, s.col_index) AS snapshot
+  FROM seats s
+  JOIN seat_types st ON st.id = s.seat_type_id
+  WHERE s.room_id IN (1, 2) AND s.retired_at IS NULL
+  GROUP BY s.room_id
+  HAVING count(*) = 20 AND bool_and(
+    s.is_active AND s.row_index BETWEEN 1 AND 4 AND s.col_index IN (1, 2, 4, 5, 6)
+    AND s.label = chr(64 + s.row_index) || (CASE WHEN s.col_index < 3 THEN s.col_index ELSE s.col_index - 1 END)::text
+    AND st.name = CASE WHEN s.col_index < 3 THEN 'REGULAR' WHEN s.col_index < 6 THEN 'VIP' ELSE 'SWEETBOX' END
+  )
+), eligible_rooms AS MATERIALIZED (
+  SELECT r.id
+  FROM rooms r
+  JOIN original_seats s ON s.room_id = r.id
+  JOIN room_layout_versions lv ON lv.room_id = r.id AND lv.layout_version = 1
+  WHERE ((r.id = 1 AND r.name = 'Room A' AND r.format = '2D')
+      OR (r.id = 2 AND r.name = 'Room B' AND r.format = 'IMAX'))
+    AND r.status = 'ACTIVE' AND r.layout_version = 1 AND r.row_count = 4 AND r.column_count = 6
+    AND lv.row_count = 4 AND lv.column_count = 6 AND lv.seats_snapshot = s.snapshot
+  ORDER BY r.id
+  FOR UPDATE OF r
+), repaired_snapshots AS (
+  UPDATE room_layout_versions lv SET column_count = 7
+  FROM eligible_rooms r
+  WHERE lv.room_id = r.id AND lv.layout_version = 1
+  RETURNING lv.room_id
+)
+UPDATE rooms r SET column_count = 7
+FROM repaired_snapshots lv
+WHERE r.id = lv.room_id;
 
 -- 20 seats per room (row_index 1-4 -> labels A1..D5; col_index leaves aisle gap at 3)
 INSERT INTO seats (room_id, seat_type_id, row_index, col_index, label, is_active)
@@ -85,6 +126,8 @@ JOIN seat_types st ON st.name = CASE
   ELSE 'SWEETBOX'
 END
 WHERE r.id IN (1, 2)
+  AND r.layout_version = 1
+  AND NOT EXISTS (SELECT 1 FROM room_layout_versions lv WHERE lv.room_id = r.id AND lv.layout_version = 1)
 ON CONFLICT (room_id, row_index, col_index) WHERE retired_at IS NULL DO NOTHING;
 
 -- Immutable layout snapshot for layout_version 1
@@ -115,7 +158,7 @@ SELECT
     '[]'::jsonb
   )
 FROM rooms r
-WHERE r.id IN (1, 2)
+WHERE r.id IN (1, 2) AND r.layout_version = 1
 ON CONFLICT (room_id, layout_version) DO NOTHING;
 
 -- Price rules: (seat_type, category) -> VND integer
