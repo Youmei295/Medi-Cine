@@ -608,4 +608,3 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 1. **UC06** · Fill `login-email` and `login-password`, then click `login-submit`. Use the development account for a successful sign-in and an incorrect password for the Vietnamese failure message.
 2. **UC01** · Fill `movies-search` with a seeded film title and click that title's `data-movie-title` link. Repeat with an unmatched phrase and assert that `movies-clear-filters` appears.
 3. **UC19** · Choose `staff-mode-lookup`, enter a used ticket identifier in `staff-manual-code` and click `staff-manual-submit`. Repeat with an identifier absent from the database and verify the not-found result.
-
