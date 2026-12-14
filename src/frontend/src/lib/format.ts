@@ -4,6 +4,13 @@ const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
 const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 })
 
+/**
+ * The order reference customers see: the first 8 characters of the booking id, upper case.
+ * "ebea90fa-6254-…" -> "EBEA90FA". The full id stays in URLs and API calls; ticket codes stay
+ * whole because staff type them for manual lookup (UC19).
+ */
+export const bookingCode = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperCase()
+
 /** 75000 -> "75.000 ₫" */
 export const formatVnd = (amount: number) => vnd.format(amount)
 
