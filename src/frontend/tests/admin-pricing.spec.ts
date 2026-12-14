@@ -1,0 +1,107 @@
+import { expect, test, type Page } from '@playwright/test'
+import type { PriceRule } from '../src/types/api'
+import { apiError, mockApi, watchConsole } from './support/api'
+
+// UC10 Manage Ticket Pricing: price matrix, validation, confirm-before-edit, create, conflict and role denial.
+const rules = (): PriceRule[] => [
+  { id: 'pr_regular_weekday', version: 3, seatType: 'REGULAR', category: 'WEEKDAY', amount: 75000, currency: 'VND' },
+  { id: 'pr_regular_weekend', version: 1, seatType: 'REGULAR', category: 'WEEKEND', amount: 90000, currency: 'VND' },
+  { id: 'pr_vip_weekday', version: 1, seatType: 'VIP', category: 'WEEKDAY', amount: 95000, currency: 'VND' },
+]
+
+async function openPricing(page: Page, extra: Parameters<typeof mockApi>[2] = () => undefined, list = rules) {
+  const api = await mockApi(page, 'ADMIN', async (call, request) => {
+    const answer = await extra(call, request)
+    if (answer) return answer
+    if (call.method === 'GET' && call.path.startsWith('/admin/price-rules?')) return { json: { items: list(), nextCursor: null } }
+    return undefined
+  })
+  await page.goto('/admin/pricing')
+  await expect(page.getByRole('heading', { level: 1, name: 'Quản lý giá vé' })).toBeVisible()
+  return api
+}
+
+const row = (page: Page, seatType: string) => page.locator(`tr[data-row-key="${seatType}"]`)
+
+test('the matrix shows server prices per seat type and showtime category', async ({ page }) => {
+  const clean = watchConsole(page)
+  const api = await openPricing(page)
+  await expect(row(page, 'REGULAR').getByRole('cell')).toContainText(['75.000 ₫', '90.000 ₫', 'Chưa có giá'])
+  await expect(row(page, 'SWEETBOX').getByRole('cell')).toContainText(['Chưa có giá', 'Chưa có giá', 'Chưa có giá'])
+  await expect(page.locator('#pricing-regular-weekday')).toHaveAccessibleName('Sửa giá — Ghế thường, Ngày thường')
+  await expect(page.locator('#pricing-sweetbox-early')).toHaveAccessibleName('Thêm giá — Ghế đôi, Suất sớm')
+  api.expectNoUnexpectedCalls()
+  clean()
+})
+
+test('editing a price checks the amount, asks for confirmation and sends the version it read', async ({ page }) => {
+  const clean = watchConsole(page)
+  const api = await openPricing(page, (call) => {
+    if (call.method !== 'PATCH' || call.path !== '/admin/price-rules/pr_regular_weekday') return undefined
+    return { json: { ...rules()[0], version: 4, amount: (call.body as { amount: number }).amount } }
+  })
+  await page.locator('#pricing-regular-weekday').click()
+  const amount = page.locator('#price-amount')
+  await amount.fill('0')
+  await page.locator('#price-save').click()
+  await expect(page.getByText('Nhập số nguyên từ 1 đến')).toBeVisible()
+  await expect(amount).toBeFocused()
+  expect(api.to('PATCH', /^\/admin\/price-rules\//)).toHaveLength(0)
+
+  await amount.fill('80000')
+  await page.locator('#price-save').click()
+  const confirm = page.getByRole('dialog', { name: 'Xác nhận sửa giá vé' })
+  await expect(confirm).toContainText('75.000 ₫ → 80.000 ₫')
+  await confirm.locator('#price-edit-confirm').click()
+  await expect(page.getByText('Đã lưu giá 80.000 ₫ cho ghế thường, ngày thường.')).toBeVisible()
+  await expect(row(page, 'REGULAR').getByRole('cell').first()).toContainText('80.000 ₫')
+  const [patch] = api.to('PATCH', '/admin/price-rules/pr_regular_weekday')
+  expect(patch.body).toEqual({ expectedVersion: 3, amount: 80000 })
+  expect(patch.idempotencyKey).toBeTruthy()
+  clean()
+})
+
+test('an empty cell creates a price without a confirmation step', async ({ page }) => {
+  const clean = watchConsole(page)
+  const api = await openPricing(page, (call) => {
+    if (call.method !== 'POST' || call.path !== '/admin/price-rules') return undefined
+    return { status: 201, json: { id: 'pr_sweetbox_early', version: 1, ...(call.body as object) } }
+  })
+  await page.locator('#pricing-sweetbox-early').click()
+  await page.locator('#price-amount').fill('150000')
+  await page.locator('#price-save').click()
+  await expect(page.getByText('Đã lưu giá 150.000 ₫ cho ghế đôi, suất sớm.')).toBeVisible()
+  expect(api.to('POST', '/admin/price-rules')[0].body).toEqual({ seatType: 'SWEETBOX', category: 'EARLY', amount: 150000, currency: 'VND' })
+  clean()
+})
+
+test('a price changed by someone else is reloaded and shown before saving again', async ({ page }) => {
+  const clean = watchConsole(page, [409])
+  let changed = false
+  const current = () => rules().map((rule) => (changed && rule.id === 'pr_regular_weekday' ? { ...rule, version: 4, amount: 78000 } : rule))
+  await openPricing(page, (call) => {
+    if (call.method === 'PATCH') {
+      changed = true
+      return apiError(409, 'VERSION_CONFLICT', 'Version changed')
+    }
+    if (call.method === 'GET' && call.path === '/admin/price-rules/pr_regular_weekday') return { json: current()[0] }
+    return undefined
+  }, current)
+  await page.locator('#pricing-regular-weekday').click()
+  await page.locator('#price-amount').fill('80000')
+  await page.locator('#price-save').click()
+  await page.locator('#price-edit-confirm').click()
+  await expect(page.getByText('Giá vừa được người khác sửa thành 78.000 ₫.')).toBeVisible()
+  await expect(page.locator('#price-amount')).toHaveValue('78000')
+  clean()
+})
+
+test('a customer session never sees the price matrix', async ({ page }) => {
+  const clean = watchConsole(page)
+  const api = await mockApi(page, 'CUSTOMER', () => undefined)
+  await page.goto('/admin/pricing')
+  await expect(page.getByRole('heading', { level: 1, name: 'Không có quyền truy cập' })).toBeVisible()
+  await expect(page.locator('#pricing-regular-weekday')).toHaveCount(0)
+  expect(api.to('GET', /^\/admin\//)).toHaveLength(0)
+  clean()
+})
