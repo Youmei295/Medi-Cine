@@ -162,8 +162,8 @@ function TodayHero({ data, enter }: { data: HomeData; enter: boolean }) {
 
       <div className={`${WRAP} grid grid-cols-[minmax(0,1fr)] content-end gap-10 pb-12 pt-24 sm:pb-16 lg:grid-cols-12 lg:items-end`}>
         <div className="lg:col-span-8">
-          <p className={`text-dust ${on('animate-enter-fade')}`}>
-            {isToday ? 'Chiếu hôm nay tại MEDI-CINE' : `Chưa còn suất hôm nay. Suất gần nhất: ${dayLabel}`}
+          <p className={`text-pretty text-dust ${on('animate-enter-fade')}`}>
+            {isToday ? 'Chiếu hôm nay tại MEDI-CINE' : <>Chưa còn suất hôm nay. Suất gần nhất: <span className="whitespace-nowrap">{dayLabel}</span></>}
           </p>
 
           {/* Keyed per switch: the movie's text fades up once; the page-load entrance never replays. */}
