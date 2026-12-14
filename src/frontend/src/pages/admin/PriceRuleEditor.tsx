@@ -49,7 +49,7 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
       const current = rule ? await getAdminPriceRule(rule.id) :
         (await listAdminPriceRules()).find((item) => item.seatType === seatType && item.category === category)
       if (!current) {
-        setMessage('Chưa tìm thấy giá hiện có. Vui lòng tải lại.')
+        setMessage('Chưa tìm thấy giá hiện có. Tải lại trang để xem bảng giá mới nhất.')
         return
       }
       onRefresh(current)
@@ -59,10 +59,10 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
       requestKey.current = ''
       setRefreshed(true)
       setMessage(rule
-        ? `Giá vừa được người khác sửa thành ${formatVnd(current.amount)}. Vui lòng xem lại trước khi lưu.`
+        ? `Giá vừa được người khác sửa thành ${formatVnd(current.amount)}. Xem lại rồi bấm "Lưu giá" nếu vẫn muốn đổi.`
         : `Đã tải giá hiện có: ${formatVnd(current.amount)}.`)
     } catch {
-      setMessage('Chưa tải được giá hiện tại. Vui lòng thử lại.')
+      setMessage('Chưa tải được giá hiện tại. Kiểm tra kết nối rồi bấm "Thử lại".')
     } finally {
       setBusy(false)
     }
@@ -93,11 +93,11 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
         setFieldError(amountHint)
       } else if (body?.code?.startsWith('IDEMPOTENCY_')) {
         if (body.code === 'IDEMPOTENCY_KEY_REUSED') requestKey.current = ''
-        setMessage('Yêu cầu lưu chưa hoàn tất. Vui lòng thử lại.')
+        setMessage('Yêu cầu lưu chưa hoàn tất. Bấm "Thử lại" để gửi lại.')
       } else if (error instanceof ApiHttpError && [401, 403].includes(error.status)) {
-        setMessage('Phiên hiện tại không có quyền lưu giá. Vui lòng kiểm tra lại tài khoản.')
+        setMessage('Tài khoản đang đăng nhập không có quyền sửa giá vé. Đăng nhập lại bằng tài khoản quản trị.')
       } else {
-        setMessage('Chưa lưu được giá vé. Vui lòng thử lại.')
+        setMessage('Chưa lưu được giá vé. Kiểm tra kết nối rồi bấm "Thử lại".')
       }
     } finally {
       setBusy(false)
@@ -140,7 +140,7 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
             />
           </Field>
           <div className="flex flex-wrap justify-end gap-3">
-            <Button id="price-cancel" variant="secondary" disabled={busy} onClick={onClose}>Hủy</Button>
+            <Button id="price-cancel" variant="secondary" disabled={busy} onClick={onClose}>Huỷ</Button>
             {recovery ? (
               <Button id="price-recover" busy={busy} onClick={loadCurrent}>{recovery === 'duplicate' ? 'Sửa giá hiện có' : 'Thử lại'}</Button>
             ) : (

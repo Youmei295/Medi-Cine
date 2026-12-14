@@ -276,7 +276,7 @@ function BookingCard({ booking: b }: { booking: Booking }) {
         <div className="flex flex-wrap items-center gap-3">
           {b.status === 'SUCCESS' && b.showtimeStatus !== 'CANCELLED' && (
             <LinkButton data-booking-action="tickets" to={`${detailPath}/tickets`} size="sm">
-              Xem vé
+              Xem vé điện tử
             </LinkButton>
           )}
           {canPay && (
@@ -284,8 +284,8 @@ function BookingCard({ booking: b }: { booking: Booking }) {
               Tiếp tục thanh toán
             </LinkButton>
           )}
-          <LinkButton data-booking-action="details" to={detailPath} size="sm" variant="secondary" aria-label={`Chi tiết đơn ${b.id}`}>
-            Chi tiết đơn
+          <LinkButton data-booking-action="details" to={detailPath} size="sm" variant="secondary" aria-label={`Xem chi tiết đơn ${b.id}`}>
+            Xem chi tiết đơn
           </LinkButton>
         </div>
       </div>

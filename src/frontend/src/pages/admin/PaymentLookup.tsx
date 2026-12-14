@@ -30,7 +30,7 @@ export default function PaymentLookup() {
       if (!controller.signal.aborted) setPayment(result)
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof ApiHttpError && err.status === 404
-        ? 'Không tìm thấy giao dịch với mã này.' : 'Chưa tra cứu được giao dịch. Vui lòng thử lại.')
+        ? 'Không tìm thấy giao dịch với mã này.' : 'Chưa tra cứu được giao dịch. Kiểm tra kết nối rồi bấm "Tra cứu" lần nữa.')
     } finally {
       if (!controller.signal.aborted) setBusy(false)
     }

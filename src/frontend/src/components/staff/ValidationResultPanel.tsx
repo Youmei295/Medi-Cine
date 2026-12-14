@@ -467,7 +467,7 @@ function ValidationResultContent({
             </Button>
           )}
           <Button variant="secondary" disabled={confirmState?.busy ?? false} onClick={onReset}>
-            Huỷ, quét vé khác
+            Quét vé khác
           </Button>
         </div>
       </div>

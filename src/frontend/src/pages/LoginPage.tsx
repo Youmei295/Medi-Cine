@@ -216,7 +216,7 @@ function AuthForm({
         if (code === 'RATE_LIMITED') {
           setFormError(
             <>
-              Tài khoản đã được tạo, nhưng bạn thử quá nhiều lần. Vui lòng đợi một phút rồi{' '}
+              Tài khoản đã được tạo, nhưng bạn thử quá nhiều lần. Đợi một phút rồi{' '}
               <button type="button" onClick={() => onSwitch('login')} className="font-semibold underline underline-offset-4">
                 đăng nhập lại
               </button>
@@ -268,7 +268,7 @@ function AuthForm({
       } else if (code === 'INVALID_CREDENTIALS') {
         setFormError('Email hoặc mật khẩu không đúng hoặc tài khoản đã bị khoá. Kiểm tra lại rồi thử lần nữa.')
       } else if (code === 'RATE_LIMITED') {
-        setFormError(`Bạn thử ${register ? 'đăng ký' : 'đăng nhập'} quá nhiều lần. Vui lòng đợi một phút rồi thử lại.`)
+        setFormError(`Bạn thử ${register ? 'đăng ký' : 'đăng nhập'} quá nhiều lần. Đợi một phút rồi thử lại.`)
       } else {
         const title = register ? 'Chưa tạo được tài khoản' : 'Chưa đăng nhập được'
         const copy = getApiErrorMessage(e, { fallback: [title, 'Hãy thử lại sau.'] })

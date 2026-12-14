@@ -116,7 +116,7 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
         report('Kiểm tra lại thông tin khuyến mãi.', Object.fromEntries(body.details.map((d) => [d.field, reason])))
       } else {
         if (body?.code === 'IDEMPOTENCY_KEY_REUSED') last.current.payload = ''
-        report('Chưa lưu được khuyến mãi. Vui lòng thử lại.')
+        report('Chưa lưu được khuyến mãi. Kiểm tra kết nối rồi bấm "Lưu khuyến mãi" lần nữa.')
       }
     } finally {
       setBusy(false)
@@ -203,7 +203,7 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
       </fieldset>
       <div className="flex flex-wrap gap-3">
         <Button id="promo-save" type="submit" busy={busy} busyLabel="Đang lưu…">Lưu khuyến mãi</Button>
-        <Button id="promo-cancel" variant="secondary" disabled={busy} onClick={onCancel}>Hủy</Button>
+        <Button id="promo-cancel" variant="secondary" disabled={busy} onClick={onCancel}>Huỷ</Button>
       </div>
     </form>
     <ConfirmDialog confirmId="promotion-edit-confirm" cancelId="promotion-edit-cancel" open={!!pending} title="Lưu thay đổi khuyến mãi?" description="Các đơn đã dùng mã giữ nguyên. Điều kiện mới áp dụng cho lần sử dụng sau."

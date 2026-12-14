@@ -100,7 +100,7 @@ export default function PromotionsPage() {
     {feedback && !stop && <Notice tone={feedback.error ? 'error' : 'success'} title={feedback.text} />}
     {editor ? <PromotionForm original={editor === 'new' ? undefined : editor} onCancel={() => setEditor(null)}
       onSaved={(row) => saved(row, 'Đã lưu mã ' + row.code + '.')} onConflict={conflict} /> :
-      failed ? <ErrorState title="Chưa tải được khuyến mãi" description="Vui lòng thử tải lại danh sách." onRetry={reload} /> :
+      failed ? <ErrorState title="Chưa tải được khuyến mãi" description="Kiểm tra kết nối rồi bấm &quot;Thử lại&quot; để tải lại danh sách." onRetry={reload} /> :
       !rows ? <LoadingSkeleton label="Đang tải khuyến mãi" /> :
       rows.length ? <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} dataRowKey={(row) => row.code} caption="Danh sách mã khuyến mãi" /> :
       <EmptyState title="Chưa có mã khuyến mãi" description="Chọn Tạo mã để thiết lập chương trình đầu tiên." />}

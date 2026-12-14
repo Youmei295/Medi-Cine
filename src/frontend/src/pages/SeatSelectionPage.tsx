@@ -318,7 +318,7 @@ export default function SeatSelectionPage() {
         if (body.code === 'PRICING_UNAVAILABLE') {
           setNotice({
             tone: 'error',
-            text: 'Chưa có bảng giá cho suất chiếu này. Vui lòng thử lại sau hoặc chọn suất khác.',
+            text: 'Suất chiếu này chưa có giá vé nên chưa giữ ghế được. Chọn suất khác hoặc quay lại sau.',
           })
           return
         }

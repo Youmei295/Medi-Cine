@@ -47,7 +47,7 @@ export default function CheckoutPage() {
     return (
       <Shell>
         <Problem title="Không kiểm tra được phiên đăng nhập">
-          <p className="mt-2 text-dust">Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Vui lòng thử lại.</p>
+          <p className="mt-2 text-dust">Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Bấm "Thử lại" sau khi kiểm tra kết nối.</p>
           <div className="mt-5 flex flex-wrap items-center gap-5">
             <button type="button" onClick={() => void retrySession()} className={PRIMARY}>
               Thử lại
@@ -286,7 +286,7 @@ function Checkout() {
             <button type="button" onClick={() => { setPhase('loading'); setAttempt((n) => n + 1) }} className={PRIMARY}>
               Thử lại
             </button>
-            <Link to={seatsUrl} className={TEXT_LINK}>Về chọn ghế</Link>
+            <Link to={seatsUrl} className={TEXT_LINK}>Quay lại chọn ghế</Link>
           </div>
         </Problem>
       </Shell>

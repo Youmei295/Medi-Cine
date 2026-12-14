@@ -811,7 +811,7 @@ export default function CheckInPage() {
         render: (row) => (
           <StatusBadge
             status={row.replayed ? 'PENDING' : 'VALID'}
-            labelOverride={row.replayed ? 'Ghi nhận trùng khóa' : 'Ghi nhận mới'}
+            labelOverride={row.replayed ? 'Ghi nhận trùng khoá' : 'Ghi nhận mới'}
           />
         ),
       },

@@ -293,8 +293,8 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Đã thanh toán | `id=bookings-filter-success` |  |
 | Thất bại | `id=bookings-filter-failed` |  |
 | Hết hạn | `id=bookings-filter-expired` |  |
-| Chi tiết đơn | `xpath=//*[@data-booking-code='{booking-code}']//*[@data-booking-action='details']` | Use the visible order reference from the current account. |
-| Xem vé | `xpath=//*[@data-booking-code='{booking-code}']//*[@data-booking-action='tickets']` | Successful booking. |
+| Xem chi tiết đơn | `xpath=//*[@data-booking-code='{booking-code}']//*[@data-booking-action='details']` | Use the visible order reference from the current account. |
+| Xem vé điện tử | `xpath=//*[@data-booking-code='{booking-code}']//*[@data-booking-action='tickets']` | Successful booking. |
 | Tiếp tục thanh toán | `xpath=//*[@data-booking-code='{pending-code}']//*[@data-booking-action='pay']` | Pending booking. |
 
 ### Booking history with a later page
@@ -358,7 +358,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Xem đơn đặt vé | `id=notification-related-booking` | Booking target. |
+| Xem chi tiết đơn | `id=notification-related-booking` | Booking target. |
 | Xem vé điện tử | `id=notification-booking-tickets` | A successful booking's ticket list. |
 
 ### Movie notification target
@@ -527,9 +527,9 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Sửa giá / Thêm giá (ghế thường, suất sớm) | `id=pricing-regular-early` | Other cell IDs use the seat type and pricing category lowercased. |
 | Giá vé (₫) | `id=price-amount; name=amount` | After opening the price editor. |
 | Lưu giá | `id=price-save` |  |
-| Hủy | `id=price-cancel` |  |
+| Huỷ | `id=price-cancel` |  |
 | Xác nhận | `id=price-edit-confirm` | After submitting an edited existing price. |
-| Hủy xác nhận | `id=price-edit-cancel` | In the edit confirmation dialog. |
+| Huỷ xác nhận | `id=price-edit-cancel` | In the edit confirmation dialog. |
 
 ## UC15 · Manage promotions
 
@@ -561,7 +561,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Suất chiếu áp dụng | `xpath=//input[@name='showtimeIds' and @data-option-label='{promo-showtime}']` | Use the visible choice caption. |
 | Loại ghế (ghế thường) | `xpath=//input[@name='seatTypes' and @value='REGULAR']` |  |
 | Lưu khuyến mãi | `id=promo-save` |  |
-| Hủy | `id=promo-cancel` |  |
+| Huỷ | `id=promo-cancel` |  |
 | Xác nhận lưu | `id=promotion-edit-confirm` | Dialog on edit. |
 | Huỷ xác nhận | `id=promotion-edit-cancel` | Dialog on edit. |
 

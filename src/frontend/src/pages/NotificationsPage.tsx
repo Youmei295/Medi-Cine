@@ -128,7 +128,7 @@ function NotificationList({ filter }: { filter: Filter }) {
             title={filter.empty}
             description={filter.hint}
             action={filter.value === undefined
-              ? <LinkButton to="/movies">Khám phá phim</LinkButton>
+              ? <LinkButton to="/movies">Xem phim đang chiếu</LinkButton>
               : <LinkButton to="/notifications" variant="secondary">Xem tất cả thông báo</LinkButton>}
           />
         ) : (
@@ -317,11 +317,11 @@ function RelatedActions({ item }: { item: Notification }) {
 
   let action
   if (relatedType === 'PROMOTION' || (relatedType === 'SHOWTIME' && currentShowtimeStatus !== 'ACTIVE')) {
-    action = <LinkButton to="/movies">Khám phá phim</LinkButton>
+    action = <LinkButton to="/movies">Xem phim đang chiếu</LinkButton>
   } else if (!available) {
     return <p className="mt-6 text-caption text-dust">Không còn liên kết đến nội dung liên quan.</p>
   } else if (relatedType === 'BOOKING') {
-    action = <LinkButton id="notification-related-booking" to={`/bookings/${id}`}>Xem đơn đặt vé</LinkButton>
+    action = <LinkButton id="notification-related-booking" to={`/bookings/${id}`}>Xem chi tiết đơn</LinkButton>
   } else if (relatedType === 'TICKET') {
     action = <LinkButton id="notification-related-ticket" to={`/tickets/${id}`}>Xem vé điện tử</LinkButton>
   } else if (relatedType === 'MOVIE') {

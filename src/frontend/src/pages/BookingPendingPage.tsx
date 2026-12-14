@@ -47,7 +47,7 @@ export default function BookingPendingPage() {
       <Shell>
         <div role="alert" className="mt-8 max-w-prose rounded-panel border border-aisle bg-wall p-6">
           <h1 className="text-step-2 font-semibold">Không kiểm tra được phiên đăng nhập</h1>
-          <p className="mt-2 text-dust">Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Vui lòng thử lại.</p>
+          <p className="mt-2 text-dust">Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Bấm "Thử lại" sau khi kiểm tra kết nối.</p>
           <div className="mt-5 flex flex-wrap items-center gap-5">
             <button type="button" onClick={() => void retrySession()} className="rounded-control bg-lamp px-5 py-3 font-semibold text-house">
               Thử lại
@@ -262,7 +262,7 @@ function PendingBooking() {
   const statusLabel = b.status === 'SUCCESS' ? 'Đã thanh toán' : failed ? 'Thanh toán thất bại' : 'Chờ thanh toán'
   const lowTime = remaining <= 60
   const retryPath = q.showtimeId ? `/showtimes/${encodeURIComponent(q.showtimeId)}/seats` : '/movies'
-  const retryLabel = q.showtimeId ? 'Chọn ghế lại' : 'Về danh sách phim'
+  const retryLabel = q.showtimeId ? 'Chọn lại ghế' : 'Về danh sách phim'
   const startsAtValid = Boolean(q.startsAt && !Number.isNaN(Date.parse(q.startsAt)))
   // Prices saved with the booking (UCS 11.2.1 step 5); old snapshots only have the seat list.
   const lines = q.items && q.items.length > 0 ? q.items : null

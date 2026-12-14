@@ -268,7 +268,7 @@ function NoShowtimes({ movie }: { movie: MovieDetails }) {
         {soon ? 'Lịch chiếu sẽ hiện ở đây khi rạp mở bán vé.' : 'Các suất mới sẽ hiện ở đây khi rạp xếp lịch.'}
       </p>
       <Link to="/movies" className="mt-5 inline-block text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
-        Xem các phim đang chiếu
+        Xem phim đang chiếu
       </Link>
     </div>
   )

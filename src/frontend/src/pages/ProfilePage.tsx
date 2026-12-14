@@ -147,7 +147,7 @@ function NameForm({ user, onSaved }: { user: User; onSaved: (user: User) => void
       if (err && err.status >= 400 && err.status < 500) retry.current = null
       if (err?.status === 401) {
         void verifySession(true)
-        setResult({ tone: 'error', text: 'Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.' })
+        setResult({ tone: 'error', text: 'Phiên đăng nhập đã hết. Đăng nhập lại để tiếp tục.' })
       } else if (err?.status === 422 || err?.body.code === 'VALIDATION_ERROR') {
         setError(`Tên hiển thị cần từ 1 đến ${MAX_NAME} ký tự.`)
         inputRef.current?.focus()
@@ -275,7 +275,7 @@ function PasswordForm() {
         showErrors({ currentPassword: 'Mật khẩu hiện tại không đúng.' })
       } else if (err && !err.network && err.status === 401) {
         void verifySession(true)
-        setFormError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.')
+        setFormError('Phiên đăng nhập đã hết. Đăng nhập lại để tiếp tục.')
       } else if (err && !err.network && (err.status === 422 || err.body.code === 'VALIDATION_ERROR')) {
         const found = passwordFieldErrors(err.body.details)
         if (Object.keys(found).length > 0) showErrors(found)

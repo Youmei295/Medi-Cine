@@ -912,7 +912,7 @@ function UnpaidBookingView({ bookingId, booking }: { bookingId: string; booking:
               variant="secondary"
               to={`/showtimes/${encodeURIComponent(showtimeId)}/seats`}
             >
-              Chọn ghế lại
+              Chọn lại ghế
             </LinkButton>
           ) : (
             <LinkButton variant="secondary" to="/movies">

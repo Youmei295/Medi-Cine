@@ -58,7 +58,7 @@ export default function PricingPage() {
     <section className="min-w-0 space-y-6">
       <h1 className="display-wide text-step-3 font-bold">Quản lý giá vé</h1>
       {state.status === 'error' ? (
-        <ErrorState title="Chưa tải được bảng giá" description="Vui lòng thử tải lại bảng giá vé." onRetry={retry} />
+        <ErrorState title="Chưa tải được bảng giá" description="Kiểm tra kết nối rồi bấm &quot;Thử lại&quot; để tải lại bảng giá vé." onRetry={retry} />
       ) : (
         <Panel compact>
           <div role="status">
