@@ -1,8 +1,9 @@
-# MEDI-CINE — Customer Web App (frontend)
+# MEDI-CINE — Web App (frontend)
 
-React + TypeScript + Vite + Tailwind CSS v4 + React Router.
-SAD component 1 (Customer Web App) and component 2 (Admin & Staff Dashboard,
-`/staff/*` and `/admin/*`) in one app.
+React 19 + TypeScript + Vite + Tailwind CSS v4 + React Router. One app holds
+SAD component 1 (Customer Web App) and component 2 (Staff and Admin
+Dashboard, `/staff/*` and `/admin/*`). Every screen reads the real backend
+through `/api/v1`; there is no mock data in the app.
 
 ## Run
 
@@ -11,163 +12,159 @@ Requires Node.js 22+ (team machine: Node 26 LTS).
 ```bash
 cd src/frontend
 npm ci
-npm run dev       # http://localhost:5173
-npm run build     # type-check (tsc -b) + production build to dist/
-npm run lint      # oxlint
+npm run dev           # http://localhost:5173, proxies /api, /health, /ready to the backend
+npm run build         # type-check (tsc -b) + production build to dist/
+npm run lint          # oxlint
+npm run test:e2e      # every Playwright spec in tests/ (API stubbed, no backend needed)
+npm run test:payment  # the payment spec only
 ```
+
+Screens other than static pages need PostgreSQL and the Rust backend:
+[Run the Full Stack](../../README.md#run-the-full-stack). Development
+accounts for each role are listed there.
+
+| Variable (`.env`, copy from `.env.example`) | Use |
+|---|---|
+| `VITE_BACKEND_ORIGIN` | Where the dev proxy sends `/api` (default `http://127.0.0.1:3000`) |
+| `VITE_API_BASE_URL` | Base path in the browser; keep `/api/v1` in development |
+| `VITE_SEAT_REALTIME_ENABLED` | `false` refreshes the seat map over REST only |
+
+Every `VITE_*` value is readable in the browser: never put a secret there.
+
+## Routes
+
+| Path | Who | Use case |
+|---|---|---|
+| `/` | everyone | Home: movies showing today, now showing and coming soon (UC01) |
+| `/movies` | everyone | Catalogue; tab, search and genre stay in the URL (`?status=coming-soon&q=…&genre=…`) (UC01) |
+| `/movies/:movieId` | everyone | Details, trailer, showtimes by day (`?date=YYYY-MM-DD`), reviews (UC01, UC14) |
+| `/login` | everyone | Sign in; `?mode=register` to register; `?redirect=` returns to the page that asked (UC06) |
+| `/showtimes/:showtimeId/seats` | everyone (hold: customer) | Seat map, live updates, hold timer (UC02) |
+| `/checkout?holdId=…&showtimeId=…` | customer | Server quote, discount code, confirm (UC03, UC18) |
+| `/bookings/:bookingId` | customer | Booking status and payment through the mock gateway (UC03, UC04) |
+| `/bookings`, `/bookings/:bookingId/tickets`, `/tickets/:ticketId` | customer | History and QR e-tickets (UC11, UC05) |
+| `/profile`, `/notifications`, `/notifications/:id` | customer | Profile and password; inbox and bell (UC06, UC16) |
+| `/staff/check-in` | staff, admin | Ticket check-in and read-only lookup (UC12, UC19) |
+| `/admin` and `movies`, `rooms`, `showtimes`, `pricing`, `promotions`, `reports` | admin | Overview, catalogue, rooms and seats, schedule, prices, promotions, reports (UC07–UC10, UC13, UC15) |
+| `/dev/ui-kit` | development build only | Shared components and tokens in one page |
+
+The assistant bubble (UC17) appears on customer pages when the backend
+reports `aiEnabled`.
 
 ## Folders
 
 | Path | Content |
 |---|---|
-| `src/index.css` | Design tokens (`@theme`) from `docs/analysis and design/UI_Design_Brief.md` §3 |
-| `src/app/` | Router and root layout |
-| `src/pages/` | One file per screen (Home, catalogue, details, login, seats, checkout, PENDING booking); `pages/home/` and `pages/movie-detail/` hold their data hooks |
-| `src/components/` | `BookingSteps`, `seat-map/` (seat map, seat drawing, legend, labels), `movie/` (poster with fallback tile, poster tile, poster rail with < > buttons, age badge) |
-| `src/hooks/` | `useCountdown` (hold timer) |
-| `src/types/api.ts` | Types copied from `docs/api/openapi.yaml` (PROPOSED contract) |
-| `src/api/` | One client file per API area (`client.ts` + discovery, reservations, tickets, reviews, admin…), operation names from `docs/api/openapi.yaml` |
-| `src/lib/` | Formatters (VND, Vietnam time, countdown), age rating meanings, movie ordering, page titles, session management |
+| `src/index.css` | Design tokens (`@theme`) and the reduced-motion block |
+| `src/app/` | Routers (`router.tsx`, `AdminRouter.tsx`), layouts, `RoleGuard`, lazy page imports |
+| `src/pages/` | One file per customer screen; `admin/` and `staff/` for the workspace; `home/`, `movie-detail/` hold their hooks |
+| `src/components/ui/` | Shared kit: `Button`, `LinkButton`, `Panel`, `Field`, `Input`, `Select`, `Textarea`, `StatusBadge`, `Notice`, `ConfirmDialog`, `DataTable`, `CursorPagination`, loading, empty and error views |
+| `src/components/` | `seat-map/`, `movie/`, `tickets/`, `staff/`, `admin/room-layout/`, `notifications/`, `assistant/`, `PaymentCheckout`, `BookingSteps`, `HoldUrgency`, `RequireCustomer` |
+| `src/api/` | `client.ts` (`apiRequest`, `ApiHttpError`, bearer token, `Idempotency-Key`) and one file per API area, named after the `openapi.yaml` operations |
+| `src/types/api.ts` | Types matching `docs/api/openapi.yaml` |
+| `src/lib/` | Formatters (VND, Vietnam time), session, capabilities, API error copy, realtime seats, page titles |
+| `src/hooks/` | `useCountdown`, `useRouteAnnouncer` |
+| `tests/` | Playwright specs and `tests/support/api.ts` (API stub) |
 
-Screens: Home (`/`: movies showing today, now showing and coming soon
-rails), catalogue (`/movies`: tabs, search, genre filter, all kept in the URL:
-`?status=coming-soon&q=…&genre=…`), movie details + showtimes
-(`/movies/:movieId`, `?date=YYYY-MM-DD` picks the day), seat selection
-(`/showtimes/:showtimeId/seats`) and login / register (`/login`, `?mode=register`;
-from a seat page it shows the movie, showtime and picked seats, then returns there). The header has
-"Đang chiếu", "Sắp chiếu" and a search field that opens the catalogue.
-Booking review (`/checkout?holdId=…&showtimeId=…`: server quote, discount code,
-confirm dialog before releasing the hold) and the PENDING booking
-(`/bookings/:bookingId`: reference, "Chờ thanh toán", time left to pay; payment
-active **Thanh toán giả lập** button opening the Cloudflare Worker QR checkout)
-complete the booking flow. The Worker posts signed results through ngrok to the
-local backend; the booking page reads authoritative status and tickets from the
-backend. Card entry has been removed. See the
-[Worker + ngrok runbook](../../docs/test/payment-worker-ngrok.md) for setup and checks.
-The phone confirmation page includes **Kịch bản mô phỏng** (7 presets, success
-by default). The desktop QR page keeps polling. Use a new booking for each
-preset and verify backend status/tickets with the
+## Session and access
+
+- Only the bearer token is kept, in `sessionStorage` for this tab (never in a
+  URL or `localStorage`). After a reload `getSession` restores the user and
+  role; a new tab signs in again.
+- `RequireCustomer` and `RequireRole` (`src/app/RoleGuard.tsx`) check the
+  session with the server before showing anything: a skeleton while
+  checking, `/login?redirect=…` when signed out, a retry notice when the
+  server cannot be reached, and a 403 panel for the wrong role. The backend
+  still enforces the role on every call.
+
+## Booking and payment
+
+The page never decides a price, a seat state or a ticket (D4). Checkout
+asks for a fresh server quote and confirms before it uses a changed one. An
+uncertain booking response is recovered by reading the hold, and a retry
+reuses the same `Idempotency-Key`. A booking stays **Chờ thanh toán** until
+the backend verifies payment. **Thanh toán giả lập** opens the Cloudflare
+Worker QR checkout, which reports back through ngrok:
+[Worker + ngrok runbook](../../docs/test/payment-worker-ngrok.md),
 [payment simulation checklist](../../docs/test/payment-simulation-checklist.md).
-
-## Staff and Admin area (FE-03)
-
-| Path | Who | Notes |
-|---|---|---|
-| `/staff` → `/staff/check-in` | STAFF, ADMIN | Check-in and manual ticket lookup (UC12, UC19) |
-| `/admin` | ADMIN | Overview; also `movies`, `rooms`, `showtimes`, `pricing`, `promotions`, `reports` |
-
-- `src/app/AdminRouter.tsx` holds the route tree; `router.tsx` mounts it. To
-  add a route, keep existing paths stable.
-- `src/app/RoleGuard.tsx` (`RequireRole`) calls `getSession` before anything is
-  rendered and fails closed: placeholder while checking, `/login?redirect=…`
-  without a valid session, a retry notice when the server cannot be reached, a
-  403 panel for the wrong role. The shell is never shown before this finishes.
-  The backend still enforces the role on every call.
-- `src/app/AdminLayout.tsx` is the shell: sidebar (items filtered by role) and
-  header (user, customer site link, logout). Pages go in `<main>`; use `Panel`
-  for their blocks (the content area is `house`, the sidebar and header `wall`).
-- Session (`src/lib/session.tsx`): only the bearer token is kept, in
-  `sessionStorage` (this tab, never in a URL or `localStorage`). The role is not
-  stored; after a reload `getSession` provides it. `useSession()` gives
-  `session`, `status` (`checking` | `authenticated` | `unauthenticated` | `error`),
-  `signIn`, `signOut`, `verifySession`.
-
-Staff and Admin need the real backend. Full set-up with PostgreSQL, the Rust
-backend and this app: [Run the Full Stack](../../README.md#run-the-full-stack).
-For a different backend origin, copy the frontend `.env.example` to `.env`
-and set `VITE_BACKEND_ORIGIN`. Leave `VITE_API_BASE_URL=/api/v1` to use the proxy.
-
-## Verify booking against the backend
-
-Start PostgreSQL, apply the migrations, and run the Rust backend and Vite
-proxy as described in the root README. Register a customer or sign in with
-a seeded development account. Choose an
-upcoming showtime with priced seats from the catalogue, hold a seat, and
-continue to Checkout. Confirm the quote and reload the resulting booking
-URL. The page reads the same booking and price snapshot from PostgreSQL
-through `getBooking`. A booking with no completed payment reads `PENDING`.
-
-Checkout requests a fresh quote and asks for confirmation if the old quote
-expires or changes. After an uncertain booking response it reads the hold
-to recover the booking ID. Retrying the same quote in the open checkout
-uses the same `Idempotency-Key`.
-
-## Verify loading, empty and error states
-
-Use the sample data installed by the full-stack setup for normal screens.
-Use an isolated development database for scenarios that create or change data.
-
-| State | How to reproduce in the browser |
-|---|---|
-| Loading | Delay the relevant API response with Playwright `page.route`. Check for a static, labelled loading state while the request is pending. |
-| Empty | Use a search with no results, a newly registered customer with no activity, or intercept a list request and return its normal response shape with an empty list. |
-| Error and retry | Intercept the API request and fulfil it with HTTP 503. Verify the Vietnamese error and retry action. Remove the interception, activate “Thử lại” and verify recovery. |
-| Access denied | Visit protected URLs signed out, with the wrong role, and with an independent customer account. Verify the redirect or refusal and that protected data stays hidden. |
-
-Add route interceptions before navigating and remove them after the case.
-Use the live backend to verify authorization, booking and payment results.
 
 ## Design rules (read before changing the UI)
 
 | Source | What it settles |
 |---|---|
-| `docs/analysis and design/UI_Design_Brief.md` (v0.9) | Direction "Phòng chiếu", colour and type tokens, screens, seat states, states to cover, responsive rules, motion limits (§8) |
-| `DESIGN.md` (repo root) | The design system as built: components, named rules, motion table, do's and don'ts |
-| `PRODUCT.md` (repo root) | Users, purpose and principles, read by the Impeccable tools |
-| `src/index.css` | The tokens themselves (`@theme`): use `bg-wall`, `text-lamp`, `rounded-control`, `text-step-2`…, never raw hex or px |
+| `docs/analysis and design/UI_Design_Brief.md` | Direction "Phòng chiếu", tokens, screens, seat states, required states, copy rules, motion limits |
+| `DESIGN.md` (repo root) | The system as built: components, admin and staff patterns, motion table, do's and don'ts |
+| `src/index.css` | The tokens themselves: use `bg-wall`, `text-lamp`, `rounded-control`, `text-step-2`…, never raw hex or px |
 
 Fixed conventions: UI text in Vietnamese, code comments in English. Amber
-(`lamp`) only for actions, selection, focus and time. Seat states never by
-colour alone. Money is integer VND from the server quote; the page never
-computes a price. Motion 150–250 ms on `transform` / `opacity`, with a
-reduced-motion branch in the unlayered block at the end of `index.css`.
-
-## Shared UI Kit & API Foundation (for parallel FE work)
-
-To keep all Customer, Staff and Admin screens visually consistent across contributors:
-
-- **Shared UI primitives (`src/components/ui/`):** import `Button`, `LinkButton`, `Panel`, `Field`, `Input`, `Select`, `Textarea`, `StatusBadge`, `Notice`, `ConfirmDialog`, `DataTable`, `CursorPagination`, `LoadingSkeleton`, `EmptyState`, and `ErrorState` from `../components/ui` instead of duplicating raw Tailwind classes.
-- **Live UI preview (dev only):** run `npm run dev` and open `http://localhost:5173/dev/ui-kit` to inspect all shared components, tokens (including `--color-moss` for `VALID`/`SUCCESS`/`ACTIVE`), and states in one place. This route is gated by `import.meta.env.DEV` and omitted from production builds.
-- **API client & proxy (`src/api/`):** `client.ts` wraps `/api/v1` (proxied in `vite.config.ts` to `http://127.0.0.1:3000` or `VITE_BACKEND_ORIGIN`), attaches the in-memory Bearer token (`SessionProvider`, ADR-01) and `Idempotency-Key`, and normalizes `ApiHttpError`.
-- **Staff & Admin shell (`src/app/AdminLayout.tsx`, `src/app/RoleGuard.tsx`):** `/staff/*` (`STAFF`, `ADMIN`) and `/admin/*` (`ADMIN`) share one layout on the same "Phòng chiếu" palette.
+(`lamp`) only for actions, selection, focus and time; `moss` only for
+confirmed or valid states. Status never by colour alone. Errors say what
+happened and what to do, without "Vui lòng" or apologies; one action keeps
+one name on every screen. Skeletons are static. Motion stays within
+150–250 ms on `transform` / `opacity`, with a reduced-motion branch.
 
 ## Add a screen
 
-1. **Data.** Add the operation to the matching `src/api/<area>.ts` file with
-   the same name and shape as `docs/api/openapi.yaml` (types in
-   `src/types/api.ts`), through `apiRequest` (pass `idempotencyKey` for
-   mutations that require it). Map errors to Vietnamese copy with
-   `getApiErrorMessage` (`src/lib/apiErrorMessages.ts`).
-2. **Page.** `src/pages/<Name>Page.tsx`. Call `usePageTitle('<title>')`
-   (`src/lib/pageTitle.ts`), passing `null` while the data loads. Cover the
-   loading (skeleton in the real layout's shape), empty and error ("Thử lại")
-   states from the start.
-3. **Route.** Use a stable English path and a lazy import in `src/app/lazyPages.ts`
-   for customer pages. Mount them in `src/app/router.tsx`, and keep staff and
-   admin routes under the appropriate guard in `src/app/AdminRouter.tsx`.
-4. **Verify.** Exercise the normal, loading, empty and error states in a browser.
-   For protected pages, check access with the allowed and disallowed roles.
+1. **Data.** Add the operation to `src/api/<area>.ts` with the name and shape
+   from `docs/api/openapi.yaml` (types in `src/types/api.ts`), through
+   `apiRequest`; pass `idempotencyKey` where the contract requires it. Map
+   error codes to Vietnamese copy (`src/lib/apiErrorMessages.ts`).
+2. **Page.** `src/pages/<Name>Page.tsx`. Call `usePageTitle('<title>')`,
+   passing `null` while loading. Cover loading (skeleton in the real
+   layout's shape), empty and error ("Thử lại") from the start.
+3. **Route.** A stable English path; customer pages are lazy imports in
+   `src/app/lazyPages.ts` mounted in `router.tsx`, workspace pages go under
+   the right guard in `AdminRouter.tsx`.
+4. **Selectors.** Give each input and button a stable `id` (and `name` for
+   inputs) and add it to [frontend-selectors.md](../../docs/test/frontend-selectors.md),
+   which the Katalon scripts use.
+5. **Verify.** Normal, loading, empty and error states in a browser; allowed
+   and refused roles for protected pages; a Playwright spec when the screen
+   changes data.
 
 If new Tailwind classes have no effect in `npm run dev`, restart the dev
 server (the build is not affected).
 
-## Screenshots and the PA4-b document
+## Tests
 
-- Screenshots live in `docs/analysis and design/ui-prototype-screenshots/`
-  (47 PNG, 21/11/2026): main screens as `NN-<screen>-1440.png` (full page)
-  and `-375.png` (phone, first screen); states as
-  `uc01-*`, `uc02-*`, `uc03-*`, `uc18-*`, `loading-*`, `not-found-page`, all
-  at 1440 px.
-- For current screenshots, start the full stack and follow the browser checks
-  above. Sign in in the same tab before opening a protected screen.
-- `UI_Prototype_v1.0.md` is the source; `UI_Prototype_v1.0.pdf` (A4, images
-  embedded) is the copy to submit. After editing the Markdown, rebuild the
-  PDF (it was rendered with `markdown-it-py` and Playwright for Python) so the
-  two stay the same.
+`tests/*.spec.ts` run against the Vite dev server with `/api/v1` stubbed by
+`page.route` (`tests/support/api.ts`). They need no backend, account or
+secret. A request no stub answers fails the test.
+
+| Spec | Covers |
+|---|---|
+| `payment.spec.ts` | Pending booking, gateway session, retries, expiry (UC04) |
+| `seat-selection.spec.ts` | Seat states in words, keyboard selection, sign-in redirect, hold, conflict, release (UC02) |
+| `admin-pricing.spec.ts` | Price matrix, validation, confirm before edit, create, version conflict, role refusal (UC10) |
+
+`@playwright/test` expects its own Chromium build. If it is not installed,
+run the specs with the installed Chrome: `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
+
+To check the real stack by hand, see "Verify states" below.
+
+## Verify states
+
+Use the sample data from the full-stack setup for normal screens and an
+isolated database for scenarios that change data.
+
+| State | How to reproduce in the browser |
+|---|---|
+| Loading | Delay the API response with Playwright `page.route`; a static, labelled skeleton shows while it waits. |
+| Empty | A search with no results, a new customer with no activity, or a stubbed empty list. |
+| Error and retry | Answer the request with HTTP 503; the Vietnamese error and "Thử lại" appear, and recover once the stub is removed. |
+| Access denied | Open protected URLs signed out, with the wrong role, and with another customer's booking. |
+
+## Screenshots
+
+- PA4-b screenshots: `docs/analysis and design/ui-prototype-screenshots/`
+  (21/11/2026), described in `UI_Prototype_v1.0.md` with a PDF copy
+  (`UI_Prototype_v1.0.pdf`; rebuild it after editing the Markdown).
+- Current screens: start the full stack, sign in in the same tab, and
+  capture at 1440 px (customer pages also at 768 and 375 px).
 
 ## Before a commit
 
-`npm run build` and `npm run lint` must pass, the browser console must stay
-clean on the main flow (Home → details → seats → login → hold → review →
-booking), and pages must not scroll sideways at 375 px. Phase-end UI checks
-use `npx impeccable detect <url or file>` and Playwright CLI.
+`npm run build`, `npm run lint` and `npm run test:e2e` pass; the console
+stays clean on the main flow (Home → details → seats → sign in → hold →
+checkout → booking); no page scrolls sideways at 375 px. Phase-end checks
+add `npx impeccable detect` and a browser pass over every route.
