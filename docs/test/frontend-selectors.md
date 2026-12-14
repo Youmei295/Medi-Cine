@@ -540,7 +540,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Tạo mã | `id=promo-create` |  |
-| Sửa mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='edit']` |  |
+| Chỉnh sửa mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='edit']` |  |
 | Ngừng mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='deactivate']` | Active codes only. |
 
 ### Promotion form
