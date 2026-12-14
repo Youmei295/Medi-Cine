@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: 'payment.spec.ts',
+  testMatch: '*.spec.ts',
   timeout: 30000,
   workers: 2,
   reporter: 'list',
@@ -11,6 +11,6 @@ export default defineConfig({
     command: 'npm run dev -- --host 127.0.0.1 --port 5179 --strictPort',
     url: 'http://127.0.0.1:5179',
     reuseExistingServer: !process.env.CI,
-    env: { VITE_USE_MOCK_AUTH: 'false', VITE_API_BASE_URL: '/api/v1' },
+    env: { VITE_API_BASE_URL: '/api/v1' },
   },
 })
