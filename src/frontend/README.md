@@ -43,7 +43,7 @@ Every `VITE_*` value is readable in the browser: never put a secret there.
 | `/checkout?holdId=…&showtimeId=…` | customer | Server quote, discount code, confirm (UC03, UC18) |
 | `/bookings/:bookingId` | customer | Booking status and payment through the mock gateway (UC03, UC04) |
 | `/bookings`, `/bookings/:bookingId/tickets`, `/tickets/:ticketId` | customer | History and QR e-tickets (UC11, UC05) |
-| `/profile`, `/notifications`, `/notifications/:id` | customer | Profile and password; inbox and bell (UC06, UC16) |
+| `/profile`, `/notifications`, `/notifications/:notificationId` | customer | Profile and password; inbox and bell (UC06, UC16) |
 | `/staff/check-in` | staff, admin | Ticket check-in and read-only lookup (UC12, UC19) |
 | `/admin` and `movies`, `rooms`, `showtimes`, `pricing`, `promotions`, `reports` | admin | Overview, catalogue, rooms and seats, schedule, prices, promotions, reports (UC07–UC10, UC13, UC15) |
 | `/dev/ui-kit` | development build only | Shared components and tokens in one page |
@@ -128,8 +128,9 @@ server (the build is not affected).
 ## Tests
 
 `tests/*.spec.ts` run against the Vite dev server with `/api/v1` stubbed by
-`page.route` (`tests/support/api.ts`). They need no backend, account or
-secret. A request no stub answers fails the test.
+`page.route`. They need no backend, account or secret. The seat and pricing
+specs use `tests/support/api.ts` and reject unanswered calls. The payment
+spec has its own mock gateway and returns HTTP 500 for unexpected calls.
 
 | Spec | Covers |
 |---|---|
