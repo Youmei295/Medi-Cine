@@ -400,8 +400,9 @@ tables scroll sideways inside their own region).
   separated by an `aisle` rule.
 - **Data table** (`components/ui/DataTable.tsx`): one panel, caption for
   screen readers, `caption`-size `dust` headers, `aisle` row rules, row hover
-  `house/40`. Numbers and money are `tabular`, right aligned. A minimum width
-  keeps columns readable, and the region scrolls on narrow screens. Long lists
+  `house/40`. Numbers and money are `tabular`, right aligned. Badges, action
+  buttons and short values stay on one line (`nowrap` columns, headers never
+  wrap); only titles and descriptions wrap. A minimum width keeps columns readable, and the region scrolls on narrow screens. Long lists
   load with **Tải thêm** (cursor pages), never numbered pages.
 - **KPI tile** (overview): a compact panel holding a `dt` label in `dust`,
   the value at `step-3` bold tabular, and one `caption` note saying what it
