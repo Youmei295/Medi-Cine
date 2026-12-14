@@ -673,7 +673,7 @@ export default function ShowtimeSchedulerPage() {
             return <span className="text-caption text-dust">Không thể sửa</span>
           }
           return (
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 lg:max-xl:flex-col">
               <Button
                 variant="secondary"
                 size="sm"
@@ -1043,7 +1043,7 @@ export default function ShowtimeSchedulerPage() {
           }
         />
       ) : (
-        <div>
+        <div className="min-w-0 lg:max-xl:[&_th]:px-2 lg:max-xl:[&_td]:px-2">
           <p aria-live="polite" className="mb-3 text-caption text-dust">
             {nextCursor !== null
               ? `Đang hiển thị ${showtimes.length} suất chiếu (còn thêm)`
