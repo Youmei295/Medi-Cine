@@ -194,7 +194,8 @@ pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) ->
     let vn_offset = FixedOffset::east_opt(7 * 3600).expect("UTC+7 offset is valid");
     let as_of_vn = now
         .with_timezone(&vn_offset)
-        .format("%Y-%m-%d %H:%M (UTC+7)")
+        // The weekday is spelled out so the model does not guess it ("this Friday" questions).
+        .format("%A %Y-%m-%d %H:%M (UTC+7)")
         .to_string();
 
     let showtimes_with_local: Vec<serde_json::Value> = catalogue
@@ -204,7 +205,7 @@ pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) ->
             let local_time = s
                 .starts_at
                 .with_timezone(&vn_offset)
-                .format("%Y-%m-%d %H:%M")
+                .format("%a %Y-%m-%d %H:%M")
                 .to_string();
             serde_json::json!({
                 "id": s.id,
@@ -424,6 +425,20 @@ mod tests {
         let sys_prompt = body["messages"][0]["content"].as_str().unwrap();
         assert!(sys_prompt.contains("AUTHORITATIVE_CATALOGUE"));
         assert!(sys_prompt.contains("startsAtVietnamTime"));
+        assert!(
+            [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday"
+            ]
+            .iter()
+            .any(|day| sys_prompt.contains(day)),
+            "the prompt names the current weekday"
+        );
         assert_eq!(body["messages"][1]["role"], "user");
         assert_eq!(
             body["messages"][1]["content"],
