@@ -52,12 +52,15 @@ test('editing a price checks the amount, asks for confirmation and sends the ver
   await page.locator('#price-save').click()
   const confirm = page.getByRole('dialog', { name: 'Xác nhận sửa giá vé' })
   await expect(confirm).toContainText('Ghế thường, ngày thường: đổi từ 75.000 ₫ thành 80.000 ₫.')
+  expect(api.to('PATCH', /^\/admin\/price-rules\//)).toHaveLength(0)
   await confirm.locator('#price-edit-confirm').click()
   await expect(page.getByText('Đã lưu giá 80.000 ₫ cho ghế thường, ngày thường.')).toBeVisible()
   await expect(row(page, 'REGULAR').getByRole('cell').first()).toContainText('80.000 ₫')
+  expect(api.to('PATCH', '/admin/price-rules/pr_regular_weekday')).toHaveLength(1)
   const [patch] = api.to('PATCH', '/admin/price-rules/pr_regular_weekday')
   expect(patch.body).toEqual({ expectedVersion: 3, amount: 80000 })
   expect(patch.idempotencyKey).toBeTruthy()
+  api.expectNoUnexpectedCalls()
   clean()
 })
 
@@ -71,7 +74,9 @@ test('an empty cell creates a price without a confirmation step', async ({ page 
   await page.locator('#price-amount').fill('150000')
   await page.locator('#price-save').click()
   await expect(page.getByText('Đã lưu giá 150.000 ₫ cho ghế đôi, suất sớm.')).toBeVisible()
+  expect(api.to('POST', '/admin/price-rules')).toHaveLength(1)
   expect(api.to('POST', '/admin/price-rules')[0].body).toEqual({ seatType: 'SWEETBOX', category: 'EARLY', amount: 150000, currency: 'VND' })
+  api.expectNoUnexpectedCalls()
   clean()
 })
 
@@ -79,7 +84,7 @@ test('a price changed by someone else is reloaded and shown before saving again'
   const clean = watchConsole(page, [409])
   let changed = false
   const current = () => rules().map((rule) => (changed && rule.id === 'pr_regular_weekday' ? { ...rule, version: 4, amount: 78000 } : rule))
-  await openPricing(page, (call) => {
+  const api = await openPricing(page, (call) => {
     if (call.method === 'PATCH') {
       changed = true
       return apiError(409, 'VERSION_CONFLICT', 'Version changed')
@@ -92,6 +97,7 @@ test('a price changed by someone else is reloaded and shown before saving again'
   await page.locator('#price-save').click()
   await page.locator('#price-edit-confirm').click()
   await expect(page.getByText('Giá vừa được người khác sửa thành 78.000 ₫.')).toBeVisible()
+  api.expectNoUnexpectedCalls()
   await expect(page.locator('#price-amount')).toHaveValue('78000')
   clean()
 })
@@ -102,6 +108,7 @@ test('a customer session never sees the price matrix', async ({ page }) => {
   await page.goto('/admin/pricing')
   await expect(page.getByRole('heading', { level: 1, name: 'Không có quyền truy cập' })).toBeVisible()
   await expect(page.locator('#pricing-regular-weekday')).toHaveCount(0)
+  api.expectNoUnexpectedCalls()
   expect(api.to('GET', /^\/admin\//)).toHaveLength(0)
   clean()
 })
