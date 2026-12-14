@@ -795,18 +795,21 @@ export default function CheckInPage() {
       },
       {
         key: 'seatLabel',
+        nowrap: true,
         header: 'Ghế',
         tabular: true,
         render: (row) => <span className="font-semibold text-screen">{row.seatLabel}</span>,
       },
       {
         key: 'recordedAt',
+        nowrap: true,
         header: 'Thời điểm ghi nhận',
         tabular: true,
         render: (row) => <span className="text-dust">{formatRecordedTime(row.recordedAt)}</span>,
       },
       {
         key: 'status',
+        nowrap: true,
         header: 'Trạng thái',
         render: (row) => (
           <StatusBadge

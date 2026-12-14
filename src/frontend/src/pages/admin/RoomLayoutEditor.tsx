@@ -561,11 +561,13 @@ export default function RoomLayoutEditor() {
       },
       {
         key: 'format',
+        nowrap: true,
         header: 'Định dạng',
         render: (room) => <span>{room.format}</span>,
       },
       {
         key: 'dimensions',
+        nowrap: true,
         header: 'Lưới hàng × cột',
         tabular: true,
         render: (room) => (
@@ -576,6 +578,7 @@ export default function RoomLayoutEditor() {
       },
       {
         key: 'seats',
+        nowrap: true,
         header: 'Tổng ghế',
         align: 'right',
         tabular: true,
@@ -583,11 +586,13 @@ export default function RoomLayoutEditor() {
       },
       {
         key: 'status',
+        nowrap: true,
         header: 'Trạng thái',
         render: (room) => <StatusBadge status={room.operationalStatus} />,
       },
       {
         key: 'actions',
+        nowrap: true,
         header: 'Thao tác',
         align: 'right',
         render: (room) => (

@@ -540,27 +540,32 @@ export default function MovieManagementPage() {
       },
       {
         key: 'ageRating',
+        nowrap: true,
         header: 'Độ tuổi',
         render: (movie) => <AgeBadge rating={movie.ageRating} />,
       },
       {
         key: 'duration',
+        nowrap: true,
         header: 'Thời lượng',
         tabular: true,
         render: (movie) => <span>{formatDuration(movie.durationMinutes)}</span>,
       },
       {
         key: 'formats',
+        nowrap: true,
         header: 'Định dạng',
         render: (movie) => <span>{movie.supportedFormats.join(', ')}</span>,
       },
       {
         key: 'status',
+        nowrap: true,
         header: 'Trạng thái',
         render: (movie) => <StatusBadge status={movie.status} />,
       },
       {
         key: 'actions',
+        nowrap: true,
         header: 'Thao tác',
         align: 'right',
         render: (movie) => (

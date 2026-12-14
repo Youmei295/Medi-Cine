@@ -7,6 +7,8 @@ export interface Column<T> {
   align?: 'left' | 'right' | 'center'
   /** Applies tabular-nums for money, counts, times and codes. */
   tabular?: boolean
+  /** Keeps short values on one line: badges, buttons, durations, times. Long text columns wrap instead. */
+  nowrap?: boolean
   render: (row: T) => ReactNode
 }
 
@@ -39,7 +41,7 @@ export function DataTable<T>({ columns, rows, rowKey, dataRowKey, caption }: Dat
               <th
                 key={col.key}
                 scope="col"
-                className={`px-4 py-3 font-semibold ${ALIGN_CLASS[col.align ?? 'left']}`}
+                className={`whitespace-nowrap px-4 py-3 font-semibold ${ALIGN_CLASS[col.align ?? 'left']}`}
               >
                 {col.header}
               </th>
@@ -52,7 +54,7 @@ export function DataTable<T>({ columns, rows, rowKey, dataRowKey, caption }: Dat
               {columns.map((col) => (
                 <td
                   key={col.key}
-                  className={`px-4 py-3.5 align-middle ${ALIGN_CLASS[col.align ?? 'left']} ${col.tabular ? 'tabular' : ''}`}
+                  className={`px-4 py-3.5 align-middle ${ALIGN_CLASS[col.align ?? 'left']} ${col.tabular ? 'tabular' : ''} ${col.nowrap ? 'whitespace-nowrap' : ''}`}
                 >
                   {col.render(row)}
                 </td>

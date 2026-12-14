@@ -74,16 +74,16 @@ export default function PromotionsPage() {
 
   const columns: Column<Promotion>[] = [
     { key: 'code', header: 'Mã khuyến mãi', render: (p) => <><strong className="break-all">{p.code}</strong><p className="text-dust">{p.name}</p></> },
-    { key: 'discount', header: 'Mức giảm', tabular: true, render: (p) => <>
+    { key: 'discount', header: 'Mức giảm', tabular: true, nowrap: true, render: (p) => <>
       {p.discountType === 'PERCENTAGE' ? (p.value / 100).toLocaleString('vi-VN') + '%' : formatVnd(p.value)}
       {p.maxDiscount !== null && <p className="text-caption text-dust">Tối đa {formatVnd(p.maxDiscount)}</p>}
     </> },
     { key: 'period', header: 'Hiệu lực', render: (p) => <>{formatDate(p.startsAt)} {formatTime(p.startsAt)}<p>đến {formatDate(p.endsAt)} {formatTime(p.endsAt)}</p></> },
     { key: 'scope', header: 'Điều kiện', render: scopeSummary },
-    { key: 'status', header: 'Trạng thái', render: (p) => (
+    { key: 'status', header: 'Trạng thái', nowrap: true, render: (p) => (
       <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} labelOverride={p.active ? 'Hoạt động' : 'Ngừng'} className="whitespace-nowrap" />
     ) },
-    { key: 'actions', header: 'Thao tác', render: (p) => <div className="flex gap-2">
+    { key: 'actions', header: 'Thao tác', nowrap: true, render: (p) => <div className="flex gap-2">
       <Button data-row-action="edit" variant="secondary" size="sm" aria-label={'Sửa mã ' + p.code} onClick={() => { setEditor(p); setFeedback(null) }}>Sửa</Button>
       {p.active && <Button data-row-action="deactivate" variant="ghost" size="sm" aria-label={'Ngừng mã ' + p.code} onClick={() => {
         setFeedback(null)

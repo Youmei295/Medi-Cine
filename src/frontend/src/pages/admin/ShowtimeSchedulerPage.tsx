@@ -615,6 +615,7 @@ export default function ShowtimeSchedulerPage() {
       },
       {
         key: 'time',
+        nowrap: true,
         header: 'Giờ chiếu',
         tabular: true,
         render: (s) => (
@@ -639,6 +640,7 @@ export default function ShowtimeSchedulerPage() {
       },
       {
         key: 'status',
+        nowrap: true,
         header: 'Trạng thái',
         render: (s) => (
           <div>
@@ -662,6 +664,7 @@ export default function ShowtimeSchedulerPage() {
       },
       {
         key: 'actions',
+        nowrap: true,
         header: 'Thao tác',
         align: 'right',
         render: (s) => {
