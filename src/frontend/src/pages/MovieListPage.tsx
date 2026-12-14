@@ -355,7 +355,7 @@ function EmptyResult({
           <p className="mt-2 text-dust">
             {/* listMovies matches the title with its tone marks (checked 14/12): "dau truong" misses "Đấu Trường". */}
             {/^[\x20-\x7e]*[a-z][\x20-\x7e]*$/i.test(query)
-              ? 'Tên phim được tìm theo đúng dấu tiếng Việt. Thử gõ có dấu (ví dụ “Đấu Trường”), từ khoá ngắn hơn hoặc chọn thể loại khác.'
+              ? 'Nếu tên phim có dấu tiếng Việt, gõ đủ dấu (ví dụ “Đấu Trường”). Cũng có thể thử từ khoá ngắn hơn hoặc chọn thể loại khác.'
               : 'Thử từ khoá ngắn hơn hoặc chọn thể loại khác.'}
           </p>
           <button
