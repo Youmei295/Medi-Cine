@@ -154,7 +154,7 @@ function NotificationList({ filter }: { filter: Filter }) {
 }
 
 function NotificationTime({ item }: { item: Notification }) {
-  return <time dateTime={item.createdAt} className="tabular text-caption text-dust">{formatTime(item.createdAt)} · {formatShortDate(item.createdAt)}</time>
+  return <time dateTime={item.createdAt} className="tabular text-caption text-dust">{formatTime(item.createdAt)}, {formatShortDate(item.createdAt)}</time>
 }
 
 function ReadLabel({ item }: { item: Notification }) {

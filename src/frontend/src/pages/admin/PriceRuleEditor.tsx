@@ -126,7 +126,7 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
         className="m-auto w-[min(100%-2rem,28rem)] rounded-panel border border-aisle bg-wall p-6 text-screen backdrop:bg-house/80"
       >
         <h2 id="price-editor-title" className="display-wide text-step-2 font-bold">{rule ? 'Sửa giá vé' : 'Thêm giá vé'}</h2>
-        <p id="price-cell" className="mt-2 text-dust">{SEAT_TYPE_LABEL[seatType]} · {categoryLabel}</p>
+        <p id="price-cell" className="mt-2 text-dust">{SEAT_TYPE_LABEL[seatType]}, {categoryLabel.toLowerCase()}</p>
         <form className="mt-5 space-y-5" onSubmit={submit} noValidate>
           {message && <Notice title={message} tone={refreshed ? 'info' : 'error'} />}
           <Field id="price-amount" label="Giá vé (₫)" required error={fieldError}>
@@ -150,7 +150,7 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
         </form>
       </dialog>
       <ConfirmDialog confirmId="price-edit-confirm" cancelId="price-edit-cancel" open={confirming} title="Xác nhận sửa giá vé"
-        description={<><p>{SEAT_TYPE_LABEL[seatType]} · {categoryLabel}: {rule && formatVnd(rule.amount)} → {formatVnd(amount)}</p>
+        description={<><p>{SEAT_TYPE_LABEL[seatType]}, {categoryLabel.toLowerCase()}: đổi từ {rule && formatVnd(rule.amount)} thành {formatVnd(amount)}.</p>
           <p className="mt-2">Các đơn đã tạo giữ nguyên giá cũ. Giá mới áp dụng cho các lượt báo giá sau.</p></>}
         cancelLabel="Quay lại" confirmLabel="Xác nhận lưu" onCancel={() => setConfirming(false)} onConfirm={save}
       />

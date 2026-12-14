@@ -51,7 +51,7 @@ test('editing a price checks the amount, asks for confirmation and sends the ver
   await amount.fill('80000')
   await page.locator('#price-save').click()
   const confirm = page.getByRole('dialog', { name: 'Xác nhận sửa giá vé' })
-  await expect(confirm).toContainText('75.000 ₫ → 80.000 ₫')
+  await expect(confirm).toContainText('Ghế thường, ngày thường: đổi từ 75.000 ₫ thành 80.000 ₫.')
   await confirm.locator('#price-edit-confirm').click()
   await expect(page.getByText('Đã lưu giá 80.000 ₫ cho ghế thường, ngày thường.')).toBeVisible()
   await expect(row(page, 'REGULAR').getByRole('cell').first()).toContainText('80.000 ₫')
