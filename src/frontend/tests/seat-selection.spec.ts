@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { Hold, MovieDetails, SeatMap, SeatView, Showtime } from '../src/types/api'
+import type { Hold, MovieDetails, Quote, SeatMap, SeatView, Showtime } from '../src/types/api'
 import { apiError, mockApi, watchConsole } from './support/api'
 
 // UC02 Select Seats: seat states, keyboard selection, hold, conflict and release, against a stubbed API.
@@ -107,12 +107,26 @@ test('a customer holds two seats: the request names them, the timer starts and c
       return { status: 201, json: held }
     }
     if (call.method === 'GET' && held && call.path === `/seat-holds/${held.id}`) return { json: held }
+    if (call.method === 'POST' && held && call.path === `/seat-holds/${held.id}/quotes`) {
+      const { movieId, movieTitle, roomId, roomName, startsAt } = showtime()
+      const quote: Quote = {
+        id: 'quote_ui_seats', holdId: held.id, showtimeId, movieId, movieTitle, roomId, roomName, startsAt,
+        items: [
+          { seatId: 'seat_A1', seatLabel: 'A1', seatType: 'REGULAR', unitPrice: 75000, discount: 0, payable: 75000 },
+          { seatId: 'seat_B2', seatLabel: 'B2', seatType: 'VIP', unitPrice: 95000, discount: 0, payable: 95000 },
+        ],
+        subtotal: 170000, discount: 0, total: 170000, currency: 'VND', promotionCode: null,
+        pricingVersion: 1, promotionVersion: null, serverTime: held.serverTime, expiresAt: held.expiresAt, remainingSeconds: 600,
+      }
+      return { status: 201, json: quote }
+    }
     return undefined
   }, () => seatMap(held ? Object.fromEntries(held.seatIds.map((id) => [id.replace('seat_', ''), 'HELD'])) : {}))
   await seatButton(page, 'A1').click()
   await seatButton(page, 'B2').click()
   await page.locator('#seats-hold').click()
   await expect(page.locator('#seats-continue')).toBeVisible()
+  expect(api.to('POST', '/seat-holds')).toHaveLength(1)
   const [request] = api.to('POST', '/seat-holds')
   expect(request.body).toEqual({ showtimeId, seatIds: ['seat_A1', 'seat_B2'] })
   expect(request.idempotencyKey, 'hold requests carry an Idempotency-Key').toBeTruthy()
@@ -120,6 +134,8 @@ test('a customer holds two seats: the request names them, the timer starts and c
   await expect(seatButton(page, 'A1')).toHaveAttribute('aria-label', /đang chọn$/)
   await page.locator('#seats-continue').click()
   await expect(page).toHaveURL(`/checkout?holdId=hold_ui_seats&showtimeId=${showtimeId}`)
+  await expect(page.locator('#checkout-confirm')).toBeVisible()
+  api.expectNoUnexpectedCalls()
   clean()
 })
 
@@ -137,6 +153,7 @@ test('a seat taken by someone else is named, the map refreshes and the selection
   await expect(seatButton(page, 'A3')).toHaveAttribute('aria-label', /đang được người khác giữ$/)
   await expect(seatButton(page, 'A3')).toHaveAttribute('aria-disabled', 'true')
   expect(api.to('GET', `/showtimes/${showtimeId}/seats`).length, 'the map is read again after the conflict').toBeGreaterThan(1)
+  api.expectNoUnexpectedCalls()
   clean()
 })
 
