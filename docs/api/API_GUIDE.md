@@ -164,6 +164,8 @@ See [OpenAPI](openapi.yaml) for request fields and examples.
 
 ### listMovies
 
+Public and admin movie lists and detail reads return `releaseDate` as a calendar date (YYYY-MM-DD) or `null` when unknown.
+
 `GET /api/v1/movies` — **PROPOSED**. UC: UC01.
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §1.2-1.5; PDF pp11-12.

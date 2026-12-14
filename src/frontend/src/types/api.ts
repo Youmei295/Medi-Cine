@@ -78,6 +78,7 @@ export interface Movie {
   version: number
   averageRating: number | null
   reviewCount: number
+  releaseDate?: string | null
   title: string
   genres: string[]
   durationMinutes: number
@@ -120,8 +121,6 @@ export interface MovieUpdate {
 
 export interface MovieDetails extends Movie {
   synopsis?: string | null
-  /** Local release date in YYYY-MM-DD format, when available. */
-  releaseDate?: string | null
 }
 
 export interface Showtime {

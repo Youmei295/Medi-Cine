@@ -11269,6 +11269,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        releaseDate:
+          description: Calendar date of the movie release, or null when unknown.
+          type: [string, 'null']
+          format: date
         synopsis:
           description: A short plot summary returned by movie detail reads. Null when none is available.
           type: [string, 'null']

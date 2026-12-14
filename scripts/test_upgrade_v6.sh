@@ -333,6 +333,10 @@ DO $$
 DECLARE
   v_count INTEGER;
 BEGIN
+  IF (SELECT count(*) FROM movies WHERE backdrop_url IS NOT NULL) <> 4 THEN
+    RAISE EXCEPTION 'expected four fixture movies with backdrops';
+  END IF;
+
   SELECT count(*) INTO v_count
   FROM showtimes
   WHERE id IN (1, 2) AND status = 'ACTIVE' AND start_time > now();
@@ -393,14 +397,37 @@ BEGIN
     RAISE EXCEPTION 'expected system_settings to be preserved across seed --reset';
   END IF;
 
-  IF EXISTS (SELECT 1 FROM movies WHERE title IN
-      ('Night Runner', 'Quiet Harbor', 'Star Picnic', 'UC0609 Published Film', 'UC0609 Historical Film')) THEN
-    RAISE EXCEPTION 'test movies leaked into the reset demo database';
+  IF (SELECT count(*) FROM movies) <> 12 OR EXISTS (
+    SELECT 1 FROM movies WHERE backdrop_url IS NULL
+       OR public_id IN (md5('uc0609/movie/published')::uuid, md5('uc0609/movie/inactive')::uuid)
+  ) THEN
+    RAISE EXCEPTION 'expected only the 12 demo movies with backdrops after reset';
   END IF;
   SELECT count(*) INTO v_showtimes FROM showtimes;
   -- 005 schedules 49 demo shows (Dec 11-24), 20 seats each.
   IF v_showtimes <> 49 OR (SELECT count(*) FROM showtime_seats) <> 980 THEN
     RAISE EXCEPTION 'expected 49 demo shows and 980 seat allocations after seed --reset';
+  END IF;
+END;
+$$;
+SQL
+# Recreate one missing slot with a pre-existing movie whose UUID differs from the demo.
+psql_on_db "$SEED_DB" -q <<'SQL'
+DELETE FROM showtime_seats WHERE showtime_id IN (
+  SELECT id FROM showtimes WHERE public_id = 'add1d269-7aa6-47b6-8e3d-092f22872738'
+);
+DELETE FROM showtimes WHERE public_id = 'add1d269-7aa6-47b6-8e3d-092f22872738';
+UPDATE movies SET public_id = gen_random_uuid(), title = '  ' || upper(title) || '  '
+WHERE public_id = 'd9747e4a-e74e-54a8-892d-cf92806fad80';
+SQL
+psql_on_db "$SEED_DB" -q -f - < sql/seed/004_frontend_mock_movies.sql
+psql_on_db "$SEED_DB" -q -f - < sql/seed/005_demo_showtimes.sql
+psql_on_db "$SEED_DB" -q <<'SQL'
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM showtimes) <> 49 OR (SELECT count(*) FROM showtime_seats) <> 980
+     OR EXISTS (SELECT 1 FROM movies WHERE public_id = 'd9747e4a-e74e-54a8-892d-cf92806fad80') THEN
+    RAISE EXCEPTION 'expected demo slot to reuse existing movie by normalized title';
   END IF;
 END;
 $$;
