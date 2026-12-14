@@ -17,6 +17,8 @@ import {
 import { QrScannerView, type CameraStatus } from '../../components/staff/QrScannerView'
 import {
   getShowtimeRoomName,
+  getShowtimeMovieTitle,
+  MISSING_SHOWTIME_MOVIE_TITLE,
   ShowtimePickerModal,
   WindowHintBadge,
 } from '../../components/staff/ShowtimePickerModal'
@@ -37,7 +39,7 @@ import {
   type Column,
 } from '../../components/ui'
 import { apiErrorSentence, getApiErrorMessage } from '../../lib/apiErrorMessages'
-import { formatTime, formatWeekdayDay } from '../../lib/format'
+import { dateKey, formatTime, formatWeekdayDay } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import { useSession } from '../../lib/session'
 import type {
@@ -84,13 +86,18 @@ function isShowtimeInOpenWindow(showtime: Showtime, nowMs: number): boolean {
   return diffMs >= -WINDOW_BEFORE_MS && diffMs < WINDOW_AFTER_MS
 }
 
+function isBookable(showtime: Showtime): boolean {
+  return showtime.status === 'ACTIVE' && showtime.cancellationStatus === 'NONE'
+}
+
+/** Open window first, then the next session still to open, then any active one of the day. */
 function pickInitialShowtime(items: Showtime[], nowMs: number): Showtime | null {
   if (items.length === 0) return null
   const inWindow = items.find((s) => isShowtimeInOpenWindow(s, nowMs))
   if (inWindow) return inWindow
-  const firstActive = items.find((s) => s.status === 'ACTIVE' && s.cancellationStatus === 'NONE')
-  if (firstActive) return firstActive
-  return items[0]
+  const upcoming = items.find((s) => isBookable(s) && Date.parse(s.startsAt) + WINDOW_AFTER_MS > nowMs)
+  if (upcoming) return upcoming
+  return items.find(isBookable) ?? items[0]
 }
 
 function formatRecordedTime(iso: string): string {
@@ -138,7 +145,10 @@ export default function CheckInPage() {
   const { session } = useSession()
   const isAdmin = session?.user.role === 'ADMIN'
 
-  const [dateFilter, setDateFilter] = useState('')
+  // Admission only opens 30 min before to 15 min after the start (D7), so the default list is
+  // today's (Vietnam date). The server filters by date: one request, however long the history.
+  const [todayKey] = useState(() => dateKey(new Date()))
+  const [dateFilter, setDateFilter] = useState(todayKey)
   const [formatFilter, setFormatFilter] = useState<ScreenFormat | ''>('')
   const [showtimesAttempt, setShowtimesAttempt] = useState(0)
 
@@ -148,6 +158,7 @@ export default function CheckInPage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [showtimesError, setShowtimesError] = useState<string | null>(null)
   const [moviesById, setMoviesById] = useState<Map<string, Movie>>(() => new Map())
+  const [ticketMovieTitles, setTicketMovieTitles] = useState<Map<string, string>>(() => new Map())
   const [roomsById, setRoomsById] = useState<Map<string, string>>(() => new Map())
   const [roomNamesByShowtimeId, setRoomNamesByShowtimeId] = useState<Map<string, string>>(() => new Map())
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -155,6 +166,8 @@ export default function CheckInPage() {
   const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null)
   const hasUserSelectedShowtimeRef = useRef(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerTriggerRef = useRef<HTMLButtonElement>(null)
+  const restorePickerTriggerRef = useRef(false)
 
   const [manualMode, setManualMode] = useState<ManualMode>('admission')
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
@@ -193,17 +206,19 @@ export default function CheckInPage() {
 
   const showtimesRef = useRef<Showtime[]>(showtimes)
   const moviesByIdRef = useRef<Map<string, Movie>>(moviesById)
+  const ticketMovieTitlesRef = useRef(ticketMovieTitles)
   const roomsByIdRef = useRef<Map<string, string>>(roomsById)
   const roomNamesByShowtimeIdRef = useRef<Map<string, string>>(roomNamesByShowtimeId)
 
   useEffect(() => {
     showtimesRef.current = showtimes
     moviesByIdRef.current = moviesById
+    ticketMovieTitlesRef.current = ticketMovieTitles
     roomsByIdRef.current = roomsById
     roomNamesByShowtimeIdRef.current = roomNamesByShowtimeId
-  }, [showtimes, moviesById, roomsById, roomNamesByShowtimeId])
+  }, [showtimes, moviesById, ticketMovieTitles, roomsById, roomNamesByShowtimeId])
 
-  const manualInputId = useId()
+  const manualInputId = 'staff-manual-code'
   const historyRegionId = useId()
   const manualHelpId = `${manualInputId}-help`
   const manualErrorId = `${manualInputId}-error`
@@ -294,8 +309,15 @@ export default function CheckInPage() {
     return () => controller.abort()
   }, [dateFilter, formatFilter, showtimesAttempt, queryKey])
 
-  const learnRoomFromTicket = useCallback((ticket: TicketLookup | null) => {
-    if (!ticket || !ticket.roomName) return
+  const learnShowtimeFromTicket = useCallback((ticket: TicketLookup | null) => {
+    if (!ticket) return
+    const title = ticket.movieTitle.trim()
+    if (title) {
+      setTicketMovieTitles((prev) =>
+        prev.get(ticket.showtimeId) === title ? prev : new Map(prev).set(ticket.showtimeId, title),
+      )
+    }
+    if (!ticket.roomName) return
     setRoomNamesByShowtimeId((prev) => {
       if (prev.get(ticket.showtimeId) === ticket.roomName) return prev
       const next = new Map(prev)
@@ -317,7 +339,7 @@ export default function CheckInPage() {
   const getShowtimeSummary = useCallback((showtimeId: string): string => {
     const found = showtimesRef.current.find((s) => s.id === showtimeId)
     if (!found) return 'Suất chiếu chưa có thông tin'
-    const title = moviesByIdRef.current.get(found.movieId)?.title.trim() || 'Phim chưa có tên'
+    const title = getShowtimeMovieTitle(found, moviesByIdRef.current, ticketMovieTitlesRef.current) ?? MISSING_SHOWTIME_MOVIE_TITLE
     const room = getShowtimeRoomName(found, roomNamesByShowtimeIdRef.current, roomsByIdRef.current)
     return room
       ? `${title}, ${formatTime(found.startsAt)}, ${room}`
@@ -327,7 +349,7 @@ export default function CheckInPage() {
   const getMovieLabel = useCallback((showtimeId: string): string => {
     const found = showtimesRef.current.find((s) => s.id === showtimeId)
     if (!found) return 'Suất chiếu chưa có thông tin'
-    return moviesByIdRef.current.get(found.movieId)?.title.trim() || 'Phim chưa có tên'
+    return getShowtimeMovieTitle(found, moviesByIdRef.current, ticketMovieTitlesRef.current) ?? MISSING_SHOWTIME_MOVIE_TITLE
   }, [])
 
   const focusManualInput = useCallback(() => {
@@ -401,7 +423,7 @@ export default function CheckInPage() {
           controller.signal,
         )
         if (controller.signal.aborted) return
-        learnRoomFromTicket(preview.ticket)
+        learnShowtimeFromTicket(preview.ticket)
         setPreviewData(preview)
         if (preview.result === 'VALID') {
           const nextAttemptId = generateAdmissionAttemptId()
@@ -433,7 +455,7 @@ export default function CheckInPage() {
         }
       }
     },
-    [getShowtimeSummary, learnRoomFromTicket],
+    [getShowtimeSummary, learnShowtimeFromTicket],
   )
 
   const handleQrDetected = useCallback(
@@ -550,7 +572,7 @@ export default function CheckInPage() {
       try {
         const ticket = await lookupTicketApi({ ticketIdentifier: trimmed }, controller.signal)
         if (controller.signal.aborted) return
-        learnRoomFromTicket(ticket)
+        learnShowtimeFromTicket(ticket)
         setLookupData(ticket)
       } catch (err) {
         if (controller.signal.aborted) return
@@ -561,7 +583,7 @@ export default function CheckInPage() {
         }
       }
     },
-    [learnRoomFromTicket],
+    [learnShowtimeFromTicket],
   )
 
   const handleResetLookup = useCallback(() => {
@@ -608,6 +630,7 @@ export default function CheckInPage() {
 
   function handleSelectShowtime(showtime: Showtime) {
     hasUserSelectedShowtimeRef.current = true
+    restorePickerTriggerRef.current = false
     previewControllerRef.current?.abort()
     activeAttemptIdRef.current = null
     setSelectedShowtime(showtime)
@@ -623,7 +646,17 @@ export default function CheckInPage() {
 
   function handleClosePicker() {
     setPickerOpen(false)
-    focusManualInput()
+    if (restorePickerTriggerRef.current) {
+      restorePickerTriggerRef.current = false
+      window.requestAnimationFrame(() => (pickerTriggerRef.current ?? manualInputRef.current)?.focus())
+    } else {
+      focusManualInput()
+    }
+  }
+
+  function handleOpenPickerFromHeader() {
+    restorePickerTriggerRef.current = true
+    setPickerOpen(true)
   }
 
   const handleOpenShowtimePickerFromModal = useCallback(() => {
@@ -658,10 +691,10 @@ export default function CheckInPage() {
     }
   }, [alertScenario, boundTarget, getShowtimeSummary, previewData])
 
-  const hasFilters = Boolean(dateFilter || formatFilter)
+  const hasFilters = dateFilter !== todayKey || Boolean(formatFilter)
 
   const selectedMovieTitle = selectedShowtime
-    ? moviesById.get(selectedShowtime.movieId)?.title.trim() || 'Phim chưa có tên'
+    ? getShowtimeMovieTitle(selectedShowtime, moviesById, ticketMovieTitles) ?? MISSING_SHOWTIME_MOVIE_TITLE
     : null
   const selectedRoomLabel = selectedShowtime
     ? getShowtimeRoomName(selectedShowtime, roomNamesByShowtimeId, roomsById)
@@ -762,23 +795,26 @@ export default function CheckInPage() {
       },
       {
         key: 'seatLabel',
+        nowrap: true,
         header: 'Ghế',
         tabular: true,
         render: (row) => <span className="font-semibold text-screen">{row.seatLabel}</span>,
       },
       {
         key: 'recordedAt',
+        nowrap: true,
         header: 'Thời điểm ghi nhận',
         tabular: true,
         render: (row) => <span className="text-dust">{formatRecordedTime(row.recordedAt)}</span>,
       },
       {
         key: 'status',
+        nowrap: true,
         header: 'Trạng thái',
         render: (row) => (
           <StatusBadge
             status={row.replayed ? 'PENDING' : 'VALID'}
-            labelOverride={row.replayed ? 'Ghi nhận trùng khóa' : 'Ghi nhận mới'}
+            labelOverride={row.replayed ? 'Ghi nhận trùng khoá' : 'Ghi nhận mới'}
           />
         ),
       },
@@ -818,11 +854,11 @@ export default function CheckInPage() {
               <p className="mt-0.5 text-caption text-dust">
                 {hasFilters
                   ? 'Không tìm thấy suất chiếu khớp với bộ lọc hiện tại.'
-                  : 'Hiện chưa có suất chiếu nào trong hệ thống.'}
+                  : 'Hôm nay chưa có suất chiếu nào. Bấm "Đổi bộ lọc" để xem ngày khác.'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+              <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm" onClick={handleOpenPickerFromHeader}>
                 Đổi bộ lọc
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setShowtimesAttempt((n) => n + 1)}>
@@ -858,7 +894,7 @@ export default function CheckInPage() {
               <WindowHintBadge showtime={selectedShowtime} nowMs={nowMs} />
             </div>
 
-            <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+            <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm" onClick={handleOpenPickerFromHeader}>
               Đổi suất chiếu
             </Button>
           </Panel>
@@ -909,6 +945,7 @@ export default function CheckInPage() {
                 <button
                   type="button"
                   aria-pressed={manualMode === 'admission'}
+                  id="staff-mode-admission"
                   onClick={() => setManualMode('admission')}
                   className={`rounded-control px-2.5 py-1 text-caption font-semibold transition-colors ${
                     manualMode === 'admission' ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
@@ -919,6 +956,7 @@ export default function CheckInPage() {
                 <button
                   type="button"
                   aria-pressed={manualMode === 'lookup'}
+                  id="staff-mode-lookup"
                   onClick={() => setManualMode('lookup')}
                   className={`rounded-control px-2.5 py-1 text-caption font-semibold transition-colors ${
                     manualMode === 'lookup' ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
@@ -934,6 +972,7 @@ export default function CheckInPage() {
                 <input
                   ref={manualInputRef}
                   id={manualInputId}
+                  name="ticketIdentifier"
                   type="text"
                   value={activeInputValue}
                   onChange={(e) => {
@@ -959,6 +998,7 @@ export default function CheckInPage() {
                   }`}
                 />
                 <Button
+                  id="staff-manual-submit"
                   type="submit"
                   variant="secondary"
                   className="h-11 shrink-0"
@@ -984,14 +1024,16 @@ export default function CheckInPage() {
                   <button
                     type="button"
                     disabled={!selectedShowtime || decodingFile}
+                    id="staff-choose-qr-image"
                     onClick={() => qrFileTriggerRef.current?.()}
-                    className="font-semibold text-screen hover:text-lamp disabled:cursor-not-allowed disabled:text-dust/60"
+                    className="inline-flex min-h-6 items-center font-semibold text-screen hover:text-lamp disabled:cursor-not-allowed disabled:text-dust/60"
                   >
                     {decodingFile ? 'Đang đọc ảnh…' : 'Chọn ảnh mã QR'}
                   </button>
                   {activeInputValue.length > 0 && (
                     <button
                       type="button"
+                      id="staff-clear-manual-code"
                       disabled={activeLoading}
                       onClick={() => {
                         if (manualMode === 'admission') {
@@ -1002,7 +1044,7 @@ export default function CheckInPage() {
                           setLookupFieldError(undefined)
                         }
                       }}
-                      className="font-semibold text-dust hover:text-screen disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex min-h-6 items-center font-semibold text-dust hover:text-screen disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Xoá
                     </button>
@@ -1065,7 +1107,8 @@ export default function CheckInPage() {
             variant="secondary"
             size="sm"
             aria-expanded={historyExpanded}
-            aria-controls={historyRegionId}
+            aria-controls={historyExpanded ? historyRegionId : undefined}
+            id="staff-history-toggle"
             onClick={() => setHistoryExpanded((v) => !v)}
           >
             {historyExpanded ? 'Thu gọn lịch sử' : 'Xem lịch sử phiên'}
@@ -1110,15 +1153,18 @@ export default function CheckInPage() {
         nextCursor={nextCursor}
         selectedShowtimeId={selectedShowtime?.id ?? null}
         moviesById={moviesById}
+        ticketMovieTitles={ticketMovieTitles}
         roomsById={roomsById}
         roomNamesByShowtimeId={roomNamesByShowtimeId}
         nowMs={nowMs}
         dateFilter={dateFilter}
+        todayKey={todayKey}
         formatFilter={formatFilter}
-        onDateFilterChange={setDateFilter}
+        // An emptied date field returns to today instead of listing every session ever scheduled.
+        onDateFilterChange={(date) => setDateFilter(date || todayKey)}
         onFormatFilterChange={setFormatFilter}
         onClearFilters={() => {
-          setDateFilter('')
+          setDateFilter(todayKey)
           setFormatFilter('')
         }}
         onRefresh={() => setShowtimesAttempt((n) => n + 1)}

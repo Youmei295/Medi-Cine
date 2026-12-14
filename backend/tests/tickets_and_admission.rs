@@ -140,7 +140,9 @@ fn sample_admission_store() -> Arc<InMemoryAdmissionStore> {
         layout_version: 1,
         cancellation_status: "NONE".to_owned(),
         movie_id: "mov_demo_01".to_owned(),
+        movie_title: "Night Runner".to_owned(),
         room_id: "rm_demo_01".to_owned(),
+        room_name: "Room A".to_owned(),
         starts_at,
         pricing_category: "WEEKDAY".to_owned(),
         status: "ACTIVE".to_owned(),
@@ -455,6 +457,25 @@ async fn uc12_admission_window_boundaries_and_idempotent_retry() {
         admission_store.clone(),
         clock.clone(),
     ));
+
+    let showtimes = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/staff/showtimes")
+                .header(
+                    header::AUTHORIZATION,
+                    format!("Bearer {}", common::STAFF_TOKEN),
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(showtimes.status(), StatusCode::OK);
+    let showtimes: serde_json::Value = common::read_json(showtimes).await;
+    assert_eq!(showtimes["items"][0]["movieTitle"], "Night Runner");
+    assert_eq!(showtimes["items"][0]["roomName"], "Room A");
 
     // 1 second before lower bound -> preview INVALID OUTSIDE_WINDOW, confirm 409
     let early_preview = app

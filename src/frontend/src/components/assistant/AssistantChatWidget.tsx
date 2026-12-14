@@ -174,7 +174,7 @@ export default function AssistantChatWidget() {
 
   const panelId = useId()
   const headingId = useId()
-  const inputId = useId()
+  const inputId = "assistant-question"
 
   const [open, setOpen] = useState(false)
   const [showSamplePrompts, setShowSamplePrompts] = useState(false)
@@ -375,6 +375,7 @@ export default function AssistantChatWidget() {
               {messages.length > 0 && (
                 <button
                   type="button"
+                  id="assistant-clear"
                   onClick={handleClearThread}
                   className="rounded-control px-2 py-1.5 text-caption font-medium text-dust underline decoration-seat-line underline-offset-4 hover:text-screen"
                 >
@@ -383,6 +384,7 @@ export default function AssistantChatWidget() {
               )}
               <button
                 type="button"
+                id="assistant-close"
                 onClick={handleClose}
                 aria-label="Đóng trợ lý gợi ý phim"
                 className="grid size-9 place-items-center rounded-control border border-transparent text-dust transition-colors duration-150 hover:border-seat-line hover:text-screen"
@@ -605,6 +607,7 @@ export default function AssistantChatWidget() {
                 <input
                   ref={inputRef}
                   id={inputId}
+                  name="query"
                   type="text"
                   value={query}
                   onChange={(e) => {
@@ -618,7 +621,7 @@ export default function AssistantChatWidget() {
                   aria-describedby={inputHint ? `${inputId}-error` : undefined}
                   className={`h-11 min-w-0 flex-1 rounded-control border bg-house px-3 text-step-0 text-screen placeholder:text-dust ${inputHint ? 'border-velvet' : 'border-seat-line'}`}
                 />
-                <Button type="submit" size="sm" busy={loading} busyLabel="Đang gửi" className="h-11 shrink-0 px-4">
+                <Button id="assistant-send" type="submit" size="sm" busy={loading} busyLabel="Đang gửi" className="h-11 shrink-0 px-4">
                   Gửi
                 </Button>
               </div>
@@ -639,6 +642,7 @@ export default function AssistantChatWidget() {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         aria-label={open ? 'Đóng trợ lý gợi ý phim' : 'Mở trợ lý gợi ý phim'}
+        id="assistant-toggle"
         onClick={() => setOpen((prev) => !prev)}
         className={`inline-flex h-13 items-center justify-center gap-2.5 rounded-full font-semibold transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] ${
           open

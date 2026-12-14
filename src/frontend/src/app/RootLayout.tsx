@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useId, useState, type FormEvent } from 'react'
+import { Suspense, useCallback, useState, type FormEvent } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import AssistantChatWidget from '../components/assistant/AssistantChatWidget'
 import { NotificationBell } from '../components/notifications/NotificationBell'
@@ -28,15 +28,16 @@ export default function RootLayout() {
         Bỏ qua điều hướng
       </a>
       <header className="border-b border-aisle">
-        <nav aria-label="Điều hướng chính" className="mx-auto flex h-18 max-w-content items-center gap-2 whitespace-nowrap px-4 sm:gap-8 sm:px-6">
+        <nav aria-label="Điều hướng chính" className="mx-auto flex min-h-18 max-w-content flex-wrap items-center gap-x-2 whitespace-nowrap px-4 sm:h-18 sm:flex-nowrap sm:gap-8 sm:px-6">
           {/* py-3: the wordmark is 18 px tall; the padding gives it a 42 px tap target. */}
           <Link to="/" className="display-wide inline-block shrink-0 py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
             MEDI-CINE
           </Link>
-          <Link to="/movies" aria-current={onCatalogue ? 'page' : undefined} className={`sm:hidden ${link(onCatalogue)}`}>
+          <Link id="header-movies" to="/movies" aria-current={onCatalogue ? 'page' : undefined} className={`sm:hidden ${link(onCatalogue)}`}>
             Phim
           </Link>
           <Link
+            id="header-now-showing"
             to="/movies"
             aria-current={onCatalogue && !comingSoon ? 'page' : undefined}
             className={`hidden sm:inline ${link(onCatalogue && !comingSoon)}`}
@@ -44,6 +45,7 @@ export default function RootLayout() {
             Đang chiếu
           </Link>
           <Link
+            id="header-coming-soon"
             to="/movies?status=coming-soon"
             aria-current={comingSoon ? 'page' : undefined}
             className={`hidden sm:inline ${link(comingSoon)}`}
@@ -51,17 +53,18 @@ export default function RootLayout() {
             Sắp chiếu
           </Link>
           {/* One right-hand group: a separate spacer element would add one more gap on phones. */}
-          <div className="ml-auto flex items-center gap-4 sm:gap-8">
+          <div className="ml-auto flex max-w-full items-center gap-4 sm:gap-8">
             {!onCatalogue && <HeaderSearch />}
             {session ? (
-              <span className="flex items-center gap-2 text-dust sm:gap-4">
+              <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-1 text-dust sm:flex-nowrap sm:gap-4">
                 {session.user.role === 'ADMIN' && (
-                  <Link to="/admin" className={link(pathname.startsWith('/admin'))}>
+                  <Link id="header-admin" to="/admin" className={link(pathname.startsWith('/admin'))}>
                     Quản trị
                   </Link>
                 )}
                 {session.user.role === 'CUSTOMER' && (
                   <Link
+                    id="header-bookings"
                     to="/bookings"
                     aria-current={pathname === '/bookings' ? 'page' : undefined}
                     className={link(pathname === '/bookings')}
@@ -70,7 +73,7 @@ export default function RootLayout() {
                   </Link>
                 )}
                 {session.user.role === 'STAFF' && (
-                  <Link to="/staff/check-in" className={link(pathname.startsWith('/staff'))}>
+                  <Link id="header-staff" to="/staff/check-in" className={link(pathname.startsWith('/staff'))}>
                     Soát vé
                   </Link>
                 )}
@@ -82,6 +85,7 @@ export default function RootLayout() {
                     {/* Wide screens: the name opens the account page (UC06). Narrower ones have no
                         room for the name and "Đăng xuất": "Tài khoản" opens the page, which signs out. */}
                     <Link
+                      id="header-profile-desktop"
                       to="/profile"
                       title={`Tài khoản: ${session.user.displayName}`}
                       aria-current={pathname === '/profile' ? 'page' : undefined}
@@ -90,6 +94,7 @@ export default function RootLayout() {
                       {session.user.displayName}
                     </Link>
                     <Link
+                      id="header-profile-compact"
                       to="/profile"
                       aria-label="Tài khoản"
                       aria-current={pathname === '/profile' ? 'page' : undefined}
@@ -108,6 +113,7 @@ export default function RootLayout() {
                   </span>
                 )}
                 <button
+                  id="header-logout"
                   type="button"
                   onClick={() => void signOut()}
                   className={`hover:text-screen ${session.user.role === 'CUSTOMER' ? 'hidden lg:inline' : ''}`}
@@ -116,7 +122,7 @@ export default function RootLayout() {
                 </button>
               </span>
             ) : (
-              <Link to="/login" aria-current={pathname === '/login' ? 'page' : undefined} className={link(pathname === '/login')}>
+              <Link id="header-login" to="/login" aria-current={pathname === '/login' ? 'page' : undefined} className={link(pathname === '/login')}>
                 Đăng nhập
               </Link>
             )}
@@ -126,7 +132,11 @@ export default function RootLayout() {
       {/* tabIndex -1: focus lands here after a page change; no ring on the whole page. */}
       <main id="main" ref={mainRef} tabIndex={-1} className="focus:outline-none">
         {/* While a page's chunk loads (first visit only), hold the space so the layout does not jump. */}
-        <Suspense fallback={<div aria-busy="true" aria-label="Đang tải trang" className="min-h-[60vh]" />}>
+        <Suspense fallback={
+          <div role="status" aria-label="Đang tải trang" className="min-h-[60vh]">
+            <span className="sr-only">Đang tải trang</span>
+          </div>
+        }>
           <Outlet context={{ refreshUnreadNotifications }} />
         </Suspense>
       </main>
@@ -143,7 +153,7 @@ export default function RootLayout() {
 function HeaderSearch() {
   const navigate = useNavigate()
   const [text, setText] = useState('')
-  const id = useId()
+  const id = 'header-search'
 
   function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -159,6 +169,7 @@ function HeaderSearch() {
       </label>
       <input
         id={id}
+        name="search"
         type="search"
         value={text}
         onChange={(e) => setText(e.target.value)}

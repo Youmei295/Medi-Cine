@@ -34,7 +34,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="mx-auto min-h-[60vh] max-w-4xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14">
-      <RequireCustomer what="thông báo">
+      <RequireCustomer what="thông báo" headingLevel={1}>
         {notificationId
           ? <NotificationDetail key={`${session?.user.id}:${notificationId}`} id={notificationId} filter={filter} />
           : <NotificationList key={`${session?.user.id}:${filter.value}`} filter={filter} />}
@@ -105,6 +105,7 @@ function NotificationList({ filter }: { filter: Filter }) {
         {FILTERS.map((option) => (
           <Link
             key={option.label}
+            id={`notifications-filter-${option.value === undefined ? "all" : option.value ? "read" : "unread"}`}
             to={inboxUrl(option)}
             preventScrollReset
             aria-current={filter === option ? 'page' : undefined}
@@ -127,7 +128,7 @@ function NotificationList({ filter }: { filter: Filter }) {
             title={filter.empty}
             description={filter.hint}
             action={filter.value === undefined
-              ? <LinkButton to="/movies">Khám phá phim</LinkButton>
+              ? <LinkButton to="/movies">Xem phim đang chiếu</LinkButton>
               : <LinkButton to="/notifications" variant="secondary">Xem tất cả thông báo</LinkButton>}
           />
         ) : (
@@ -140,7 +141,7 @@ function NotificationList({ filter }: { filter: Filter }) {
             {state.value.nextCursor && (
               <div className="mt-5 space-y-3">
                 {more === 'error' && <p role="alert" className="text-caption text-velvet">Không tải thêm được thông báo. Thử lại.</p>}
-                <Button variant="secondary" busy={more === 'loading'} busyLabel="Đang tải" onClick={() => void loadMore()}>
+                <Button id="notifications-load-more" variant="secondary" busy={more === 'loading'} busyLabel="Đang tải" onClick={() => void loadMore()}>
                   Xem thêm thông báo
                 </Button>
               </div>
@@ -153,7 +154,7 @@ function NotificationList({ filter }: { filter: Filter }) {
 }
 
 function NotificationTime({ item }: { item: Notification }) {
-  return <time dateTime={item.createdAt} className="tabular text-caption text-dust">{formatTime(item.createdAt)} · {formatShortDate(item.createdAt)}</time>
+  return <time dateTime={item.createdAt} className="tabular text-caption text-dust">{formatTime(item.createdAt)}, {formatShortDate(item.createdAt)}</time>
 }
 
 function ReadLabel({ item }: { item: Notification }) {
@@ -170,6 +171,7 @@ function NotificationRow({ item, filter }: { item: Notification; filter: Filter 
   return (
     <li>
       <Link
+        data-notification-type={item.type}
         to={`/notifications/${encodeURIComponent(item.id)}${filterQuery(filter)}`}
         className="group grid min-w-0 gap-1 rounded-control px-2 py-4 hover:bg-wall sm:px-4"
       >
@@ -233,7 +235,7 @@ function NotificationDetail({ id, filter }: { id: string; filter: Filter }) {
 
   return (
     <>
-      <Link to={inboxUrl(filter)} className="inline-block rounded-control py-2 text-caption font-semibold text-dust underline decoration-seat-line underline-offset-4 hover:text-screen">
+      <Link id="notification-back" to={inboxUrl(filter)} className="inline-block rounded-control py-2 text-caption font-semibold text-dust underline decoration-seat-line underline-offset-4 hover:text-screen">
         Về danh sách thông báo
       </Link>
       {state.status === 'loading' && (
@@ -315,22 +317,22 @@ function RelatedActions({ item }: { item: Notification }) {
 
   let action
   if (relatedType === 'PROMOTION' || (relatedType === 'SHOWTIME' && currentShowtimeStatus !== 'ACTIVE')) {
-    action = <LinkButton to="/movies">Khám phá phim</LinkButton>
+    action = <LinkButton to="/movies">Xem phim đang chiếu</LinkButton>
   } else if (!available) {
     return <p className="mt-6 text-caption text-dust">Không còn liên kết đến nội dung liên quan.</p>
   } else if (relatedType === 'BOOKING') {
-    action = <LinkButton to={`/bookings/${id}`}>Xem đơn đặt vé</LinkButton>
+    action = <LinkButton id="notification-related-booking" to={`/bookings/${id}`}>Xem chi tiết đơn</LinkButton>
   } else if (relatedType === 'TICKET') {
-    action = <LinkButton to={`/tickets/${id}`}>Xem vé điện tử</LinkButton>
+    action = <LinkButton id="notification-related-ticket" to={`/tickets/${id}`}>Xem vé điện tử</LinkButton>
   } else if (relatedType === 'MOVIE') {
-    action = <LinkButton to={`/movies/${id}`}>Xem chi tiết phim</LinkButton>
+    action = <LinkButton id="notification-related-movie" to={`/movies/${id}`}>Xem chi tiết phim</LinkButton>
   } else if (relatedType === 'SHOWTIME') {
-    action = <LinkButton to={`/showtimes/${id}/seats`}>Xem suất chiếu</LinkButton>
+    action = <LinkButton id="notification-related-showtime" to={`/showtimes/${id}/seats`}>Xem suất chiếu</LinkButton>
   }
   return (
     <div className="mt-6 flex flex-wrap gap-3">
       {action}
-      {checkTickets && ticketsReady && <LinkButton variant="secondary" to={`/bookings/${id}/tickets`}>Xem vé điện tử</LinkButton>}
+      {checkTickets && ticketsReady && <LinkButton id="notification-booking-tickets" variant="secondary" to={`/bookings/${id}/tickets`}>Xem vé điện tử</LinkButton>}
     </div>
   )
 }

@@ -446,7 +446,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
             <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-caption text-dust">
               <Link
                 to={`/bookings/${encodeURIComponent(bookingId)}`}
-                className="hover:text-screen hover:underline"
+                className="inline-flex min-h-6 items-center hover:text-screen hover:underline"
               >
                 Chi tiết đơn đặt vé
               </Link>
@@ -488,6 +488,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
                 <button
                   type="button"
                   aria-pressed={activeSeatFilter === null}
+                  id="tickets-show-all"
                   onClick={() => setSelectedTicketId(null)}
                   className={`rounded-control border px-3.5 py-2 text-caption font-semibold transition-colors ${
                     activeSeatFilter === null
@@ -504,6 +505,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
                       key={ticket.id}
                       type="button"
                       aria-pressed={selected}
+                      data-ticket-filter-seat={ticket.seatLabel}
                       onClick={() => setSelectedTicketId(ticket.id)}
                       className={`tabular rounded-control border px-3.5 py-2 text-caption font-semibold transition-colors ${
                         selected
@@ -705,14 +707,14 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
           <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-caption text-dust">
             <Link
               to={`/bookings/${encodeURIComponent(ticket.bookingId)}/tickets`}
-              className="hover:text-screen hover:underline"
+              className="inline-flex min-h-6 items-center hover:text-screen hover:underline"
             >
               Đơn {shortCode(ticket.bookingId)}
             </Link>
             <span aria-hidden="true">/</span>
             <Link
               to={`/bookings/${encodeURIComponent(ticket.bookingId)}`}
-              className="hover:text-screen hover:underline"
+              className="inline-flex min-h-6 items-center hover:text-screen hover:underline"
             >
               Chi tiết đơn đặt vé
             </Link>
@@ -910,7 +912,7 @@ function UnpaidBookingView({ bookingId, booking }: { bookingId: string; booking:
               variant="secondary"
               to={`/showtimes/${encodeURIComponent(showtimeId)}/seats`}
             >
-              Chọn ghế lại
+              Chọn lại ghế
             </LinkButton>
           ) : (
             <LinkButton variant="secondary" to="/movies">
@@ -998,7 +1000,7 @@ function BeforeArrivalChecklist() {
       <h2 id="before-arrival-title" className="text-step-0 font-semibold text-screen">
         Trước khi đến rạp
       </h2>
-      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-dust">
+      <ul className="mt-2 list-disc space-y-1.5 pl-5 text-pretty text-dust">
         <li>Mang theo mã QR (trên màn hình hoặc tệp PDF đã tải).</li>
         <li>Đến rạp trong khung 30 phút trước đến 15 phút sau giờ chiếu.</li>
         <li>Không chia sẻ ảnh chụp mã QR với người khác.</li>

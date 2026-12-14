@@ -7,6 +7,8 @@ export interface ConfirmDialogProps {
   description: ReactNode
   cancelLabel?: string
   confirmLabel: string
+  confirmId?: string
+  cancelId?: string
   confirmVariant?: ButtonVariant
   busy?: boolean
   onCancel: () => void
@@ -24,6 +26,8 @@ export function ConfirmDialog({
   description,
   cancelLabel = 'Huỷ',
   confirmLabel,
+  confirmId,
+  cancelId,
   confirmVariant = 'primary',
   busy = false,
   onCancel,
@@ -61,6 +65,7 @@ export function ConfirmDialog({
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         <button
           ref={cancelRef}
+          id={cancelId}
           type="button"
           disabled={busy}
           onClick={onCancel}
@@ -68,7 +73,7 @@ export function ConfirmDialog({
         >
           {cancelLabel}
         </button>
-        <Button variant={confirmVariant} busy={busy} onClick={onConfirm}>
+        <Button id={confirmId} variant={confirmVariant} busy={busy} onClick={onConfirm}>
           {confirmLabel}
         </Button>
       </div>

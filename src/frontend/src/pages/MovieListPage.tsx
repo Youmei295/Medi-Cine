@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { MovieDetails } from '../types/api'
 import { listAllMoviesApi, listMoviesApi } from '../api/discovery'
@@ -204,8 +204,8 @@ export default function MovieListPage() {
   }, [tabMovies, movies, genre])
 
   const filtered = query !== '' || genre !== ''
-  const searchId = useId()
-  const genreId = useId()
+  const searchId = 'movies-search'
+  const genreId = 'movies-genre'
 
   return (
     <div className="mx-auto w-full max-w-content px-4 py-10 sm:px-6 sm:py-14">
@@ -222,6 +222,7 @@ export default function MovieListPage() {
             to.delete('genre') // genres differ between the two tabs
             return (
               <Link
+                id={`movies-tab-${t.id}`}
                 key={t.id}
                 to={{ search: to.toString() }}
                 replace
@@ -243,6 +244,7 @@ export default function MovieListPage() {
             </label>
             <input
               id={searchId}
+              name="search"
               type="search"
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -258,6 +260,7 @@ export default function MovieListPage() {
             </label>
             <select
               id={genreId}
+              name="genre"
               value={genre}
               onChange={(e) => update({ genre: e.target.value })}
               className="mt-1 h-11 w-full rounded-control border border-seat-line bg-wall px-3 text-screen"
@@ -273,19 +276,21 @@ export default function MovieListPage() {
         </form>
       </div>
 
-      <section aria-labelledby="result-h" aria-busy={shown === null || undefined} className="mt-10">
-        <h2 id="result-h" aria-live="polite" className="text-dust">
-          {failed
-            ? 'Không tải được danh sách phim'
-            : movies === null
-              ? 'Đang tải danh sách phim…'
-              : nextCursor !== null
-                ? filtered
-                  ? `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc (còn thêm)`
-                  : `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} (còn thêm)`
-                : filtered
-                  ? `${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc`
-                  : `${movies.length} phim ${tab.label.toLowerCase()}`}
+      <section aria-labelledby="result-h" className="mt-10">
+        <h2 id="result-h" className="text-dust">
+          <span role="status">
+            {failed
+              ? 'Không tải được danh sách phim'
+              : movies === null
+                ? 'Đang tải danh sách phim…'
+                : nextCursor !== null
+                  ? filtered
+                    ? `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc (còn thêm)`
+                    : `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} (còn thêm)`
+                  : filtered
+                    ? `${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc`
+                    : `${movies.length} phim ${tab.label.toLowerCase()}`}
+          </span>
         </h2>
 
         {failed ? (
@@ -318,7 +323,7 @@ export default function MovieListPage() {
                 </Notice>
               </div>
             )}
-            <CursorPagination hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
+            <CursorPagination buttonId="movies-load-more" hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
           </>
         )}
       </section>
@@ -347,9 +352,15 @@ function EmptyResult({
       </p>
       {parts ? (
         <>
-          <p className="mt-2 text-dust">Thử từ khoá ngắn hơn hoặc chọn thể loại khác.</p>
+          <p className="mt-2 text-dust">
+            {/* listMovies matches the title with its tone marks (checked 14/12): "dau truong" misses "Đấu Trường". */}
+            {/^[\x20-\x7e]*[a-z][\x20-\x7e]*$/i.test(query)
+              ? 'Nếu tên phim có dấu tiếng Việt, gõ đủ dấu (ví dụ “Đấu Trường”). Cũng có thể thử từ khoá ngắn hơn hoặc chọn thể loại khác.'
+              : 'Thử từ khoá ngắn hơn hoặc chọn thể loại khác.'}
+          </p>
           <button
             type="button"
+            id="movies-clear-filters"
             onClick={onClear}
             className="mt-5 rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985]"
           >
@@ -373,6 +384,7 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
       <p className="mt-2 text-pretty text-dust">Bộ lọc của bạn vẫn được giữ. Kiểm tra kết nối mạng rồi thử lại.</p>
       <button
         type="button"
+        id="movies-retry"
         onClick={onRetry}
         className="mt-5 rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985]"
       >

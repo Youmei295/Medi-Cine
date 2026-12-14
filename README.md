@@ -11,7 +11,7 @@ Database diagrams and documentation: [`docs/database/`](docs/database/). Backend
 
 ## Backend Status
 
-The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. The server implements UC06–UC09 and UC14, public movie/showtime discovery, ticket retrieval and staff admission. The operational and identity endpoints are listed below.
+The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. It serves public discovery, seat inventory and holds, quotes and bookings, payment, tickets and staff admission, accounts, reviews, notifications, and the admin APIs. The operational and identity endpoints are listed below.
 
 | Endpoint | Behavior |
 | --- | --- |
@@ -31,7 +31,7 @@ For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with 
 
 The `/admin/movies`, `/admin/rooms` and `/admin/showtimes` collections implement versioned management with durable idempotency and audit. Room layouts retain surviving seat IDs and immutable historical snapshots. Showtime cancellation requires the separate `SHOWTIME_CANCEL` grant and a current impact token. The process runs a PostgreSQL cancellation worker; failed transactions retry without losing the durable job.
 
-Public `GET /movies`, `/movies/{id}`, `/showtimes` and `/showtimes/{id}` use the `/api/v1` base and contract page shapes. BE-04 discovery acceptance now runs by default. [UC06–UC09 evidence](docs/test/UC06-UC09-handoff.md) records the shared-build results. Provider IPN/gateway status query, gateway refunds, WSS delivery and the remaining booking/payment HTTP endpoints remain separate integration work.
+Public `GET /movies`, `/movies/{id}`, `/showtimes` and `/showtimes/{id}` use the `/api/v1` base and contract response shapes. Seat inventory supports REST and WebSocket updates at `/api/v1/realtime/seats`. The mock gateway integration handles signed webhook callbacks and reconciliation when configured. The booking UI reads the payment outcome from the backend.
 
 UC01 has a shared HTTP acceptance matrix for isolated SQLx tests and the integrated executable. These Cargo tests also require Python with PyYAML and jsonschema (`PYTHON` may select the interpreter). See [UC01 verification](docs/test/UC01-handoff.md) and run `python scripts/check_uc01_build.py` against the dedicated test PostgreSQL container.
 
@@ -167,7 +167,9 @@ Open http://localhost:5173/login and sign in with the accounts listed above. Sta
 | --- | --- | --- |
 | `VITE_BACKEND_ORIGIN` | `http://127.0.0.1:3000` | Backend address used by the Vite proxy; must match `BIND_ADDR`. |
 | `VITE_API_BASE_URL` | `/api/v1` | API base path. Keep the default for development; set the public API URL for production builds. |
-| `VITE_USE_MOCK_AUTH` | `false` | Set to `true` to use mock accounts from `src/mocks/data/users.json` for customer screens. `/staff` and `/admin` require real backend sessions. |
+| `VITE_SEAT_REALTIME_ENABLED` | `true` | Enable WebSocket seat updates. Set to `false` to refresh seat inventory over REST only. |
+
+Customer, staff and admin sign in through the backend. The assistant uses the backend `aiEnabled` capability and requires backend configuration. It has no `VITE_*` setting.
 
 Commit only `.env.example`; `.env` files are excluded by `.gitignore`. All `VITE_*` values are accessible in the browser, so do not store secrets in them. Restart `npm run dev` after changing the frontend `.env`.
 

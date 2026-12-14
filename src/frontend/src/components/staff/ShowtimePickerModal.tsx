@@ -16,6 +16,14 @@ import {
 const FORMATS: ScreenFormat[] = ['2D', '3D', 'IMAX']
 const WINDOW_BEFORE_MS = 30 * 60_000
 const WINDOW_AFTER_MS = 15 * 60_000
+export const MISSING_SHOWTIME_MOVIE_TITLE = 'Chưa có thông tin tên phim'
+
+// oxlint-disable-next-line react/only-export-components -- The page and picker present the same movie title.
+export function getShowtimeMovieTitle(
+  showtime: Showtime, moviesById: Map<string, Movie>, ticketMovieTitles: Map<string, string>,
+): string | undefined {
+  return showtime.movieTitle?.trim() || moviesById.get(showtime.movieId)?.title.trim() || ticketMovieTitles.get(showtime.id)
+}
 
 type WindowHintKind = 'open' | 'upcoming' | 'closed' | 'blocked'
 
@@ -96,10 +104,13 @@ export interface ShowtimePickerModalProps {
   nextCursor: string | null
   selectedShowtimeId: string | null
   moviesById: Map<string, Movie>
+  ticketMovieTitles: Map<string, string>
   roomsById: Map<string, string>
   roomNamesByShowtimeId: Map<string, string>
   nowMs: number
   dateFilter: string
+  /** Default date (Vietnam): the list starts on today's sessions. */
+  todayKey: string
   formatFilter: ScreenFormat | ''
   onDateFilterChange: (date: string) => void
   onFormatFilterChange: (format: ScreenFormat | '') => void
@@ -128,10 +139,12 @@ export function ShowtimePickerModal({
   nextCursor,
   selectedShowtimeId,
   moviesById,
+  ticketMovieTitles,
   roomsById,
   roomNamesByShowtimeId,
   nowMs,
   dateFilter,
+  todayKey,
   formatFilter,
   onDateFilterChange,
   onFormatFilterChange,
@@ -143,8 +156,8 @@ export function ShowtimePickerModal({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
-  const dateFilterId = useId()
-  const formatFilterId = useId()
+  const dateFilterId = 'staff-showtime-date'
+  const formatFilterId = 'staff-showtime-format'
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -157,7 +170,7 @@ export function ShowtimePickerModal({
     }
   }, [open])
 
-  const hasFilters = Boolean(dateFilter || formatFilter)
+  const hasFilters = dateFilter !== todayKey || Boolean(formatFilter)
 
   return (
     <dialog
@@ -184,6 +197,7 @@ export function ShowtimePickerModal({
         <button
           ref={closeBtnRef}
           type="button"
+          id="staff-showtime-close"
           onClick={onClose}
           className="shrink-0 rounded-control border border-seat-line px-3.5 py-2 text-caption font-semibold text-screen hover:border-lamp"
         >
@@ -195,6 +209,7 @@ export function ShowtimePickerModal({
         <div className="w-full sm:w-44">
           <Field id={dateFilterId} label="Ngày chiếu">
             <Input
+              name="date"
               type="date"
               value={dateFilter}
               onChange={(e) => onDateFilterChange(e.target.value)}
@@ -204,6 +219,7 @@ export function ShowtimePickerModal({
         <div className="w-full sm:w-40">
           <Field id={formatFilterId} label="Định dạng">
             <Select
+              name="format"
               value={formatFilter}
               onChange={(e) => onFormatFilterChange(e.target.value as ScreenFormat | '')}
             >
@@ -217,11 +233,11 @@ export function ShowtimePickerModal({
           </Field>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => onDateFilterChange(dateKey(new Date()))}>
+          <Button variant="secondary" size="sm" id="staff-showtime-today" onClick={() => onDateFilterChange(todayKey)}>
             Hôm nay
           </Button>
           {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={onClearFilters}>
+            <Button id="staff-showtime-clear-filters" variant="ghost" size="sm" onClick={onClearFilters}>
               Xoá bộ lọc
             </Button>
           )}
@@ -246,7 +262,7 @@ export function ShowtimePickerModal({
             description={
               hasFilters
                 ? 'Không tìm thấy suất chiếu nào khớp với bộ lọc ngày hoặc định dạng hiện tại.'
-                : 'Hiện chưa có suất chiếu nào trong hệ thống.'
+                : 'Hôm nay chưa có suất chiếu nào. Chọn ngày khác trong bộ lọc để xem lịch chiếu.'
             }
             action={
               hasFilters ? (
@@ -265,12 +281,18 @@ export function ShowtimePickerModal({
             <div className="grid gap-3 sm:grid-cols-2">
               {showtimes.map((showtime) => {
                 const isSelected = selectedShowtimeId === showtime.id
-                const movieTitle = moviesById.get(showtime.movieId)?.title.trim() || 'Phim chưa có tên'
+                const movieTitle = getShowtimeMovieTitle(showtime, moviesById, ticketMovieTitles)
+                const movieLabel = movieTitle ?? MISSING_SHOWTIME_MOVIE_TITLE
                 const roomName = getShowtimeRoomName(showtime, roomNamesByShowtimeId, roomsById)
 
                 return (
                   <button
                     key={showtime.id}
+                    data-showtime-time={formatTime(showtime.startsAt)}
+                    data-showtime-date={dateKey(showtime.startsAt)}
+                    data-showtime-format={showtime.format}
+                    data-movie-title={movieTitle}
+                    data-showtime-room={roomName}
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => onSelectShowtime(showtime)}
@@ -281,8 +303,8 @@ export function ShowtimePickerModal({
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="min-w-0 flex-1 truncate font-semibold text-screen" title={movieTitle}>
-                        {movieTitle}
+                      <p className="min-w-0 flex-1 truncate font-semibold text-screen" title={movieLabel}>
+                        {movieLabel}
                       </p>
                       <span className="shrink-0 rounded-control border border-seat-line px-2 py-0.5 text-caption font-semibold text-screen">
                         {showtime.format}
@@ -311,6 +333,7 @@ export function ShowtimePickerModal({
               })}
             </div>
             <CursorPagination
+              buttonId="staff-showtime-load-more"
               hasMore={Boolean(nextCursor)}
               loading={loadingMore}
               onLoadMore={onLoadMore}

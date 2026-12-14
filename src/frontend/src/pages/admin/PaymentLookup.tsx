@@ -30,7 +30,7 @@ export default function PaymentLookup() {
       if (!controller.signal.aborted) setPayment(result)
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof ApiHttpError && err.status === 404
-        ? 'Không tìm thấy giao dịch với mã này.' : 'Chưa tra cứu được giao dịch. Vui lòng thử lại.')
+        ? 'Không tìm thấy giao dịch với mã này.' : 'Chưa tra cứu được giao dịch. Kiểm tra kết nối rồi bấm "Tra cứu" lần nữa.')
     } finally {
       if (!controller.signal.aborted) setBusy(false)
     }
@@ -38,14 +38,14 @@ export default function PaymentLookup() {
   return <Panel>
     <h2 className="display-wide text-step-2 font-bold">Tra cứu giao dịch</h2>
     <form onSubmit={lookup} className="my-4 flex flex-wrap items-end gap-3">
-      <Field id="payment-id" label="Mã thanh toán"><Input value={id} onChange={(e) => {
+      <Field id="payment-id" label="Mã thanh toán"><Input name="paymentId" value={id} onChange={(e) => {
         request.current?.abort()
         setBusy(false)
         setPayment(null)
         setError('')
         setId(e.target.value)
       }} required /></Field>
-      <Button type="submit" busy={busy} disabled={!id.trim()}>Tra cứu</Button>
+      <Button id="payment-lookup-submit" type="submit" busy={busy} disabled={!id.trim()}>Tra cứu</Button>
     </form>
     {error && <Notice title={error} />}
     {payment && <dl aria-live="polite" className="grid gap-4 sm:grid-cols-3">

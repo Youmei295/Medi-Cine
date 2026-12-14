@@ -9,6 +9,7 @@ import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
+import HoldUrgency from '../components/HoldUrgency'
 import SeatMap from '../components/seat-map/SeatMap'
 import SeatLegend from '../components/seat-map/SeatLegend'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
@@ -317,7 +318,7 @@ export default function SeatSelectionPage() {
         if (body.code === 'PRICING_UNAVAILABLE') {
           setNotice({
             tone: 'error',
-            text: 'Chưa có bảng giá cho suất chiếu này. Vui lòng thử lại sau hoặc chọn suất khác.',
+            text: 'Suất chiếu này chưa có giá vé nên chưa giữ ghế được. Chọn suất khác hoặc quay lại sau.',
           })
           return
         }
@@ -392,7 +393,7 @@ export default function SeatSelectionPage() {
           return
         }
       }
-      setNotice({ tone: 'error', text: 'Chưa bỏ giữ được ghế. Vui lòng thử lại.' })
+      setNotice({ tone: 'error', text: 'Chưa bỏ giữ được ghế. Kiểm tra kết nối rồi bấm "Bỏ giữ ghế" lần nữa.' })
     } finally {
       setBusy(false)
     }
@@ -496,16 +497,17 @@ export default function SeatSelectionPage() {
                   </div>
                   {hold ? (
                     <div className="flex shrink-0 gap-2">
-                      <button type="button" onClick={onRelease} disabled={busy} aria-label="Bỏ giữ ghế" className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control border border-seat-line px-3 py-3 text-screen disabled:opacity-60">
+                      <button id="seats-release-compact" type="button" onClick={onRelease} disabled={busy} aria-label="Bỏ giữ ghế" className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control border border-seat-line px-3 py-3 text-screen disabled:opacity-60">
                         Bỏ giữ
                       </button>
-                      <button type="button" onClick={() => navigate(`/checkout?holdId=${encodeURIComponent(hold.id)}&showtimeId=${encodeURIComponent(showtimeId)}`)} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control bg-lamp px-4 py-3 font-semibold text-house">
+                      <button id="seats-continue-compact" type="button" onClick={() => navigate(`/checkout?holdId=${encodeURIComponent(hold.id)}&showtimeId=${encodeURIComponent(showtimeId)}`)} className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] rounded-control bg-lamp px-4 py-3 font-semibold text-house">
                         Tiếp tục
                       </button>
                     </div>
                   ) : (
                     <button
                       type="button"
+                      id="seats-hold-compact"
                       onClick={onHold}
                       disabled={chosen.length === 0 || busy}
                       aria-busy={busy || undefined}
@@ -571,6 +573,7 @@ export default function SeatSelectionPage() {
                       </p>
                       <button
                         type="button"
+                        id="seats-continue"
                         onClick={() => navigate(`/checkout?holdId=${encodeURIComponent(hold.id)}&showtimeId=${encodeURIComponent(showtimeId)}`)}
                         className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-4 w-full rounded-control bg-lamp px-5 py-3 font-semibold text-house"
                       >
@@ -578,6 +581,7 @@ export default function SeatSelectionPage() {
                       </button>
                       <button
                         type="button"
+                        id="seats-release"
                         onClick={onRelease}
                         disabled={busy}
                         className="transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] mt-2 w-full rounded-control border border-seat-line px-5 py-3 text-screen disabled:opacity-60"
@@ -588,6 +592,7 @@ export default function SeatSelectionPage() {
                   ) : (
                     <button
                       type="button"
+                      id="seats-hold"
                       onClick={onHold}
                       disabled={chosen.length === 0 || busy}
                       aria-busy={busy || undefined}
@@ -636,7 +641,7 @@ function LiveStatus({ status }: { status: LiveSeatsStatus }) {
         {status === 'polling'
           ? 'Mất kết nối cập nhật trực tiếp. Sơ đồ tự tải lại định kỳ; ghế vẫn được kiểm tra lại khi bạn bấm "Giữ ghế".'
             : status === 'rest'
-              ? 'Sơ đồ ghế tự tải lại định kỳ.'
+              ? 'Sơ đồ ghế tự tải lại định kỳ; ghế vẫn được kiểm tra lại khi bạn bấm "Giữ ghế".'
               : ''}
       </p>
     </div>
@@ -645,21 +650,9 @@ function LiveStatus({ status }: { status: LiveSeatsStatus }) {
 
 type HoldCheck = { kind: 'found'; hold: Hold } | { kind: 'gone' } | { kind: 'signedOut' } | { kind: 'unknown' }
 
-function HoldUrgency() {
-  return (
-    <span className="inline-flex items-center gap-1.5 font-semibold">
-      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6">
-        <circle cx="10" cy="10" r="7.25" />
-        <path d="M10 6v4.2l2.6 1.6" strokeLinecap="round" />
-      </svg>
-      Sắp hết giờ
-    </span>
-  )
-}
-
 function NoticeRetry({ onRetry }: { onRetry: () => void }) {
   return (
-    <button type="button" onClick={onRetry} className="mt-2 block font-semibold text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+    <button type="button" onClick={onRetry} className="mt-2 block min-h-6 font-semibold text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
       Kiểm tra lại
     </button>
   )
@@ -702,11 +695,12 @@ function LoadError({ kind, onRetry }: { kind: 'notFound' | 'failed'; onRetry: ()
 /** Loading: the page's real shape (steps, title, seat rows, summary panel), no spinner (brief §6). */
 function SeatPageSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Đang tải sơ đồ ghế">
-      <div className="h-4 w-72 max-w-full rounded-sm bg-wall" />
-      <div className="mt-6 h-11 w-96 max-w-full rounded-sm bg-wall" />
-      <div className="mt-3 h-5 w-64 max-w-full rounded-sm bg-wall" />
-      <div className="mt-8 grid gap-8 lg:grid-cols-12">
+    <div role="status" aria-label="Đang tải sơ đồ ghế">
+      <span className="sr-only">Đang tải sơ đồ ghế</span>
+      <div aria-hidden="true" className="h-4 w-72 max-w-full rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-6 h-11 w-96 max-w-full rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-3 h-5 w-64 max-w-full rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-8 grid gap-8 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <div className="mx-auto h-1 w-full max-w-[44rem] rounded-full bg-wall" />
           <div className="mx-auto mt-12 grid max-w-[30rem] grid-cols-8 gap-1.5 sm:grid-cols-12">

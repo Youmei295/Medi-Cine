@@ -15,6 +15,7 @@ import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
+import HoldUrgency from '../components/HoldUrgency'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { Button, Notice } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
@@ -46,7 +47,7 @@ export default function CheckoutPage() {
     return (
       <Shell>
         <Problem title="Không kiểm tra được phiên đăng nhập">
-          <p className="mt-2 text-dust">Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Vui lòng thử lại.</p>
+          <p className="mt-2 text-dust">Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Bấm "Thử lại" sau khi kiểm tra kết nối.</p>
           <div className="mt-5 flex flex-wrap items-center gap-5">
             <button type="button" onClick={() => void retrySession()} className={PRIMARY}>
               Thử lại
@@ -285,7 +286,7 @@ function Checkout() {
             <button type="button" onClick={() => { setPhase('loading'); setAttempt((n) => n + 1) }} className={PRIMARY}>
               Thử lại
             </button>
-            <Link to={seatsUrl} className={TEXT_LINK}>Về chọn ghế</Link>
+            <Link to={seatsUrl} className={TEXT_LINK}>Quay lại chọn ghế</Link>
           </div>
         </Problem>
       </Shell>
@@ -593,6 +594,7 @@ function Review({
               )}
 
               <Button
+                id="checkout-confirm"
                 type="button"
                 onClick={confirm}
                 disabled={busy || promotionBusy || promotionNeedsReset || releasing}
@@ -605,6 +607,7 @@ function Review({
               {blockedReason && <p id={confirmReasonId} className="mt-2 text-caption text-dust">{blockedReason}</p>}
               <button
                 type="button"
+                id="checkout-back-to-seats"
                 onClick={() => dialogRef.current?.showModal()}
                 disabled={busy || promotionBusy}
                 className="mt-2 w-full rounded-control border border-seat-line px-5 py-3 text-screen transition-colors hover:border-lamp disabled:opacity-60"
@@ -633,29 +636,17 @@ function Review({
           Ghế <span className="tabular text-screen">{quote.items.map((i) => i.seatLabel).join(', ')}</span> sẽ được trả lại để
           người khác có thể chọn. Bạn sẽ chọn lại ghế ở bước trước.
         </p>
-        {releaseFailure && <p role="alert" className="mt-2 text-velvet">Chưa bỏ giữ được ghế. Vui lòng thử lại.</p>}
+        {releaseFailure && <p role="alert" className="mt-2 text-velvet">Chưa bỏ giữ được ghế. Kiểm tra kết nối rồi bấm "Bỏ giữ ghế" lần nữa.</p>}
         <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <button type="button" autoFocus onClick={() => dialogRef.current?.close()} className="rounded-control border border-seat-line px-5 py-3 text-screen hover:border-lamp">
+          <button id="checkout-release-cancel" type="button" autoFocus onClick={() => dialogRef.current?.close()} className="rounded-control border border-seat-line px-5 py-3 text-screen hover:border-lamp">
             Ở lại trang này
           </button>
-          <button type="button" onClick={releaseAndGoBack} disabled={releasing} aria-busy={releasing || undefined} className={PRIMARY}>
+          <button id="checkout-release-confirm" type="button" onClick={releaseAndGoBack} disabled={releasing} aria-busy={releasing || undefined} className={PRIMARY}>
             {releasing ? 'Đang bỏ giữ…' : 'Bỏ giữ ghế'}
           </button>
         </div>
       </dialog>
     </div>
-  )
-}
-
-function HoldUrgency() {
-  return (
-    <span className="inline-flex items-center gap-1.5 font-semibold">
-      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6">
-        <circle cx="10" cy="10" r="7.25" />
-        <path d="M10 6v4.2l2.6 1.6" strokeLinecap="round" />
-      </svg>
-      Sắp hết giờ
-    </span>
   )
 }
 
@@ -767,7 +758,7 @@ function DiscountCode({
   const [text, setText] = useState('')
   const [result, setResult] = useState<CodeResult>(null)
   const [busy, setBusy] = useState(false)
-  const id = useId()
+  const id = 'checkout-discount-code'
   const messageId = `${id}-message`
 
   async function requote(code: string | null): Promise<Quote> {
@@ -867,7 +858,7 @@ function DiscountCode({
             <span aria-hidden="true">✓ </span>Đang dùng mã <span className="font-semibold">{quote.promotionCode}</span>, giảm{' '}
             <span className="tabular">{formatVnd(quote.discount)}</span>
           </span>
-          <button type="button" onClick={remove} disabled={busy || disabled} className="text-dust underline underline-offset-4 hover:text-screen">
+          <button id="checkout-remove-discount" type="button" onClick={remove} disabled={busy || disabled} className="text-dust underline underline-offset-4 hover:text-screen">
             Bỏ mã
           </button>
         </p>
@@ -875,6 +866,7 @@ function DiscountCode({
         <div className="mt-1.5 flex gap-3">
           <input
             id={id}
+            name="code"
             value={text}
             onChange={(e) => {
               setText(e.target.value)
@@ -884,14 +876,14 @@ function DiscountCode({
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
-            placeholder="Ví dụ: CHAOTHANG11"
             aria-invalid={result?.tone === 'error' || undefined}
             aria-describedby={result ? messageId : undefined}
-            className={`h-12 min-w-0 flex-1 rounded-control border bg-house px-4 uppercase text-screen placeholder:normal-case placeholder:text-dust ${
+            className={`h-12 min-w-0 flex-1 rounded-control border bg-house px-4 uppercase text-screen ${
               result?.tone === 'error' ? 'border-velvet' : 'border-seat-line'
             }`}
           />
           <button
+            id="checkout-apply-discount"
             type="submit"
             disabled={busy || disabled}
             aria-busy={busy || undefined}
@@ -912,7 +904,7 @@ function DiscountCode({
         </p>
       )}
       {needsReset && (
-        <button type="button" onClick={remove} disabled={busy || disabled} className={`mt-2 ${TEXT_LINK}`}>
+        <button id="checkout-reset-discount" type="button" onClick={remove} disabled={busy || disabled} className={`mt-2 ${TEXT_LINK}`}>
           Lấy lại báo giá không có mã
         </button>
       )}
@@ -951,9 +943,10 @@ function Problem({ title, children }: { title: string; children: ReactNode }) {
 
 function CheckoutSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Đang tải đơn đặt vé">
-      <div className="h-5 w-72 rounded-sm bg-wall" />
-      <div className="mt-8 grid gap-10 lg:grid-cols-12">
+    <div role="status" aria-label="Đang tải đơn đặt vé">
+      <span className="sr-only">Đang tải đơn đặt vé</span>
+      <div aria-hidden="true" className="h-5 w-72 max-w-full rounded-sm bg-wall" />
+      <div aria-hidden="true" className="mt-8 grid gap-10 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
           <div className="h-12 w-2/3 rounded-sm bg-wall" />
           <div className="h-5 w-1/2 rounded-sm bg-wall" />

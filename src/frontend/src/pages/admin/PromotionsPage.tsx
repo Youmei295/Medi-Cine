@@ -74,16 +74,18 @@ export default function PromotionsPage() {
 
   const columns: Column<Promotion>[] = [
     { key: 'code', header: 'Mã khuyến mãi', render: (p) => <><strong className="break-all">{p.code}</strong><p className="text-dust">{p.name}</p></> },
-    { key: 'discount', header: 'Mức giảm', tabular: true, render: (p) => <>
+    { key: 'discount', header: 'Mức giảm', tabular: true, nowrap: true, render: (p) => <>
       {p.discountType === 'PERCENTAGE' ? (p.value / 100).toLocaleString('vi-VN') + '%' : formatVnd(p.value)}
       {p.maxDiscount !== null && <p className="text-caption text-dust">Tối đa {formatVnd(p.maxDiscount)}</p>}
     </> },
     { key: 'period', header: 'Hiệu lực', render: (p) => <>{formatDate(p.startsAt)} {formatTime(p.startsAt)}<p>đến {formatDate(p.endsAt)} {formatTime(p.endsAt)}</p></> },
     { key: 'scope', header: 'Điều kiện', render: scopeSummary },
-    { key: 'status', header: 'Trạng thái', render: (p) => <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} labelOverride={p.active ? 'Hoạt động' : 'Ngừng'} /> },
-    { key: 'actions', header: 'Thao tác', render: (p) => <div className="flex gap-2">
-      <Button variant="secondary" size="sm" aria-label={'Sửa mã ' + p.code} onClick={() => { setEditor(p); setFeedback(null) }}>Sửa</Button>
-      {p.active && <Button variant="ghost" size="sm" aria-label={'Ngừng mã ' + p.code} onClick={() => {
+    { key: 'status', header: 'Trạng thái', nowrap: true, render: (p) => (
+      <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} labelOverride={p.active ? 'Hoạt động' : 'Ngừng'} className="whitespace-nowrap" />
+    ) },
+    { key: 'actions', header: 'Thao tác', nowrap: true, render: (p) => <div className="flex gap-2">
+      <Button data-row-action="edit" variant="secondary" size="sm" aria-label={'Sửa mã ' + p.code} onClick={() => { setEditor(p); setFeedback(null) }}>Sửa</Button>
+      {p.active && <Button data-row-action="deactivate" variant="ghost" size="sm" aria-label={'Ngừng mã ' + p.code} onClick={() => {
         setFeedback(null)
         setStop({ row: p, key: generateIdempotencyKey('promo_stop') })
       }}>Ngừng</Button>}
@@ -93,16 +95,16 @@ export default function PromotionsPage() {
   return <section className="min-w-0 space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="display-wide text-step-3 font-bold">Quản lý khuyến mãi</h1>
-      {rows && !editor && <Button onClick={() => { setFeedback(null); setEditor('new') }}>Tạo mã</Button>}
+      {rows && !editor && <Button id="promo-create" onClick={() => { setFeedback(null); setEditor('new') }}>Tạo mã</Button>}
     </header>
     {feedback && !stop && <Notice tone={feedback.error ? 'error' : 'success'} title={feedback.text} />}
     {editor ? <PromotionForm original={editor === 'new' ? undefined : editor} onCancel={() => setEditor(null)}
       onSaved={(row) => saved(row, 'Đã lưu mã ' + row.code + '.')} onConflict={conflict} /> :
-      failed ? <ErrorState title="Chưa tải được khuyến mãi" description="Vui lòng thử tải lại danh sách." onRetry={reload} /> :
+      failed ? <ErrorState title="Chưa tải được khuyến mãi" description="Kiểm tra kết nối rồi bấm &quot;Thử lại&quot; để tải lại danh sách." onRetry={reload} /> :
       !rows ? <LoadingSkeleton label="Đang tải khuyến mãi" /> :
-      rows.length ? <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} caption="Danh sách mã khuyến mãi" /> :
+      rows.length ? <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} dataRowKey={(row) => row.code} caption="Danh sách mã khuyến mãi" /> :
       <EmptyState title="Chưa có mã khuyến mãi" description="Chọn Tạo mã để thiết lập chương trình đầu tiên." />}
-    <ConfirmDialog open={!!stop} title={'Ngừng mã ' + (stop?.row.code ?? '') + '?'} busy={busy}
+    <ConfirmDialog confirmId="promotion-deactivate-confirm" cancelId="promotion-deactivate-cancel" open={!!stop} title={'Ngừng mã ' + (stop?.row.code ?? '') + '?'} busy={busy}
       description={<><p>Các đơn đã dùng mã giữ nguyên. Đơn mới sẽ không thể áp dụng mã này.</p>
         {stop && feedback?.error && <p role="alert" className="mt-2">{feedback.text}</p>}</>}
       confirmLabel="Ngừng mã" onCancel={() => { setStop(null); setFeedback(null) }} onConfirm={deactivate} />

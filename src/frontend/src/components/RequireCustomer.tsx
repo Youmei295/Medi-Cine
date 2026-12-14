@@ -12,7 +12,9 @@ import { Button, ErrorState, LinkButton, LoadingSkeleton } from './ui'
  * - signed out → /login, then back here (UCS 11.2.2.4)
  * - STAFF / ADMIN → explain and link to their own workspace
  */
-export function RequireCustomer({ children, what }: { children: ReactNode; what: string }) {
+export function RequireCustomer({
+  children, what, headingLevel = 2,
+}: { children: ReactNode; what: string; headingLevel?: 1 | 2 }) {
   const { session, status, retrySession, signOut } = useSession()
   const { pathname, search } = useLocation()
 
@@ -20,6 +22,7 @@ export function RequireCustomer({ children, what }: { children: ReactNode; what:
   if (status === 'error')
     return (
       <ErrorState
+        headingLevel={headingLevel}
         title="Không kiểm tra được phiên đăng nhập"
         description="Máy chủ chưa phản hồi nên chưa thể xác nhận tài khoản của bạn. Kiểm tra kết nối rồi thử lại."
         onRetry={() => void retrySession()}
@@ -29,6 +32,7 @@ export function RequireCustomer({ children, what }: { children: ReactNode; what:
   if (session.user.role !== 'CUSTOMER')
     return (
       <ErrorState
+        headingLevel={headingLevel}
         title={`Tài khoản này không xem được ${what}`}
         description={`Chỉ tài khoản khách hàng mới có ${what}.`}
         secondaryAction={

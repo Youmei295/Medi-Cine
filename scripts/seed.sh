@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run all sql/seed/*.sql (refreshable seeds).
-# Pass --reset to truncate all domain tables (preserving schema_migrations and
-# system_settings) with RESTART IDENTITY before re-applying seeds.
+# Pass --reset to truncate domain data with RESTART IDENTITY before re-applying
+# seeds. Preserve migration history, system settings, seat types, and the
+# idempotency secret. Restore the secret if a previous reset removed it.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,7 +64,7 @@ if (( ${#files[@]} == 0 )); then
 fi
 
 if [[ "$RESET" == "true" ]]; then
-  echo "==> Truncating domain tables (preserving schema_migrations and system_settings)"
+  echo "==> Truncating domain data (preserving migration history and bootstrap rows)"
   psql_cmd <<'SQL'
 BEGIN;
 
@@ -79,7 +80,7 @@ BEGIN
   INTO tbl_list
   FROM pg_tables
   WHERE schemaname = 'public'
-    AND tablename NOT IN ('schema_migrations', 'system_settings');
+    AND tablename NOT IN ('schema_migrations', 'system_settings', 'seat_types', 'idempotency_secret');
 
   IF tbl_list IS NOT NULL THEN
     EXECUTE 'TRUNCATE TABLE ' || tbl_list || ' RESTART IDENTITY CASCADE';
@@ -91,6 +92,8 @@ INSERT INTO system_settings (key, value, updated_at, updated_by)
 SELECT key, value, updated_at, NULL
 FROM _preserved_system_settings
 ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO idempotency_secret DEFAULT VALUES ON CONFLICT (singleton) DO NOTHING;
 
 COMMIT;
 SQL

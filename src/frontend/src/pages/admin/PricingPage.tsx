@@ -58,7 +58,7 @@ export default function PricingPage() {
     <section className="min-w-0 space-y-6">
       <h1 className="display-wide text-step-3 font-bold">Quản lý giá vé</h1>
       {state.status === 'error' ? (
-        <ErrorState title="Chưa tải được bảng giá" description="Vui lòng thử tải lại bảng giá vé." onRetry={retry} />
+        <ErrorState title="Chưa tải được bảng giá" description="Kiểm tra kết nối rồi bấm &quot;Thử lại&quot; để tải lại bảng giá vé." onRetry={retry} />
       ) : (
         <Panel compact>
           <div role="status">
@@ -81,7 +81,7 @@ export default function PricingPage() {
               </thead>
               <tbody>
                 {seatTypes.map((seatType) => (
-                  <tr key={seatType} className="border-t border-aisle">
+                  <tr data-row-key={seatType} key={seatType} className="border-t border-aisle">
                     <th scope="row" className="px-3 py-5 text-left font-semibold">{SEAT_TYPE_LABEL[seatType]}</th>
                     {columns.map(({ category, label }) => {
                       const rule = state.status === 'ready' && state.rules.find(
@@ -96,7 +96,7 @@ export default function PricingPage() {
                           )}
                           {state.status === 'ready' && (
                             <div className="mt-2">
-                              <Button size="sm" variant="secondary"
+                              <Button id={`pricing-${seatType.toLowerCase()}-${category.toLowerCase()}`} size="sm" variant="secondary"
                                 aria-label={`${rule ? 'Sửa giá' : 'Thêm giá'} — ${SEAT_TYPE_LABEL[seatType]}, ${label}`}
                                 onClick={(event) => {
                                   editorTrigger.current = event.currentTarget

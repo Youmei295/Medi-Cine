@@ -13,6 +13,7 @@ export default function PosterTile({ movie, comingSoon = false }: { movie: Movie
   return (
     <Link
       to={`/movies/${movie.id}`}
+      data-movie-title={movie.title}
       className="group block rounded-poster outline-offset-2 transition-transform duration-[180ms] ease-out hover:-translate-y-0.5"
     >
       <MoviePoster title={movie.title} src={movie.posterUrl} className="ring-lamp group-hover:ring-2" />

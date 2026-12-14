@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   createMovieApi,
   getAdminMovieApi,
@@ -530,7 +530,7 @@ export default function MovieManagementPage() {
         header: 'Phim',
         render: (movie) => (
           <div>
-            <p className="wrap-anywhere font-semibold text-screen">{movie.title.trim() || 'Phim chưa có tên'}</p>
+            <p className="wrap-anywhere text-pretty font-semibold text-screen">{movie.title.trim() || 'Phim chưa có tên'}</p>
             <p className="mt-0.5 wrap-anywhere text-caption text-dust">{movie.genres.join(', ') || 'Chưa gắn thể loại'}</p>
             {movie.titleReviewRequired && (
               <p className="mt-1 text-caption font-semibold text-screen">Cần rà soát trùng tên</p>
@@ -540,27 +540,32 @@ export default function MovieManagementPage() {
       },
       {
         key: 'ageRating',
+        nowrap: true,
         header: 'Độ tuổi',
         render: (movie) => <AgeBadge rating={movie.ageRating} />,
       },
       {
         key: 'duration',
+        nowrap: true,
         header: 'Thời lượng',
         tabular: true,
         render: (movie) => <span>{formatDuration(movie.durationMinutes)}</span>,
       },
       {
         key: 'formats',
+        nowrap: true,
         header: 'Định dạng',
         render: (movie) => <span>{movie.supportedFormats.join(', ')}</span>,
       },
       {
         key: 'status',
+        nowrap: true,
         header: 'Trạng thái',
         render: (movie) => <StatusBadge status={movie.status} />,
       },
       {
         key: 'actions',
+        nowrap: true,
         header: 'Thao tác',
         align: 'right',
         render: (movie) => (
@@ -570,6 +575,7 @@ export default function MovieManagementPage() {
               size="sm"
               busy={loadingMovieId === movie.id}
               busyLabel="Đang mở…"
+              data-row-action="edit"
               onClick={() => void openEdit(movie)}
             >
               Chỉnh sửa
@@ -593,19 +599,19 @@ export default function MovieManagementPage() {
     [loadingMovieId, openEdit],
   )
 
-  const searchFilterId = useId()
-  const statusFilterId = useId()
-  const genreFilterId = useId()
-  const titleId = useId()
-  const synopsisId = useId()
-  const genresId = useId()
-  const durationId = useId()
-  const ageId = useId()
-  const statusId = useId()
-  const posterId = useId()
-  const backdropId = useId()
-  const trailerId = useId()
-  const formatsId = useId()
+  const searchFilterId = 'admin-movies-search'
+  const statusFilterId = 'admin-movies-status'
+  const genreFilterId = 'admin-movies-genre'
+  const titleId = 'admin-movie-title'
+  const synopsisId = 'admin-movie-synopsis'
+  const genresId = 'admin-movie-genres'
+  const durationId = 'admin-movie-duration'
+  const ageId = 'admin-movie-age'
+  const statusId = 'admin-movie-status'
+  const posterId = 'admin-movie-poster'
+  const backdropId = 'admin-movie-backdrop'
+  const trailerId = 'admin-movie-trailer'
+  const formatsId = 'admin-movie-formats'
   const errorLinks = useMemo(() => {
     const ids: Record<keyof FormErrors, string> = {
       title: titleId, synopsis: synopsisId, genresText: genresId, durationMinutes: durationId,
@@ -631,7 +637,7 @@ export default function MovieManagementPage() {
           <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
             Làm mới
           </Button>
-          <Button onClick={openCreate}>Thêm phim mới</Button>
+          <Button id="admin-movie-create" onClick={openCreate}>Thêm phim mới</Button>
         </div>
       </div>
 
@@ -654,7 +660,7 @@ export default function MovieManagementPage() {
                   : 'Lưu để cập nhật thông tin phim trong danh mục.'}
               </p>
             </div>
-            <Button variant="ghost" size="sm" disabled={submitting} onClick={() => setEditorMode(null)}>
+            <Button id="admin-movie-close" variant="ghost" size="sm" disabled={submitting} onClick={() => setEditorMode(null)}>
               Đóng biểu mẫu
             </Button>
           </div>
@@ -686,7 +692,7 @@ export default function MovieManagementPage() {
             )}
             <div className="grid gap-5 md:grid-cols-2">
               <Field id={titleId} label="Tên phim" required error={formErrors.title}>
-                <Input
+                <Input name="title"
                   value={formValues.title}
                   maxLength={200}
                   placeholder="Ví dụ: Hành trình phương Nam"
@@ -701,7 +707,7 @@ export default function MovieManagementPage() {
                 hint="Phân cách các thể loại bằng dấu phẩy (1 đến 10 thể loại)."
                 error={formErrors.genresText}
               >
-                <Input
+                <Input name="genres"
                   value={formValues.genresText}
                   placeholder="Ví dụ: Hành động, Tâm lý"
                   onChange={(e) => setFormValues((prev) => ({ ...prev, genresText: e.target.value }))}
@@ -710,7 +716,7 @@ export default function MovieManagementPage() {
             </div>
 
             <Field id={synopsisId} label="Tóm tắt phim" hint="Có thể để trống." error={formErrors.synopsis}>
-              <Textarea
+              <Textarea name="synopsis"
                 value={formValues.synopsis}
                 onChange={(e) => setFormValues((prev) => ({ ...prev, synopsis: e.target.value }))}
               />
@@ -724,7 +730,7 @@ export default function MovieManagementPage() {
                 hint="Số nguyên từ 1 đến 600 phút."
                 error={formErrors.durationMinutes}
               >
-                <Input
+                <Input name="durationMinutes"
                   type="number"
                   min={1}
                   max={600}
@@ -735,7 +741,7 @@ export default function MovieManagementPage() {
               </Field>
 
               <Field id={ageId} label="Phân loại độ tuổi" required error={formErrors.ageRating}>
-                <Select
+                <Select name="ageRating"
                   value={formValues.ageRating}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, ageRating: e.target.value }))}
                 >
@@ -748,7 +754,7 @@ export default function MovieManagementPage() {
               </Field>
 
               <Field id={statusId} label="Trạng thái" required error={formErrors.status}>
-                <Select
+                <Select name="status"
                   value={formValues.status}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, status: e.target.value as MovieStatus }))}
                 >
@@ -781,6 +787,7 @@ export default function MovieManagementPage() {
                       key={format}
                       type="button"
                       aria-pressed={selected}
+                      id={`admin-movie-format-${format.toLowerCase()}`}
                       onClick={() => toggleFormat(format)}
                       className={`rounded-control border px-4 py-2 font-semibold transition-colors duration-150 ${
                         selected
@@ -805,7 +812,7 @@ export default function MovieManagementPage() {
                 hint="Để trống nếu chưa có; nếu nhập phải dùng https://."
                 error={formErrors.posterUrl}
               >
-                <Input
+                <Input name="posterUrl"
                   type="url"
                   value={formValues.posterUrl}
                   placeholder="https://example.com/posters/movie.jpg"
@@ -819,7 +826,7 @@ export default function MovieManagementPage() {
                 hint="Dùng ảnh ngang. Bạn có thể để trống."
                 error={formErrors.backdropUrl}
               >
-                <Input
+                <Input name="backdropUrl"
                   type="text"
                   inputMode="url"
                   value={formValues.backdropUrl}
@@ -834,7 +841,7 @@ export default function MovieManagementPage() {
                 hint="Để trống nếu chưa có; nếu nhập phải dùng https://."
                 error={formErrors.trailerUrl}
               >
-                <Input
+                <Input name="trailerUrl"
                   type="url"
                   value={formValues.trailerUrl}
                   placeholder="https://example.com/trailers/movie"
@@ -844,10 +851,10 @@ export default function MovieManagementPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-3 border-t border-aisle pt-4">
-              <Button variant="secondary" disabled={submitting} onClick={() => setEditorMode(null)}>
+              <Button id="admin-movie-cancel" variant="secondary" disabled={submitting} onClick={() => setEditorMode(null)}>
                 Huỷ
               </Button>
-              <Button type="submit" busy={submitting} busyLabel="Đang lưu…">
+              <Button id="admin-movie-save" type="submit" busy={submitting} busyLabel="Đang lưu…">
                 {editorMode === 'create' ? 'Tạo phim' : 'Lưu thay đổi'}
               </Button>
             </div>
@@ -858,7 +865,7 @@ export default function MovieManagementPage() {
       <Panel compact>
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem_14rem_auto] md:items-end">
           <Field id={searchFilterId} label="Tìm theo tên phim">
-            <Input
+            <Input name="search"
               type="search"
               value={searchText}
               placeholder="Nhập tên phim…"
@@ -867,7 +874,7 @@ export default function MovieManagementPage() {
           </Field>
 
           <Field id={statusFilterId} label="Trạng thái">
-            <Select
+            <Select name="status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as MovieStatus | 'ALL')}
             >
@@ -881,7 +888,7 @@ export default function MovieManagementPage() {
           </Field>
 
           <Field id={genreFilterId} label="Thể loại">
-            <Select value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
+            <Select name="genre" value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
               <option value="">Tất cả thể loại</option>
               {allGenres.map((genre) => (
                 <option key={genre} value={genre}>
@@ -940,7 +947,7 @@ export default function MovieManagementPage() {
                 Xoá bộ lọc
               </Button>
             ) : (
-              <Button onClick={openCreate}>Thêm phim mới</Button>
+              <Button id="admin-movie-create-empty" onClick={openCreate}>Thêm phim mới</Button>
             )
           }
         />
@@ -957,6 +964,7 @@ export default function MovieManagementPage() {
             columns={columns}
             rows={filteredItems}
             rowKey={(m) => m.id}
+            dataRowKey={(m) => m.title.trim()}
             caption="Danh sách phim trong hệ thống quản trị"
           />
           {loadMoreError && (
@@ -966,11 +974,13 @@ export default function MovieManagementPage() {
               </Notice>
             </div>
           )}
-          <CursorPagination hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
+          <CursorPagination buttonId="admin-movies-load-more" hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
         </div>
       )}
 
       <ConfirmDialog
+        confirmId="admin-movie-deactivate-confirm"
+        cancelId="admin-movie-deactivate-cancel"
         open={deactivateTarget !== null}
         title="Vô hiệu hoá phim?"
         description={

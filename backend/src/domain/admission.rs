@@ -83,7 +83,7 @@ pub struct AdmissionDto {
     pub staff_id: String,
 }
 
-/// OpenAPI `Showtime` schema returned by `listAdmissionShowtimes`.
+/// OpenAPI `StaffShowtime` schema returned by `listAdmissionShowtimes`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShowtimeDto {
@@ -96,7 +96,9 @@ pub struct ShowtimeDto {
     pub layout_version: i32,
     pub cancellation_status: String,
     pub movie_id: String,
+    pub movie_title: String,
     pub room_id: String,
+    pub room_name: String,
     pub starts_at: DateTime<Utc>,
     pub pricing_category: String,
     pub status: String,

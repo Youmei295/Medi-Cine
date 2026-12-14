@@ -172,6 +172,7 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
                     return (
                       <div role="gridcell" key={seat.seatId} style={{ gridColumn: `${seat.number + 1} / span ${seatSpan(seat.type)}`, gridRow: row }}>
                         <button
+                          data-seat={seat.label}
                           ref={(el) => {
                             if (el) buttons.current.set(seat.seatId, el)
                             else buttons.current.delete(seat.seatId)

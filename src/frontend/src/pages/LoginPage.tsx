@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { loginApi, registerCustomerApi } from '../api/auth'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
@@ -103,6 +103,7 @@ export default function LoginPage() {
                 {(['login', 'register'] as const).map((m) => (
                   <button
                     key={m}
+                    id={`login-tab-${m}`}
                     type="button"
                     aria-pressed={mode === m}
                     onClick={() => switchMode(m)}
@@ -158,7 +159,7 @@ function AuthForm({
   const focusSummary = useRef(false)
   const registerRetryRef = useRef<{ inputKey: string; key: string } | null>(null)
   const registeredRef = useRef<string | null>(null)
-  const ids = { displayName: useId(), email: useId(), password: useId() }
+  const ids = { displayName: 'login-display-name', email: 'login-email', password: 'login-password' }
   const register = mode === 'register'
 
   useLayoutEffect(() => {
@@ -215,7 +216,7 @@ function AuthForm({
         if (code === 'RATE_LIMITED') {
           setFormError(
             <>
-              Tài khoản đã được tạo, nhưng bạn thử quá nhiều lần. Vui lòng đợi một phút rồi{' '}
+              Tài khoản đã được tạo, nhưng bạn thử quá nhiều lần. Đợi một phút rồi{' '}
               <button type="button" onClick={() => onSwitch('login')} className="font-semibold underline underline-offset-4">
                 đăng nhập lại
               </button>
@@ -267,7 +268,7 @@ function AuthForm({
       } else if (code === 'INVALID_CREDENTIALS') {
         setFormError('Email hoặc mật khẩu không đúng hoặc tài khoản đã bị khoá. Kiểm tra lại rồi thử lần nữa.')
       } else if (code === 'RATE_LIMITED') {
-        setFormError(`Bạn thử ${register ? 'đăng ký' : 'đăng nhập'} quá nhiều lần. Vui lòng đợi một phút rồi thử lại.`)
+        setFormError(`Bạn thử ${register ? 'đăng ký' : 'đăng nhập'} quá nhiều lần. Đợi một phút rồi thử lại.`)
       } else {
         const title = register ? 'Chưa tạo được tài khoản' : 'Chưa đăng nhập được'
         const copy = getApiErrorMessage(e, { fallback: [title, 'Hãy thử lại sau.'] })
@@ -310,11 +311,11 @@ function AuthForm({
       <div className="grid gap-5">
         {register && (
           <Field id={ids.displayName} label="Họ tên" error={errors.displayName}>
-            <Input type="text" autoComplete="name" maxLength={100} value={values.displayName} onChange={(e) => set('displayName')(e.target.value)} />
+            <Input name="displayName" type="text" autoComplete="name" maxLength={100} value={values.displayName} onChange={(e) => set('displayName')(e.target.value)} />
           </Field>
         )}
         <Field id={ids.email} label="Email" error={errors.email}>
-          <Input type="email" autoComplete="email" inputMode="email" maxLength={254} value={values.email} onChange={(e) => set('email')(e.target.value)} />
+          <Input name="email" type="email" autoComplete="email" inputMode="email" maxLength={254} value={values.email} onChange={(e) => set('email')(e.target.value)} />
         </Field>
         <Field
           id={ids.password}
@@ -323,6 +324,7 @@ function AuthForm({
           error={errors.password}
         >
           <Input
+            name="password"
             type="password"
             autoComplete={register ? 'new-password' : 'current-password'}
             maxLength={128}
@@ -333,6 +335,7 @@ function AuthForm({
       </div>
 
       <Button
+        id="login-submit"
         type="submit"
         busy={busy}
         busyLabel={register ? 'Đang tạo tài khoản…' : 'Đang đăng nhập…'}
@@ -375,7 +378,7 @@ function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn:
   const roomName = showtime.roomName?.trim()
   return (
     <div className="mt-3 text-dust">
-      <p>
+      <p className="text-pretty">
         <span className="text-screen">{movie.title}</span>, suất{' '}
         <span className="tabular">
           {formatTime(showtime.startsAt)} {formatWeekdayDay(showtime.startsAt)}

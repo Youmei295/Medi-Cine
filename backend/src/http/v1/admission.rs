@@ -170,7 +170,9 @@ impl AdmissionStore for PgAdmissionStore {
                     sh.layout_version,
                     sh.cancellation_status,
                     m.public_id AS movie_public_id,
+                    m.title AS movie_title,
                     r.public_id AS room_public_id,
+                    r.name AS room_name,
                     sh.pricing_category,
                     sh.status
                 FROM showtimes sh
@@ -248,7 +250,13 @@ impl AdmissionStore for PgAdmissionStore {
                         .try_get("cancellation_status")
                         .map_err(|_| ApiError::internal("Failed to read cancellation_status"))?,
                     movie_id: movie_public_id.to_string(),
+                    movie_title: row
+                        .try_get("movie_title")
+                        .map_err(|_| ApiError::internal("Failed to read movie title"))?,
                     room_id: room_public_id.to_string(),
+                    room_name: row
+                        .try_get("room_name")
+                        .map_err(|_| ApiError::internal("Failed to read room name"))?,
                     starts_at,
                     pricing_category: row
                         .try_get("pricing_category")

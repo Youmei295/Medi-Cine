@@ -385,6 +385,51 @@ v0.9): the new still is decoded first, then crossfades over the old one from
 `scale(1.02)` in 250 ms; the movie's text fades up 6 px in 200 ms; no title
 rise. A newer pick made while waiting wins.
 
+### Admin and staff workspace (Phases 2–5)
+
+The same tokens as the customer app, tuned for work at a desk (1440 and 1024
+px first; under 1024 the sidebar becomes a scrolling bar on top and wide
+tables scroll sideways inside their own region).
+
+- **Shell** (`app/AdminLayout.tsx`): 15 rem `wall` sidebar with an `aisle`
+  right edge, the MEDI-CINE wordmark, a role chip (`seat-line` outline) and
+  grouped links. The current page is `screen` text with a 2 px `lamp`
+  underline; the others are `dust`. Content sits on `house`.
+- **Panel**: the only container (`wall`, 1 px `aisle`, 12 px radius,
+  `compact` padding 16–20 px). Panels never nest; a section inside a panel is
+  separated by an `aisle` rule.
+- **Data table** (`components/ui/DataTable.tsx`): one panel, caption for
+  screen readers, `caption`-size `dust` headers, `aisle` row rules, row hover
+  `house/40`. Numbers and money are `tabular`, right aligned. Badges, action
+  buttons and short values stay on one line (`nowrap` columns, headers never
+  wrap); only titles and descriptions wrap. A minimum width keeps columns readable, and the region scrolls on narrow screens. Long lists
+  load with **Tải thêm** (cursor pages), never numbered pages.
+- **KPI tile** (overview): a compact panel holding a `dt` label in `dust`,
+  the value at `step-3` bold tabular, and one `caption` note saying what it
+  counts. Tiles sit in a 1 / 2 / 4 column grid. No trend arrows or sparklines:
+  the report has no earlier period to compare with.
+- **Reports are tables, not charts.** Revenue and occupancy are read for exact
+  values and printed into the test report; a table gives both and works with a
+  screen reader. A chart needs a library (ask first) and a table alternative.
+- **Forms** open in place, inside one panel above or instead of the list
+  (movie, room, showtime, promotion); a single-value edit (one price) uses the
+  dialog. Labels sit above fields; `Field` marks required ones, and the form
+  has `noValidate` so errors stay in Vietnamese (see Known quirks in the
+  handover). The primary button names the action ("Lưu giá", "Lưu khuyến
+  mãi", "Tạo phòng chiếu"), and "Huỷ" sits beside it as secondary.
+- **Confirm before it cannot be undone**: editing a price, cancelling a
+  showtime and deactivating a promotion or movie open a confirmation dialog
+  (`ConfirmDialog` or a native `<dialog>`) with the effect written out ("Các đơn đã tạo giữ nguyên giá cũ…"). The safe
+  choice gets focus first. Nothing is hard-deleted from the UI.
+- **Status badge**: words plus an icon (check, cross, clock, ban, dot). `moss`
+  only for confirmed, valid or active states (D34), `velvet` for failed,
+  cancelled or invalid ones, neutral otherwise.
+- **Staff check-in** (`pages/staff/CheckInPage.tsx`): the chosen showtime
+  stays in view; camera, QR image and typed code lead to one result panel.
+  The decision ("Xác nhận vào rạp") is the only primary button. Rejections
+  (used, wrong showtime, outside the admission window) open an
+  `alertdialog` that says why and what to do next.
+
 ### Motion (Phase 6)
 
 Only the moments brief §8 allows, all `transform` / `opacity`, each plays once

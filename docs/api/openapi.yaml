@@ -420,6 +420,7 @@ paths:
                   cancellationStatus: NONE
                   movieId: mov_demo_01
                   roomId: rom_demo_01
+                  roomName: Room A
                   startsAt: '2026-11-21T12:00:00Z'
                   pricingCategory: WEEKDAY
                   status: ACTIVE
@@ -515,6 +516,7 @@ paths:
                 cancellationStatus: NONE
                 movieId: mov_demo_01
                 roomId: rom_demo_01
+                roomName: Room A
                 startsAt: '2026-11-21T12:00:00Z'
                 pricingCategory: WEEKDAY
                 status: ACTIVE
@@ -4226,7 +4228,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ShowtimePage'
+                $ref: '#/components/schemas/StaffShowtimePage'
               example:
                 items:
                 - id: shw_demo_01
@@ -4238,7 +4240,9 @@ paths:
                   layoutVersion: 1
                   cancellationStatus: NONE
                   movieId: mov_demo_01
+                  movieTitle: Night Runner
                   roomId: rom_demo_01
+                  roomName: Room A
                   startsAt: '2026-11-21T12:00:00Z'
                   pricingCategory: WEEKDAY
                   status: ACTIVE
@@ -6363,6 +6367,7 @@ paths:
                   cancellationStatus: NONE
                   movieId: mov_demo_01
                   roomId: rom_demo_01
+                  roomName: Room A
                   startsAt: '2026-11-21T12:00:00Z'
                   pricingCategory: WEEKDAY
                   status: ACTIVE
@@ -6510,6 +6515,7 @@ paths:
                 cancellationStatus: NONE
                 movieId: mov_demo_01
                 roomId: rom_demo_01
+                roomName: Room A
                 startsAt: '2026-11-21T12:00:00Z'
                 pricingCategory: WEEKDAY
                 status: ACTIVE
@@ -6686,6 +6692,7 @@ paths:
                 cancellationStatus: NONE
                 movieId: mov_demo_01
                 roomId: rom_demo_01
+                roomName: Room A
                 startsAt: '2026-11-21T12:00:00Z'
                 pricingCategory: WEEKDAY
                 status: ACTIVE
@@ -6843,6 +6850,7 @@ paths:
                 cancellationStatus: NONE
                 movieId: mov_demo_01
                 roomId: rom_demo_01
+                roomName: Room A
                 startsAt: '2026-11-21T12:00:00Z'
                 pricingCategory: WEEKDAY
                 status: ACTIVE
@@ -8783,6 +8791,7 @@ paths:
                 cancellationStatus: NONE
                 movieId: mov_demo_01
                 roomId: rom_demo_01
+                roomName: Room A
                 startsAt: '2026-11-21T12:00:00Z'
                 pricingCategory: WEEKDAY
                 status: ACTIVE
@@ -11666,8 +11675,17 @@ components:
           - COMPLETED
         movieId:
           $ref: '#/components/schemas/Id'
+        movieTitle:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Movie title included in staff showtime listings, including inactive movies.
         roomId:
           $ref: '#/components/schemas/Id'
+        roomName:
+          type: string
+          minLength: 1
+          maxLength: 100
         startsAt:
           type: string
           format: date-time
@@ -11692,9 +11710,15 @@ components:
       - cancellationStatus
       - movieId
       - roomId
+      - roomName
       - startsAt
       - pricingCategory
       - status
+    StaffShowtime:
+      allOf:
+      - $ref: '#/components/schemas/Showtime'
+      - type: object
+        required: [movieTitle]
     ShowtimeUpdate:
       type: object
       additionalProperties: false
@@ -13295,6 +13319,15 @@ components:
       required:
       - items
       - nextCursor
+    StaffShowtimePage:
+      allOf:
+      - $ref: '#/components/schemas/ShowtimePage'
+      - type: object
+        properties:
+          items:
+            type: array
+            items:
+              $ref: '#/components/schemas/StaffShowtime'
     RoomPage:
       type: object
       additionalProperties: false

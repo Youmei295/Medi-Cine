@@ -69,7 +69,7 @@ function Choices({ name, title, options, selected, error }: {
     <div className="max-h-48 space-y-1 overflow-y-auto">
       {[...options, ...missing.map((id) => ({ id, label: 'Mục đã chọn trước đây, nay không còn trong danh sách' }))].map(({ id, label }) =>
         <label key={id} className="flex items-center gap-2 py-1">
-          <input type="checkbox" name={name} value={id} defaultChecked={selected.includes(id)} />{label}
+          <input data-option-label={label} type="checkbox" name={name} value={id} defaultChecked={selected.includes(id)} />{label}
         </label>)}
       {!options.length && !missing.length && <p className="text-dust">Chưa có dữ liệu</p>}
     </div>
@@ -116,7 +116,7 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
         report('Kiểm tra lại thông tin khuyến mãi.', Object.fromEntries(body.details.map((d) => [d.field, reason])))
       } else {
         if (body?.code === 'IDEMPOTENCY_KEY_REUSED') last.current.payload = ''
-        report('Chưa lưu được khuyến mãi. Vui lòng thử lại.')
+        report('Chưa lưu được khuyến mãi. Kiểm tra kết nối rồi bấm "Lưu khuyến mãi" lần nữa.')
       }
     } finally {
       setBusy(false)
@@ -179,7 +179,7 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
         <Field id="promo-name" label="Tên chương trình" required error={errors.name}><Input name="name" defaultValue={original?.name} required /></Field>
         <Field id="promo-start" label="Bắt đầu (giờ Việt Nam)" required error={errors.startsAt}><Input type="datetime-local" step="any" name="startsAt" defaultValue={vietnamTime(original?.startsAt)} required /></Field>
         <Field id="promo-end" label="Kết thúc (giờ Việt Nam)" required error={errors.endsAt}><Input type="datetime-local" step="any" name="endsAt" defaultValue={vietnamTime(original?.endsAt)} required /></Field>
-        <Field id="promo-type" label="Cách giảm giá"><Select value={discountType} onChange={(e) => setDiscountType(e.target.value as DiscountType)}>
+        <Field id="promo-type" label="Cách giảm giá"><Select name="discountType" value={discountType} onChange={(e) => setDiscountType(e.target.value as DiscountType)}>
           <option value="FIXED_AMOUNT">Số tiền cố định</option><option value="PERCENTAGE">Theo phần trăm</option>
         </Select></Field>
         <Field id="promo-value" label={discountType === 'PERCENTAGE' ? 'Mức giảm (%)' : 'Mức giảm (₫)'} required error={errors.value}>
@@ -202,11 +202,11 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
           selected={original?.conditions.seatTypes ?? []} error={errors['conditions.seatTypes']} />
       </fieldset>
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" busy={busy} busyLabel="Đang lưu…">Lưu khuyến mãi</Button>
-        <Button variant="secondary" disabled={busy} onClick={onCancel}>Hủy</Button>
+        <Button id="promo-save" type="submit" busy={busy} busyLabel="Đang lưu…">Lưu khuyến mãi</Button>
+        <Button id="promo-cancel" variant="secondary" disabled={busy} onClick={onCancel}>Huỷ</Button>
       </div>
     </form>
-    <ConfirmDialog open={!!pending} title="Lưu thay đổi khuyến mãi?" description="Các đơn đã dùng mã giữ nguyên. Điều kiện mới áp dụng cho lần sử dụng sau."
+    <ConfirmDialog confirmId="promotion-edit-confirm" cancelId="promotion-edit-cancel" open={!!pending} title="Lưu thay đổi khuyến mãi?" description="Các đơn đã dùng mã giữ nguyên. Điều kiện mới áp dụng cho lần sử dụng sau."
       confirmLabel="Xác nhận lưu" onCancel={() => setPending(null)} onConfirm={() => { if (pending) void save(pending) }} />
   </Panel>
 }

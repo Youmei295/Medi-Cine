@@ -398,8 +398,9 @@ BEGIN
     RAISE EXCEPTION 'test movies leaked into the reset demo database';
   END IF;
   SELECT count(*) INTO v_showtimes FROM showtimes;
-  IF v_showtimes <> 19 OR (SELECT count(*) FROM showtime_seats) <> 380 THEN
-    RAISE EXCEPTION 'expected 19 demo shows and 380 seat allocations after seed --reset';
+  -- 005 schedules 49 demo shows (Dec 11-24), 20 seats each.
+  IF v_showtimes <> 49 OR (SELECT count(*) FROM showtime_seats) <> 980 THEN
+    RAISE EXCEPTION 'expected 49 demo shows and 980 seat allocations after seed --reset';
   END IF;
 END;
 $$;

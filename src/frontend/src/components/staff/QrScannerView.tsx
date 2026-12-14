@@ -361,6 +361,8 @@ export function QrScannerView({
     <div className="grid min-w-0 gap-3">
       <input
         ref={fileInputRef}
+        id="staff-qr-file"
+        name="qrImage"
         type="file"
         accept="image/*"
         tabIndex={-1}
@@ -421,11 +423,11 @@ export function QrScannerView({
             </p>
             <div className="mt-1">
               {cameraStatus === 'starting' ? (
-                <Button variant="secondary" size="sm" onClick={stopCamera}>
+                <Button id="staff-stop-camera" variant="secondary" size="sm" onClick={stopCamera}>
                   Tắt camera
                 </Button>
               ) : (
-                <Button variant={startButtonVariant} size="sm" disabled={disabled} onClick={() => void startCamera()}>
+                <Button id="staff-start-camera" variant={startButtonVariant} size="sm" disabled={disabled} onClick={() => void startCamera()}>
                   Bật camera quét mã
                 </Button>
               )}
@@ -445,7 +447,7 @@ export function QrScannerView({
                     : 'Đang quét mã QR liên tục…'}
               </span>
             </span>
-            <Button variant="secondary" size="sm" onClick={stopCamera}>
+            <Button id="staff-stop-camera" variant="secondary" size="sm" onClick={stopCamera}>
               Tắt camera
             </Button>
           </div>

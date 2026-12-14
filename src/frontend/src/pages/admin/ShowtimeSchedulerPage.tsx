@@ -615,6 +615,7 @@ export default function ShowtimeSchedulerPage() {
       },
       {
         key: 'time',
+        nowrap: true,
         header: 'Giờ chiếu',
         tabular: true,
         render: (s) => (
@@ -639,6 +640,7 @@ export default function ShowtimeSchedulerPage() {
       },
       {
         key: 'status',
+        nowrap: true,
         header: 'Trạng thái',
         render: (s) => (
           <div>
@@ -662,6 +664,7 @@ export default function ShowtimeSchedulerPage() {
       },
       {
         key: 'actions',
+        nowrap: true,
         header: 'Thao tác',
         align: 'right',
         render: (s) => {
@@ -670,12 +673,13 @@ export default function ShowtimeSchedulerPage() {
             return <span className="text-caption text-dust">Không thể sửa</span>
           }
           return (
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 lg:max-xl:flex-col">
               <Button
                 variant="secondary"
                 size="sm"
                 busy={loadingShowtimeId === s.id}
                 busyLabel="Đang mở…"
+                data-row-action="edit"
                 onClick={() => void openEdit(s)}
               >
                 Chỉnh sửa
@@ -685,6 +689,7 @@ export default function ShowtimeSchedulerPage() {
                 size="sm"
                 busy={impactLoadingId === s.id}
                 busyLabel="Kiểm tra…"
+                data-row-action="cancel"
                 onClick={() => void openCancelFlow(s)}
               >
                 Huỷ suất chiếu
@@ -708,17 +713,17 @@ export default function ShowtimeSchedulerPage() {
     cleaningMins,
   )
 
-  const roomFilterId = useId()
-  const dateFilterId = useId()
-  const movieFilterId = useId()
-  const formatFilterId = useId()
-  const statusFilterId = useId()
-  const formMovieId = useId()
-  const formRoomId = useId()
-  const formDateId = useId()
-  const formTimeId = useId()
-  const formPricingId = useId()
-  const formStatusId = useId()
+  const roomFilterId = 'admin-showtimes-room'
+  const dateFilterId = 'admin-showtimes-date'
+  const movieFilterId = 'admin-showtimes-movie'
+  const formatFilterId = 'admin-showtimes-format'
+  const statusFilterId = 'admin-showtimes-status'
+  const formMovieId = 'admin-showtime-movie'
+  const formRoomId = 'admin-showtime-room'
+  const formDateId = 'admin-showtime-date'
+  const formTimeId = 'admin-showtime-time'
+  const formPricingId = 'admin-showtime-pricing'
+  const formStatusId = 'admin-showtime-status'
   const statusEditable = editorMode === 'create' || editorMode?.status === 'DRAFT'
   const fields = formError?.fields
   const errorLinks = useMemo(() => [
@@ -745,7 +750,7 @@ export default function ShowtimeSchedulerPage() {
           <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
             Làm mới
           </Button>
-          <Button disabled={!canCreate} onClick={openCreate}>Thêm suất chiếu mới</Button>
+          <Button id="admin-showtime-create" disabled={!canCreate} onClick={openCreate}>Thêm suất chiếu mới</Button>
         </div>
       </div>
 
@@ -814,7 +819,7 @@ export default function ShowtimeSchedulerPage() {
             )}
             <div className="grid gap-5 md:grid-cols-2">
               <Field id={formMovieId} label="Phim chiếu" required error={fields?.movieId}>
-                <Select
+                <Select name="movieId"
                   value={formValues.movieId}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, movieId: e.target.value }))}
                 >
@@ -828,7 +833,7 @@ export default function ShowtimeSchedulerPage() {
               </Field>
 
               <Field id={formRoomId} label="Phòng chiếu" required error={fields?.roomId}>
-                <Select
+                <Select name="roomId"
                   value={formValues.roomId}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, roomId: e.target.value }))}
                 >
@@ -844,7 +849,7 @@ export default function ShowtimeSchedulerPage() {
 
             <div className="grid gap-5 md:grid-cols-4">
               <Field id={formDateId} label="Ngày chiếu" required error={fields?.date}>
-                <Input
+                <Input name="date"
                   type="date"
                   value={formValues.date}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, date: e.target.value }))}
@@ -852,7 +857,7 @@ export default function ShowtimeSchedulerPage() {
               </Field>
 
               <Field id={formTimeId} label="Giờ bắt đầu (UTC+7)" required error={fields?.time}>
-                <Input
+                <Input name="time"
                   type="time"
                   value={formValues.time}
                   onChange={(e) => setFormValues((prev) => ({ ...prev, time: e.target.value }))}
@@ -860,7 +865,7 @@ export default function ShowtimeSchedulerPage() {
               </Field>
 
               <Field id={formPricingId} label="Khung giá vé" required error={fields?.pricingCategory}>
-                <Select
+                <Select name="pricingCategory"
                   value={formValues.pricingCategory}
                   onChange={(e) =>
                     setFormValues((prev) => ({ ...prev, pricingCategory: e.target.value as PricingCategory }))
@@ -874,7 +879,7 @@ export default function ShowtimeSchedulerPage() {
 
               {editorMode === 'create' ? (
                 <Field id={formStatusId} label="Trạng thái ban đầu" required error={fields?.createStatus}>
-                  <Select
+                  <Select name="status"
                     value={formValues.createStatus}
                     onChange={(e) =>
                       setFormValues((prev) => ({ ...prev, createStatus: e.target.value as 'DRAFT' | 'ACTIVE' }))
@@ -889,6 +894,7 @@ export default function ShowtimeSchedulerPage() {
                   <label className="flex cursor-pointer items-center gap-2.5 text-screen">
                     <input
                       id={formStatusId}
+                      name="activateDraft"
                       type="checkbox"
                       aria-invalid={fields?.createStatus ? true : undefined}
                       aria-describedby={fields?.createStatus ? `${formStatusId}-error` : undefined}
@@ -914,10 +920,10 @@ export default function ShowtimeSchedulerPage() {
             )}
 
             <div className="flex justify-end gap-3 border-t border-aisle pt-4">
-              <Button variant="secondary" disabled={submitting} onClick={() => setEditorMode(null)}>
+              <Button id="admin-showtime-close-form" variant="secondary" disabled={submitting} onClick={() => setEditorMode(null)}>
                 Huỷ
               </Button>
-              <Button type="submit" busy={submitting} busyLabel="Đang lưu…">
+              <Button id="admin-showtime-save" type="submit" busy={submitting} busyLabel="Đang lưu…">
                 {editorMode === 'create' ? 'Tạo suất chiếu' : 'Lưu thay đổi'}
               </Button>
             </div>
@@ -926,9 +932,9 @@ export default function ShowtimeSchedulerPage() {
       )}
 
       <Panel compact>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:items-end xl:grid-cols-6">
           <Field id={roomFilterId} label="Phòng chiếu">
-            <Select value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)}>
+            <Select name="roomId" value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)}>
               <option value="">Tất cả phòng</option>
               {rooms.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -939,11 +945,11 @@ export default function ShowtimeSchedulerPage() {
           </Field>
 
           <Field id={dateFilterId} label="Ngày chiếu">
-            <Input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
+            <Input name="date" type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
           </Field>
 
           <Field id={movieFilterId} label="Phim">
-            <Select value={movieFilter} onChange={(e) => setMovieFilter(e.target.value)}>
+            <Select name="movieId" value={movieFilter} onChange={(e) => setMovieFilter(e.target.value)}>
               <option value="">Tất cả phim</option>
               {movies.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -954,7 +960,7 @@ export default function ShowtimeSchedulerPage() {
           </Field>
 
           <Field id={formatFilterId} label="Định dạng">
-            <Select
+            <Select name="format"
               value={formatFilter}
               onChange={(e) => setFormatFilter(e.target.value as ScreenFormat | '')}
             >
@@ -968,7 +974,7 @@ export default function ShowtimeSchedulerPage() {
           </Field>
 
           <Field id={statusFilterId} label="Trạng thái">
-            <Select
+            <Select name="status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as ShowtimeStatus | '')}
             >
@@ -1032,12 +1038,12 @@ export default function ShowtimeSchedulerPage() {
                 Xoá bộ lọc
               </Button>
             ) : (
-              <Button disabled={!canCreate} onClick={openCreate}>Thêm suất chiếu mới</Button>
+              <Button id="admin-showtime-create-empty" data-create-showtime="true" disabled={!canCreate} onClick={openCreate}>Thêm suất chiếu mới</Button>
             )
           }
         />
       ) : (
-        <div>
+        <div className="min-w-0 lg:max-xl:[&_th]:px-2 lg:max-xl:[&_td]:px-2">
           <p aria-live="polite" className="mb-3 text-caption text-dust">
             {nextCursor !== null
               ? `Đang hiển thị ${showtimes.length} suất chiếu (còn thêm)`
@@ -1047,9 +1053,10 @@ export default function ShowtimeSchedulerPage() {
             columns={columns}
             rows={showtimes}
             rowKey={(s) => s.id}
+            dataRowKey={(s) => [dateKey(s.startsAt), formatTime(s.startsAt), roomById.get(s.roomId)?.name.trim(), movieById.get(s.movieId)?.title.trim()].join(" · ")}
             caption="Danh sách lịch chiếu trong hệ thống quản trị"
           />
-          <CursorPagination hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
+          <CursorPagination buttonId="admin-showtimes-load-more" hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
           {loadMoreError?.key === filterKey && (
             <Notice tone="error" title="Chưa tải được trang lịch chiếu tiếp theo" action={
               <Button variant="secondary" size="sm" busy={loadingMore} onClick={handleLoadMore}>Thử lại</Button>
@@ -1115,7 +1122,7 @@ function CancellationImpactDialog({
   const cancelBtnRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const descriptionId = useId()
-  const reasonId = useId()
+  const reasonId = 'admin-showtime-cancel-reason'
   const reasonLinks = useMemo(() => error?.fields?.reason ? [{ id: reasonId, message: error.fields.reason }] : [], [error, reasonId])
   const open = showtime !== null && impact !== null
 
@@ -1203,7 +1210,7 @@ function CancellationImpactDialog({
             hint="Nhập tối đa 500 ký tự."
             error={error?.fields?.reason}
           >
-            <Textarea
+            <Textarea name="reason"
               value={reason}
               maxLength={500}
               placeholder="Ví dụ: Bảo trì khẩn cấp máy chiếu phòng A"
@@ -1212,10 +1219,10 @@ function CancellationImpactDialog({
           </Field>
 
           <div className="mt-2 flex flex-wrap justify-end gap-3">
-            <Button ref={cancelBtnRef} variant="secondary" disabled={busy} onClick={onCancel}>
+            <Button id="admin-showtime-cancel-back" ref={cancelBtnRef} variant="secondary" disabled={busy} onClick={onCancel}>
               Ở lại
             </Button>
-            <Button variant="danger" busy={busy} busyLabel="Đang huỷ suất…" onClick={onConfirm}>
+            <Button id="admin-showtime-cancel-confirm" variant="danger" busy={busy} busyLabel="Đang huỷ suất…" onClick={onConfirm}>
               Xác nhận huỷ suất chiếu
             </Button>
           </div>

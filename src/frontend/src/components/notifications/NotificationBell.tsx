@@ -57,6 +57,7 @@ export function NotificationBell({ revision }: { revision: number }) {
   const label = unread.capped ? 'hơn 99 chưa đọc' : `${unread.count} chưa đọc`
   return (
     <Link
+      id="header-notifications"
       to="/notifications"
       aria-label={unread.count ? `Thông báo, ${label}` : 'Thông báo'}
       aria-current={active ? 'page' : undefined}

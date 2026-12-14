@@ -316,6 +316,6 @@ test('expiry during initiation closes the placeholder and offers new seats inste
   const tab = await popup
   await expect.poll(() => tab.isClosed()).toBe(true)
   await expect(page.getByRole('heading', { name: /đã hết hạn thanh toán/ })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Chọn ghế lại' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Chọn lại ghế' })).toBeVisible()
   expect(f.posts).toHaveLength(1)
 })

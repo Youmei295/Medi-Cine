@@ -129,7 +129,7 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
     if (tab) {
       tab.opener = null
       tab.document.title = 'Đang chuẩn bị thanh toán'
-      tab.document.body.textContent = 'Đang chuẩn bị trang thanh toán. Vui lòng chờ…'
+      tab.document.body.textContent = 'Đang chuẩn bị trang thanh toán…'
     }
     const controller = new AbortController()
     requestRef.current = controller
@@ -188,7 +188,7 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
         setError('Chưa xác định được kết quả mở thanh toán vì mất kết nối trước khi máy chủ trả lời. Hãy cập nhật trạng thái hoặc thử lại trên cùng đơn; đừng tạo đơn khác chỉ vì lỗi kết nối.')
       else if (e instanceof ApiHttpError && e.status === 401) void verifySession(true)
       else if (e instanceof ApiHttpError && (e.status === 403 || e.status === 404))
-        setError('Không thể thanh toán đơn này bằng tài khoản hiện tại. Vui lòng kiểm tra lại đơn đặt vé.')
+        setError('Không tìm thấy đơn này trong tài khoản đang đăng nhập. Mở lại đơn từ trang "Vé của tôi".')
       else if (e instanceof ApiHttpError && (e.body.code === 'HOLD_EXPIRED' || e.body.code === 'BOOKING_NOT_PENDING'))
         setError('Đơn không còn ở trạng thái có thể thanh toán. Đang cập nhật trạng thái mới nhất…')
       else if (e instanceof ApiHttpError && e.status === 503 && GATEWAY_DOWN.has(e.body.code))
@@ -223,7 +223,7 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
     <section aria-label="Thanh toán đơn đặt vé" className="mt-8">
       <div className="flex flex-wrap items-center gap-4">
         {address && !expired && !lateLatched ? (
-          <a href={checkoutWithReturn(address, booking.id)} target="_blank" rel="noopener noreferrer" aria-describedby="pay-note"
+          <a id="booking-open-payment" href={checkoutWithReturn(address, booking.id)} target="_blank" rel="noopener noreferrer" aria-describedby="pay-note"
             onClick={event => {
               if (pastDeadline()) {
                 event.preventDefault()
@@ -242,14 +242,14 @@ export default function PaymentCheckout({ booking, serverOffsetMs, expired, onRe
             Mở trang thanh toán giả lập <span aria-hidden="true">↗</span>
           </a>
         ) : (
-          <button type="button" onClick={() => void startPayment()} disabled={disabled}
+          <button id="booking-pay" type="button" onClick={() => void startPayment()} disabled={disabled}
             aria-busy={creating || loadingExisting || undefined} aria-describedby="pay-note"
             className="rounded-control bg-lamp px-5 py-3 font-semibold text-house disabled:cursor-not-allowed disabled:opacity-60">
             {creating ? 'Đang mở thanh toán…' : loadingExisting ? 'Đang kiểm tra thanh toán…'
               : expired || lateLatched ? 'Đã hết thời hạn thanh toán' : 'Thanh toán giả lập'}
           </button>
         )}
-        <button type="button" onClick={refreshAll} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+        <button id="booking-refresh-payment" type="button" onClick={refreshAll} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
           Cập nhật trạng thái
         </button>
       </div>

@@ -21,8 +21,7 @@ import {
  *   /admin/*  ADMIN only
  *
  * Every branch goes through RequireRole first (getSession, fail closed), then
- * AdminLayout (sidebar + header). The screens are placeholders until their
- * tasks land: replace the element of a route, keep its path.
+ * AdminLayout (sidebar + header).
  */
 
 export const adminRoutes: RouteObject[] = [
