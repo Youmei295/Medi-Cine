@@ -750,7 +750,7 @@ export default function ShowtimeSchedulerPage() {
           <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
             Làm mới
           </Button>
-          <Button id="admin-showtime-create" disabled={!canCreate} onClick={openCreate}>Thêm suất chiếu mới</Button>
+          <Button id="admin-showtime-create" className="motion-reduce:duration-0" disabled={!canCreate} onClick={openCreate}>Thêm suất chiếu mới</Button>
         </div>
       </div>
 
@@ -1038,7 +1038,7 @@ export default function ShowtimeSchedulerPage() {
                 Xoá bộ lọc
               </Button>
             ) : (
-              <Button id="admin-showtime-create-empty" data-create-showtime="true" disabled={!canCreate} onClick={openCreate}>Thêm suất chiếu mới</Button>
+              <Button id="admin-showtime-create-empty" className="motion-reduce:duration-0" data-create-showtime="true" disabled={!canCreate} onClick={openCreate}>Thêm suất chiếu mới</Button>
             )
           }
         />
