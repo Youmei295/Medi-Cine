@@ -230,7 +230,8 @@ pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) ->
          3. You cannot hold seats, create bookings, process payments, or modify any data.\n\
          4. If no movie in AUTHORITATIVE_CATALOGUE matches the user's request, return an empty recommendations array [].\n\
          5. When mentioning showtime hours, use Vietnam local time (UTC+7, e.g. 21:10) from startsAtVietnamTime.\n\
-         6. Reply in the same language as the user's query (Vietnamese or English) and return ONLY a valid JSON object matching this exact structure (at most {MAX_RECOMMENDATIONS} recommendations):\n\
+         6. Never show internal codes such as NOW_SHOWING, COMING_SOON, WEEKDAY or any id in the message or reasons; describe them in plain words.\n\
+         7. Reply in the same language as the user's query (Vietnamese or English) and return ONLY a valid JSON object matching this exact structure (at most {MAX_RECOMMENDATIONS} recommendations):\n\
          {{\"message\":\"<concise answer>\",\"recommendations\":[{{\"movieId\":\"<exact id>\",\"showtimeId\":\"<exact id or null>\",\"reason\":\"<short reason grounded in catalogue>\"}}]}}\n\
          AUTHORITATIVE_CATALOGUE:\n\
          {catalogue_json}"
