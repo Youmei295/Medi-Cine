@@ -218,7 +218,7 @@ async fn uc16_notifications_read_only_explicit_mark_read_dedup_and_isolation() {
             id: "ntf_demo_01".to_owned(),
             notification_type: NotificationType::ETicket,
             title: "E-Ticket Issued".to_owned(),
-            summary: "Your ticket for Night Runner is ready.".to_owned(),
+            summary: "Your ticket for Godzilla Trừ Không is ready.".to_owned(),
             created_at: t0 - Duration::minutes(10),
             read_at: None,
             related_type: RelatedResourceType::Ticket,

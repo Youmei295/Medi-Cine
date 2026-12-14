@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { buildUrl } from '../api/client'
 import type { Id, SeatMap, SeatState } from '../types/api'
 
 // Live seat states for one showtime (UC02 §2.3; docs/api/STATE_AND_EVENTS.md "WSS seat stream";
@@ -98,7 +99,8 @@ export function useRealtimeSeats({ showtimeId, seatMap, setSeatMap, reload, onCl
   useEffect(() => {
     if (!ready) return
     const streamEnabled = import.meta.env.VITE_SEAT_REALTIME_ENABLED !== 'false' && typeof WebSocket !== 'undefined'
-    const url = `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/v1/realtime/seats`
+    const url = new URL(buildUrl('/realtime/seats'), window.location.href)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     let socket: WebSocket | null = null
     let stopped = false
     let reconnect = true

@@ -677,6 +677,34 @@ async fn uc07_movie_admin_and_regression(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn movie_release_date_in_lists_and_details(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    let movie = app
+        .write("POST", "/admin/movies", &admin, film(), 201)
+        .await;
+    assert_eq!(movie.get("releaseDate"), Some(&Value::Null));
+    let id = movie["id"].as_str().unwrap();
+    sqlx::query("UPDATE movies SET release_date = DATE '2026-12-01' WHERE public_id::text = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for list in ["/movies", "/admin/movies"] {
+        let page = app.read(list, Some(&admin), 200).await;
+        let listed = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap();
+        let detail = app.read(&format!("{list}/{id}"), Some(&admin), 200).await;
+        assert_eq!(listed["releaseDate"], "2026-12-01");
+        assert_eq!(detail["releaseDate"], listed["releaseDate"]);
+    }
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
 async fn uc07_movie_backdrop_round_trip(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;

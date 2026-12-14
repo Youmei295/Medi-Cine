@@ -63,8 +63,8 @@ export function useHomeData(): [HomeState, () => void] {
     ])
       .then(([now, soon, upcoming]) => {
         if (!alive) return
-        const nowShowing = (now as MovieDetails[]).slice().sort(byNewestRelease)
-        const comingSoon = (soon as MovieDetails[]).slice().sort(bySoonestRelease)
+        const nowShowing = now.slice().sort(byNewestRelease)
+        const comingSoon = soon.slice().sort(bySoonestRelease)
         const { day, showing } = moviesOfDay(nowShowing, upcoming)
         const data = { showing, day, isToday: day === dateKey(new Date().toISOString()), nowShowing, comingSoon }
         setResult({ attempt, state: { status: 'ready', data } })

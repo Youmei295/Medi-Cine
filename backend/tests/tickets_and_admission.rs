@@ -46,7 +46,7 @@ fn build_two_seat_ticket_fixture(fail_after_writes: Option<usize>) -> InMemoryBo
         id: "tkt_demo_01".to_owned(),
         booking_id: "bkg_demo_01".to_owned(),
         movie_id: "mov_demo_01".to_owned(),
-        movie_title: "Night Runner".to_owned(),
+        movie_title: "Godzilla Trừ Không".to_owned(),
         room_id: "rm_demo_01".to_owned(),
         room_name: "Room A".to_owned(),
         showtime_id: "shw_demo_01".to_owned(),
@@ -153,7 +153,7 @@ fn sample_admission_store() -> Arc<InMemoryAdmissionStore> {
         ctx: TicketEligibilityContext {
             ticket_lookup: TicketLookupDto {
                 ticket_id: "tkt_demo_01".to_owned(),
-                movie_title: "Night Runner".to_owned(),
+                movie_title: "Godzilla Trừ Không".to_owned(),
                 room_name: "Room A".to_owned(),
                 showtime_id: "shw_demo_01".to_owned(),
                 starts_at,
