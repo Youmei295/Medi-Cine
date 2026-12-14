@@ -997,7 +997,10 @@ async fn uc09_schedule_transitions_overlap_permissions_and_stale_impact(pool: Pg
 
 #[sqlx::test(migrations = "../sql/migrations")]
 async fn uc0609_dev_seed_repeatability_and_historical_layout(pool: PgPool) {
-    const SEED: &str = include_str!("../../../sql/seed/003_uc0609.sql");
+    const SEED: &str = concat!(
+        include_str!("../../../sql/seed/003_uc0609.sql"),
+        include_str!("../../../sql/fixtures/003_uc0609_catalogue.sql"),
+    );
     sqlx::raw_sql(SEED).execute(&pool).await.unwrap();
     let snapshot = seed_snapshot(&pool).await;
     sqlx::raw_sql(SEED).execute(&pool).await.unwrap();

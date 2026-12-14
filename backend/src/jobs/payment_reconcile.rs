@@ -217,10 +217,13 @@ mod tests {
 
     #[sqlx::test(migrations = "../sql/migrations")]
     async fn gateway_status_keeps_conflict_queued_until_verified_final_evidence(pool: PgPool) {
-        sqlx::raw_sql(include_str!("../../../sql/seed/003_uc0609.sql"))
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::raw_sql(concat!(
+            include_str!("../../../sql/seed/003_uc0609.sql"),
+            include_str!("../../../sql/fixtures/003_uc0609_catalogue.sql"),
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
         sqlx::raw_sql(
             "UPDATE payments SET provider_merchant_code='TEST0001',provider_txn_no='123456',
                 verification_status='CONFLICT',reconciliation_status='REQUIRED'

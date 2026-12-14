@@ -30,7 +30,8 @@ def apply(database, path):
 
 
 migrations = sorted((root / 'sql/migrations').glob('*.sql'))
-seeds = sorted((root / 'sql/seed').glob('*.sql'))
+seeds = [root / 'sql/seed/001_seed.sql', root / 'sql/seed/003_uc0609.sql',
+         *sorted((root / 'sql/fixtures').glob('*.sql'))]
 history = """SELECT md5(jsonb_build_object(
     'layouts',(SELECT jsonb_agg(to_jsonb(x) ORDER BY room_id,layout_version) FROM room_layout_versions x),
     'bookings',(SELECT jsonb_agg(to_jsonb(x) ORDER BY id) FROM bookings x),
@@ -49,6 +50,7 @@ for kind in ['fresh', 'upgrade']:
         apply(database, migrations[-1])
         assert sql(database, history) == before, 'migration rewrote historical data'
     apply(database, root / 'sql/seed/003_uc0609.sql')
+    apply(database, root / 'sql/fixtures/003_uc0609_catalogue.sql')
     assert sql(database, history) == before, 'seed rerun rewrote historical data'
     for path in sorted((root / 'sql/tests').glob('*.sql')):
         sql(database, path.read_text(encoding='utf-8'))
