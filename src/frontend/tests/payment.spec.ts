@@ -108,6 +108,26 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
   return { booking, payment, posts, checkoutLoads: () => checkoutLoads, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' }, stallBooking: () => { bookingStalled = true }, next: (r: Result) => { nextResult = r } }
 }
 
+test('an active hold can proceed with the quote when public showtime details disappear', async ({ page }) => {
+  await fixture(page)
+  const serverTime = new Date().toISOString()
+  const expiresAt = new Date(Date.now() + 600000).toISOString()
+  await page.route('**/seat-holds/hold_active', route => route.fulfill({ json: {
+    id: 'hold_active', showtimeId: 'show_hidden', seatIds: ['seat_a1'], status: 'ACTIVE',
+    serverTime, expiresAt, remainingSeconds: 600, bookingId: null,
+  } }))
+  await page.route('**/showtimes/show_hidden', route => route.fulfill({ status: 404, json: { code: 'SHOWTIME_NOT_FOUND' } }))
+  await page.route('**/seat-holds/hold_active/quotes', route => route.fulfill({ status: 201, json: {
+    id: 'quote_active', holdId: 'hold_active', showtimeId: 'show_hidden', movieTitle: 'Hidden movie',
+    roomName: 'Room 1', startsAt: expiresAt, subtotal: 80000, total: 80000, discount: 0,
+    items: [{ seatId: 'seat_a1', seatLabel: 'A1', seatType: 'REGULAR', unitPrice: 80000, discount: 0, payable: 80000 }],
+    serverTime, expiresAt, remainingSeconds: 600, promotionCode: null,
+  } }))
+  await page.goto('/checkout?holdId=hold_active')
+  await expect(page.getByRole('heading', { name: /Hidden movie/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tiếp tục thanh toán' }).first()).toBeEnabled()
+})
+
 test('opens checkout once with authentication and idempotency, then trusts backend success only', async ({ page, context }) => {
   const f = await fixture(page)
   await expect(page.getByRole('button', { name: 'Thanh toán giả lập', exact: true })).toBeEnabled()

@@ -4,9 +4,24 @@ DO $$
 DECLARE
   slot record;
   show_id bigint;
+  resolved_movie_id bigint;
   seat_count integer;
 BEGIN
+  PERFORM pg_advisory_xact_lock(600709);
   FOR slot IN
+    WITH catalogue(movie_uuid, title) AS (VALUES
+      ('d9747e4a-e74e-54a8-892d-cf92806fad80', 'Bò Sữa Bay'),
+      ('74011e51-d598-5c82-8fdf-690551603fa1', 'Godzilla Trừ Không'),
+      ('67b22f1c-c174-58f8-8d77-78bc20fa5cf2', 'Ngày Con Còn Mẹ'),
+      ('6dd07f30-c5c8-5286-8b42-7a454b314fbf', 'Ma Mút Con Vượt Kỷ Băng Hà'),
+      ('39414d1f-608a-5e00-a5b1-8e98513cde75', 'Ebenezer Phép Màu Đêm Giáng Sinh'),
+      ('6307356b-24c5-5ee4-b261-b66e4d3779d0', 'Đấu Trường Sinh Tử: Bình Minh Ngày Chiêu Quân'),
+      ('ce5286db-dadc-579e-b1b3-47035af1b095', 'Trại Giam Hạnh Phúc'),
+      ('e1243b8d-2af7-5101-9e58-85615084ab24', 'Thòng Lọng Ma: Quỷ Cái Đòi Mạng'),
+      ('71d3b380-7370-53e3-9d3a-2d66c01e5904', 'Mẹ Mìn: Giao Kèo Với Quỷ'),
+      ('eed1a567-9bc3-5773-854f-4cf5fa9f383a', 'Dune: Hành Tinh Cát – Phần Ba'),
+      ('31c8deca-29ad-5c51-906b-bffb1bc1e481', 'Avengers: Ngày Tận Thế')
+    )
     SELECT * FROM (VALUES
       ('add1d269-7aa6-47b6-8e3d-092f22872738', 'd9747e4a-e74e-54a8-892d-cf92806fad80', 1, '2026-12-11 13:30+07', 108, 'WEEKDAY'),
       ('532d19df-f67d-4315-8bd7-27910370237c', '74011e51-d598-5c82-8fdf-690551603fa1', 2, '2026-12-11 13:30+07', 135, 'WEEKDAY'),
@@ -60,13 +75,31 @@ BEGIN
       ('38b23b58-7665-47f3-b1f0-cc9848165657', '74011e51-d598-5c82-8fdf-690551603fa1', 2, '2026-12-24 17:00+07', 135, 'WEEKDAY'),
       ('3b7986e8-5953-41db-8d73-3d4f352501b0', '6307356b-24c5-5ee4-b261-b66e4d3779d0', 2, '2026-12-24 20:30+07', 158, 'WEEKDAY')
     ) AS schedule(showtime_uuid, movie_uuid, room_id, starts_at, duration_min, category)
+    JOIN catalogue USING (movie_uuid)
   LOOP
+    -- 004 preserves pre-existing movies with an equivalent title and another UUID.
+    SELECT id INTO resolved_movie_id FROM movies WHERE public_id = slot.movie_uuid::uuid;
+    IF NOT FOUND THEN
+      SELECT min(id) INTO resolved_movie_id
+      FROM movies
+      WHERE lower(regexp_replace(btrim(title), '\s+', ' ', 'g')) = lower(slot.title)
+      HAVING count(*) = 1;
+      IF resolved_movie_id IS NULL OR NOT EXISTS (
+        SELECT 1 FROM movies m JOIN rooms r ON r.id = slot.room_id
+        WHERE m.id = resolved_movie_id AND m.status <> 'INACTIVE'
+          AND m.duration_min = slot.duration_min AND r.format = ANY(m.supported_formats)
+      ) THEN
+        RAISE WARNING 'Skipping demo showtime %: no unique compatible movie for %', slot.showtime_uuid, slot.title;
+        CONTINUE;
+      END IF;
+    END IF;
+
     BEGIN
       INSERT INTO showtimes (
         public_id, movie_id, room_id, start_time, end_time, occupied_until,
         cleaning_minutes, layout_version, capacity_snapshot, pricing_category, status
       ) VALUES (
-        slot.showtime_uuid::uuid, (SELECT id FROM movies WHERE public_id = slot.movie_uuid::uuid),
+        slot.showtime_uuid::uuid, resolved_movie_id,
         slot.room_id, slot.starts_at::timestamptz,
         slot.starts_at::timestamptz + make_interval(mins => slot.duration_min),
         slot.starts_at::timestamptz + make_interval(mins => slot.duration_min + 15),
