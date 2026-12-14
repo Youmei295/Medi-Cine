@@ -17,9 +17,13 @@ SELECT setval(pg_get_serial_sequence('users', 'id'), GREATEST((SELECT MAX(id) FR
 INSERT INTO rooms (id, name, format, row_count, column_count, layout_version, status)
 OVERRIDING SYSTEM VALUE
 VALUES
-  (1, 'Room A', '2D',   4, 7, 1, 'ACTIVE'),
-  (2, 'Room B', 'IMAX', 4, 7, 1, 'ACTIVE')
+  (1, 'Phòng 1', '2D',   4, 7, 1, 'ACTIVE'),
+  (2, 'Phòng 2', 'IMAX', 4, 7, 1, 'ACTIVE')
 ON CONFLICT (id) DO NOTHING;
+
+-- Customer-facing names are Vietnamese (D10). Rename databases seeded before 14/12/2026.
+UPDATE rooms SET name = 'Phòng 1' WHERE id = 1 AND name = 'Room A';
+UPDATE rooms SET name = 'Phòng 2' WHERE id = 2 AND name = 'Room B';
 
 SELECT setval(pg_get_serial_sequence('rooms', 'id'), GREATEST((SELECT MAX(id) FROM rooms), 1));
 
@@ -55,8 +59,8 @@ WITH original_seats AS (
   FROM rooms r
   JOIN original_seats s ON s.room_id = r.id
   JOIN room_layout_versions lv ON lv.room_id = r.id AND lv.layout_version = 1
-  WHERE ((r.id = 1 AND r.name = 'Room A' AND r.format = '2D')
-      OR (r.id = 2 AND r.name = 'Room B' AND r.format = 'IMAX'))
+  WHERE ((r.id = 1 AND r.name = 'Phòng 1' AND r.format = '2D')
+      OR (r.id = 2 AND r.name = 'Phòng 2' AND r.format = 'IMAX'))
     AND r.status = 'ACTIVE' AND r.layout_version = 1 AND r.row_count = 4 AND r.column_count = 6
     AND lv.row_count = 4 AND lv.column_count = 6 AND lv.seats_snapshot = s.snapshot
   ORDER BY r.id
@@ -155,9 +159,9 @@ INSERT INTO promotions (
 )
 OVERRIDING SYSTEM VALUE
 VALUES
-  (1, 'SAVE10',  'Save 10%',            'PERCENTAGE',   1000,  50000, 0,
+  (1, 'SAVE10',  'Giảm 10%',            'PERCENTAGE',   1000,  50000, 0,
    now() - interval '30 days', now() + interval '365 days', 100,  2,    TRUE),
-  (2, 'FLAT20K', 'Flat 20,000 VND off', 'FIXED_AMOUNT', 20000, NULL,  100000,
+  (2, 'FLAT20K', 'Giảm 20.000 đồng',    'FIXED_AMOUNT', 20000, NULL,  100000,
    now() - interval '30 days', now() + interval '365 days', NULL, NULL, TRUE)
 ON CONFLICT (id) DO UPDATE SET
   name           = EXCLUDED.name,

@@ -31,8 +31,8 @@ VALUES
   (2, 2)
 ON CONFLICT DO NOTHING;
 
--- Two non-overlapping future ACTIVE showtimes in Room A (15-min cleaning interval).
--- Room A's evening slots on Dec 11-13 are reserved for the fixed web demo in 005.
+-- Two non-overlapping future ACTIVE showtimes in room 1 (15-min cleaning interval).
+-- Room 1's evening slots on Dec 11-13 are reserved for the fixed web demo in 005.
 WITH target_day AS (
   SELECT (now() AT TIME ZONE 'UTC')::date + 2 AS day
 ), base_day AS (

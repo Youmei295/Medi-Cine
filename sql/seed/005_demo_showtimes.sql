@@ -28,7 +28,7 @@ BEGIN
       ('b4d33f58-2ccb-4b76-9601-42b872f743cf', 'eed1a567-9bc3-5773-854f-4cf5fa9f383a', 2, '2026-12-18 09:30+07', 150, 'EARLY'),
       ('2456abd1-87c0-4c89-ae57-4ed95db3574e', '31c8deca-29ad-5c51-906b-bffb1bc1e481', 2, '2026-12-18 13:30+07', 150, 'WEEKDAY'),
       -- Dec 19-24 keep the demo bookable through presentation and submission (Dec 23) plus one spare day.
-      -- Room A stays free after 17:00 for the two rolling shows of 001 (run date + 2 days).
+      -- Room 1 stays free after 17:00 for the two rolling shows of 001 (run date + 2 days).
       ('d58b424d-59d3-49ff-a04a-879e79480c24', 'd9747e4a-e74e-54a8-892d-cf92806fad80', 1, '2026-12-19 09:30+07', 108, 'EARLY'),
       ('cfa54bed-0950-4d60-8b95-e844c07c228b', '67b22f1c-c174-58f8-8d77-78bc20fa5cf2', 1, '2026-12-19 13:30+07', 113, 'WEEKEND'),
       ('5173fc2f-abe1-4b43-96ba-2178d8ec4477', '74011e51-d598-5c82-8fdf-690551603fa1', 2, '2026-12-19 13:30+07', 135, 'WEEKEND'),
