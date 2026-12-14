@@ -1023,7 +1023,7 @@ export default function CheckInPage() {
                     disabled={!selectedShowtime || decodingFile}
                     id="staff-choose-qr-image"
                     onClick={() => qrFileTriggerRef.current?.()}
-                    className="font-semibold text-screen hover:text-lamp disabled:cursor-not-allowed disabled:text-dust/60"
+                    className="inline-flex min-h-6 items-center font-semibold text-screen hover:text-lamp disabled:cursor-not-allowed disabled:text-dust/60"
                   >
                     {decodingFile ? 'Đang đọc ảnh…' : 'Chọn ảnh mã QR'}
                   </button>
@@ -1041,7 +1041,7 @@ export default function CheckInPage() {
                           setLookupFieldError(undefined)
                         }
                       }}
-                      className="font-semibold text-dust hover:text-screen disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex min-h-6 items-center font-semibold text-dust hover:text-screen disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Xoá
                     </button>
@@ -1104,7 +1104,7 @@ export default function CheckInPage() {
             variant="secondary"
             size="sm"
             aria-expanded={historyExpanded}
-            aria-controls={historyRegionId}
+            aria-controls={historyExpanded ? historyRegionId : undefined}
             id="staff-history-toggle"
             onClick={() => setHistoryExpanded((v) => !v)}
           >

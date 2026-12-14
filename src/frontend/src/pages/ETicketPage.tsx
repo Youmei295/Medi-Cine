@@ -446,7 +446,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
             <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-caption text-dust">
               <Link
                 to={`/bookings/${encodeURIComponent(bookingId)}`}
-                className="hover:text-screen hover:underline"
+                className="inline-flex min-h-6 items-center hover:text-screen hover:underline"
               >
                 Chi tiết đơn đặt vé
               </Link>
@@ -707,14 +707,14 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
           <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-caption text-dust">
             <Link
               to={`/bookings/${encodeURIComponent(ticket.bookingId)}/tickets`}
-              className="hover:text-screen hover:underline"
+              className="inline-flex min-h-6 items-center hover:text-screen hover:underline"
             >
               Đơn {shortCode(ticket.bookingId)}
             </Link>
             <span aria-hidden="true">/</span>
             <Link
               to={`/bookings/${encodeURIComponent(ticket.bookingId)}`}
-              className="hover:text-screen hover:underline"
+              className="inline-flex min-h-6 items-center hover:text-screen hover:underline"
             >
               Chi tiết đơn đặt vé
             </Link>

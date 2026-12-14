@@ -652,7 +652,7 @@ type HoldCheck = { kind: 'found'; hold: Hold } | { kind: 'gone' } | { kind: 'sig
 
 function NoticeRetry({ onRetry }: { onRetry: () => void }) {
   return (
-    <button type="button" onClick={onRetry} className="mt-2 block font-semibold text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+    <button type="button" onClick={onRetry} className="mt-2 block min-h-6 font-semibold text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
       Kiểm tra lại
     </button>
   )

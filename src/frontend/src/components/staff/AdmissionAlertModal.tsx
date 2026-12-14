@@ -317,8 +317,8 @@ export function AdmissionAlertModal({
       ref={dialogRef}
       role="alertdialog"
       aria-modal="true"
-      aria-labelledby={titleId}
-      aria-describedby={summaryId}
+      aria-labelledby={content ? titleId : undefined}
+      aria-describedby={content ? summaryId : undefined}
       onCancel={(e) => {
         e.preventDefault()
         onClose()
