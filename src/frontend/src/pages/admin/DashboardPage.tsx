@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getDashboard } from '../../api/adminReports'
 import { ApiHttpError } from '../../api/client'
-import { Button, ErrorState, LinkButton, Notice, Panel } from '../../components/ui'
+import { Link } from 'react-router'
+import { Button, ErrorState, Icon, Notice, Panel, type IconName } from '../../components/ui'
 import { dateKey, formatTime, formatVnd } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import type { Report } from '../../types/api'
@@ -18,6 +19,13 @@ const PERIODS: { id: PeriodId; label: string; days: number }[] = [
 ]
 
 const DAY_MS = 86_400_000
+
+const SHORTCUTS: { to: string; label: string; hint: string; icon: IconName }[] = [
+  { to: '/admin/reports', label: 'Xem báo cáo chi tiết', hint: 'Theo ngày, phim, phòng hoặc suất chiếu.', icon: 'report' },
+  { to: '/admin/showtimes', label: 'Quản lý lịch chiếu', hint: 'Xếp suất theo phòng và ngày, huỷ suất.', icon: 'calendar' },
+  { to: '/admin/pricing', label: 'Quản lý giá vé', hint: 'Giá theo loại ghế, ngày thường và cuối tuần.', icon: 'price' },
+  { to: '/admin/promotions', label: 'Quản lý khuyến mãi', hint: 'Mã giảm giá, mức giảm và thời hạn.', icon: 'promotion' },
+]
 
 /** Vietnam-day range ending at the end of today: [start of day N-1 ago, start of tomorrow). */
 function periodRange(days: number, now = new Date()) {
@@ -157,11 +165,26 @@ export default function DashboardPage() {
           refreshError={state.refreshError} />
       )}
 
-      <nav aria-label="Lối tắt quản trị" className="flex flex-wrap gap-3">
-        <LinkButton to="/admin/reports" variant="secondary" size="sm">Xem báo cáo chi tiết</LinkButton>
-        <LinkButton to="/admin/showtimes" variant="secondary" size="sm">Quản lý lịch chiếu</LinkButton>
-        <LinkButton to="/admin/pricing" variant="secondary" size="sm">Quản lý giá vé</LinkButton>
-        <LinkButton to="/admin/promotions" variant="secondary" size="sm">Quản lý khuyến mãi</LinkButton>
+      <nav aria-labelledby="dashboard-shortcuts-h">
+        <h2 id="dashboard-shortcuts-h" className="display-wide text-step-1 font-bold">Lối tắt quản trị</h2>
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {SHORTCUTS.map((s) => (
+            <li key={s.to}>
+              <Link
+                to={s.to}
+                className="group flex h-full items-start gap-3 rounded-panel border border-aisle bg-wall p-4 inset-shadow-edge transition-colors duration-150 hover:border-seat-line hover:bg-raised"
+              >
+                <span className="grid size-9 shrink-0 place-items-center rounded-control bg-raised text-screen group-hover:bg-wall">
+                  <Icon name={s.icon} className="size-[1.125rem]" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-semibold">{s.label}</span>
+                  <span className="mt-0.5 block text-caption text-dust">{s.hint}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </nav>
     </section>
   )
@@ -190,13 +213,13 @@ function DashboardBody({ report, days, from, refreshing, refreshError }: {
       )}
 
       <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Doanh thu đặt vé" value={formatVnd(report.revenue)}
+        <Kpi icon="money" label="Doanh thu đặt vé" value={formatVnd(report.revenue)}
           note={`Đã thu ${formatVnd(report.collectedAmount)}`} />
-        <Kpi label="Vé đã bán" value={count.format(report.ticketsSold)}
+        <Kpi icon="ticket" label="Vé đã bán" value={count.format(report.ticketsSold)}
           note={`Đã vào rạp ${count.format(report.admissions)} vé (${formatPercent(report.admissionPercent)})`} />
-        <Kpi label="Suất đang hoạt động" value={count.format(report.activeShowtimes)}
+        <Kpi icon="calendar" label="Suất đang hoạt động" value={count.format(report.activeShowtimes)}
           note="Suất ở trạng thái mở bán" />
-        <Kpi label="Tỉ lệ lấp đầy" value={formatPercent(report.occupancyPercent)}
+        <Kpi icon="seat" label="Tỉ lệ lấp đầy" value={formatPercent(report.occupancyPercent)}
           note={`${count.format(report.soldSeats)} / ${count.format(report.capacity)} ghế đã bán`} />
       </dl>
 
@@ -220,10 +243,15 @@ function DashboardBody({ report, days, from, refreshing, refreshError }: {
   )
 }
 
-function Kpi({ label, value, note }: { label: string; value: string; note: string }) {
+function Kpi({ icon, label, value, note }: { icon: IconName; label: string; value: string; note: string }) {
   return (
     <Panel compact>
-      <dt className="text-dust">{label}</dt>
+      <dt className="flex items-center gap-3 text-dust">
+        <span className="grid size-9 place-items-center rounded-control bg-raised text-screen">
+          <Icon name={icon} className="size-[1.125rem]" />
+        </span>
+        {label}
+      </dt>
       <dd className="mt-2 text-step-3 font-bold tabular-nums">{value}</dd>
       <dd className="mt-1 text-pretty text-caption text-dust tabular-nums">{note}</dd>
     </Panel>

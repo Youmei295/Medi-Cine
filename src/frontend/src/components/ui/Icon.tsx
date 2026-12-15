@@ -1,0 +1,64 @@
+/**
+ * Line icons drawn for MEDI-CINE (D36, F8-07): 24 px grid, 1.75 stroke, round
+ * caps, `currentColor`. Decorative: every use sits next to a text label, so the
+ * SVG is hidden from screen readers.
+ */
+export type IconName =
+  | 'overview'
+  | 'film'
+  | 'room'
+  | 'calendar'
+  | 'price'
+  | 'promotion'
+  | 'report'
+  | 'scan'
+  | 'ticket'
+  | 'seat'
+  | 'money'
+  | 'chart'
+
+const PATHS: Record<IconName, string> = {
+  overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  film: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4',
+  room: 'M4 7c5-2.5 11-2.5 16 0M5.5 11.5h3v3h-3zM10.5 11.5h3v3h-3zM15.5 11.5h3v3h-3zM5.5 16.5h3v3h-3zM10.5 16.5h3v3h-3zM15.5 16.5h3v3h-3z',
+  calendar: 'M4 6.5h16V20H4zM4 10.5h16M8.5 4v4M15.5 4v4M8 14h2M14 14h2M8 17h2',
+  price: 'M3.5 12.5 11.5 4.5H19.5v8l-8 8zM15.5 8.5h.01',
+  promotion: 'M18 6 6 18M7.5 9a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM16.5 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
+  report: 'M5 4h10l4 4v12H5zM15 4v4h4M8.5 16.5v-3M12 16.5v-6M15.5 16.5v-4',
+  scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9h3v3H8zM13 9h3M13 12h1M8 15h8',
+  ticket: 'M4 5h16v4.5a2.5 2.5 0 0 0 0 5V19H4v-4.5a2.5 2.5 0 0 0 0-5ZM14 5v14',
+  seat: 'M6.5 11V6.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2V11M4.5 11h15v4.5h-15zM6.5 15.5V19M17.5 15.5V19',
+  money: 'M3.5 7h17v10h-17zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM6.5 10v4M17.5 10v4',
+  chart: 'M4 20h16M7 16.5V11M12 16.5V6M17 16.5v-8',
+}
+
+export function Icon({ name, className = 'size-5' }: { name: IconName; className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className={`shrink-0 ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}
+
+/**
+ * MEDI-CINE mark: a silver screen arc over an armchair, the two things the
+ * brand is about. Silver (`screen`), never amber: amber is kept for actions.
+ */
+export function BrandMark({ className = 'size-7' }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 28 28" className={`shrink-0 ${className}`} fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="1" y="1" width="26" height="26" rx="7" className="fill-raised stroke-seat-line" strokeWidth="1" />
+      <path d="M6.5 8.5c5-2 10-2 15 0" className="stroke-screen" strokeWidth="1.75" />
+      <path d="M9.5 18v-3.5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5V18M8 18h12v2.5H8z" className="stroke-dust" strokeWidth="1.5" />
+    </svg>
+  )
+}

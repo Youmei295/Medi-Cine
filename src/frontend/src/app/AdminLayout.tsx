@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { AmbientGlow, Button } from '../components/ui'
+import { AmbientGlow, BrandMark, Button, Icon, type IconName } from '../components/ui'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 import { useSession } from '../lib/session'
 import type { Role } from '../types/api'
@@ -8,6 +8,7 @@ import type { Role } from '../types/api'
 interface NavItem {
   to: string
   label: string
+  icon: IconName
   end?: boolean
 }
 
@@ -23,19 +24,19 @@ const NAV_GROUPS: NavGroup[] = [
   {
     heading: 'Tác nghiệp tại rạp',
     roles: ['STAFF', 'ADMIN'],
-    items: [{ to: '/staff/check-in', label: 'Soát vé' }],
+    items: [{ to: '/staff/check-in', label: 'Soát vé', icon: 'scan' }],
   },
   {
     heading: 'Quản trị hệ thống',
     roles: ['ADMIN'],
     items: [
-      { to: '/admin', label: 'Tổng quan', end: true },
-      { to: '/admin/movies', label: 'Phim' },
-      { to: '/admin/rooms', label: 'Phòng chiếu và ghế' },
-      { to: '/admin/showtimes', label: 'Lịch chiếu' },
-      { to: '/admin/pricing', label: 'Giá vé' },
-      { to: '/admin/promotions', label: 'Khuyến mãi' },
-      { to: '/admin/reports', label: 'Báo cáo' },
+      { to: '/admin', label: 'Tổng quan', icon: 'overview', end: true },
+      { to: '/admin/movies', label: 'Phim', icon: 'film' },
+      { to: '/admin/rooms', label: 'Phòng chiếu và ghế', icon: 'room' },
+      { to: '/admin/showtimes', label: 'Lịch chiếu', icon: 'calendar' },
+      { to: '/admin/pricing', label: 'Giá vé', icon: 'price' },
+      { to: '/admin/promotions', label: 'Khuyến mãi', icon: 'promotion' },
+      { to: '/admin/reports', label: 'Báo cáo', icon: 'report' },
     ],
   },
 ]
@@ -88,7 +89,8 @@ export default function AdminLayout() {
 
       <aside className="border-b border-aisle bg-wall lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="flex items-center gap-3 px-4 pt-3 lg:flex-col lg:items-start lg:gap-2 lg:px-5 lg:pb-2 lg:pt-6">
-          <Link to={role === 'ADMIN' ? '/admin' : '/staff/check-in'} className="display-wide py-2 text-step-1 font-extrabold tracking-tight">
+          <Link to={role === 'ADMIN' ? '/admin' : '/staff/check-in'} className="display-wide inline-flex items-center gap-2.5 py-2 text-step-1 font-extrabold tracking-tight">
+            <BrandMark />
             MEDI-CINE
           </Link>
           <span className="rounded-control border border-seat-line px-2.5 py-0.5 text-caption text-screen">{ROLE_LABEL[role]}</span>
@@ -105,14 +107,19 @@ export default function AdminLayout() {
                       to={item.to}
                       end={item.end}
                       className={({ isActive }) =>
-                        `block whitespace-nowrap px-3 py-2.5 transition-colors duration-150 ${
+                        `flex items-center gap-3 whitespace-nowrap rounded-control px-3 py-2.5 transition-colors duration-150 ${
                           isActive
-                            ? 'font-semibold text-screen underline decoration-lamp decoration-2 underline-offset-8'
-                            : 'text-dust hover:text-screen'
+                            ? 'bg-raised font-semibold text-screen'
+                            : 'text-dust hover:bg-raised/60 hover:text-screen'
                         }`
                       }
                     >
-                      {item.label}
+                      {({ isActive }) => (
+                        <>
+                          <Icon name={item.icon} className={`size-[1.125rem] ${isActive ? 'text-lamp' : ''}`} />
+                          <span className={isActive ? 'underline decoration-lamp decoration-2 underline-offset-8' : ''}>{item.label}</span>
+                        </>
+                      )}
                     </NavLink>
                   </li>
                 ))}
