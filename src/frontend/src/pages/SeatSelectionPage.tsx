@@ -461,7 +461,7 @@ export default function SeatSelectionPage() {
           </section>
 
           {/* Bottom bar, < 1024 px (brief §7): count, total, countdown, main action */}
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-aisle bg-wall/95 px-4 py-3 backdrop-blur lg:hidden">
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-aisle bg-wall/95 shadow-float-up px-4 py-3 backdrop-blur lg:hidden">
             <div className="mx-auto flex max-w-content items-center gap-4">
               {ended ? (
                 <>

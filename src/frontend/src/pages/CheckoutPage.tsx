@@ -633,7 +633,7 @@ function Review({
       <dialog
         ref={dialogRef}
         aria-labelledby="leave-h"
-        className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-panel border border-aisle bg-wall p-6 text-screen backdrop:bg-house/80"
+        className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-panel border border-aisle bg-wall shadow-float inset-shadow-edge p-6 text-screen backdrop:bg-house/80"
       >
         <h2 id="leave-h" className="text-step-1 font-semibold">
           Bỏ giữ ghế và quay lại?

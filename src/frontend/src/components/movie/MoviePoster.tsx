@@ -17,7 +17,7 @@ export default function MoviePoster({ title, src, className = '', eager = false 
   const [failed, setFailed] = useState(false)
 
   return (
-    <div className={`relative aspect-[2/3] overflow-hidden rounded-poster bg-wall ${className}`}>
+    <div className={`relative aspect-[2/3] overflow-hidden rounded-poster bg-wall shadow-poster ${className}`}>
       {src && !failed ? (
         <img
           src={src}

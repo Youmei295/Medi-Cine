@@ -8,12 +8,12 @@ export interface PanelProps extends HTMLAttributes<HTMLDivElement> {
 
 /**
  * Raised surface per DESIGN.md: `wall` fill + 1 px `aisle` border, 12 px radius,
- * no drop shadow. Panels never nest inside other panels.
+ * a lit top edge (D36) and no drop shadow. Panels never nest inside other panels.
  */
 export function Panel({ compact = false, className = '', children, ...rest }: PanelProps) {
   return (
     <div
-      className={`rounded-panel border border-aisle bg-wall ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'} ${className}`.trim()}
+      className={`rounded-panel border border-aisle bg-wall inset-shadow-edge ${compact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'} ${className}`.trim()}
       {...rest}
     >
       {children}

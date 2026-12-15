@@ -183,7 +183,7 @@ export function ShowtimePickerModal({
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose()
       }}
-      className="m-auto w-[min(100%-2rem,52rem)] rounded-panel border border-aisle bg-wall p-5 text-screen backdrop:bg-house/80 sm:p-6"
+      className="m-auto w-[min(100%-2rem,52rem)] rounded-panel border border-aisle bg-wall shadow-float inset-shadow-edge p-5 text-screen backdrop:bg-house/80 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-aisle pb-4">
         <div className="min-w-0">

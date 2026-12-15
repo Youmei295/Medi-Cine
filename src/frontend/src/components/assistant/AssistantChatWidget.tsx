@@ -362,7 +362,7 @@ export default function AssistantChatWidget() {
           role="dialog"
           aria-modal="false"
           aria-labelledby={headingId}
-          className="animate-panel-in fixed inset-x-3 bottom-20 flex max-h-[min(36rem,calc(100svh-6.5rem))] flex-col overflow-hidden rounded-panel border border-seat-line bg-wall sm:inset-x-auto sm:right-6 sm:bottom-21 sm:max-h-[min(36rem,calc(100svh-7.5rem))] sm:w-[25rem]"
+          className="animate-panel-in fixed inset-x-3 bottom-20 flex max-h-[min(36rem,calc(100svh-6.5rem))] flex-col overflow-hidden rounded-panel border border-seat-line bg-wall shadow-float inset-shadow-edge sm:inset-x-auto sm:right-6 sm:bottom-21 sm:max-h-[min(36rem,calc(100svh-7.5rem))] sm:w-[25rem]"
         >
           <header className="flex items-start justify-between gap-3 border-b border-aisle px-4 py-3.5">
             <div className="min-w-0">
@@ -644,7 +644,7 @@ export default function AssistantChatWidget() {
         aria-label={open ? 'Đóng trợ lý gợi ý phim' : 'Mở trợ lý gợi ý phim'}
         id="assistant-toggle"
         onClick={() => setOpen((prev) => !prev)}
-        className={`inline-flex h-13 items-center justify-center gap-2.5 rounded-full font-semibold transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] ${
+        className={`inline-flex h-13 items-center justify-center gap-2.5 rounded-full font-semibold shadow-float transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] ${
           open
             ? 'w-13 border border-seat-line bg-wall text-screen hover:border-lamp'
             : 'w-13 bg-lamp text-house ring-2 ring-house hover:brightness-105 sm:w-auto sm:px-5'
