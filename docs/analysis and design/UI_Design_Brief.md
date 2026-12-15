@@ -408,7 +408,7 @@ flow.
 |---|---|
 | ≥ 1280 | As wireframes. |
 | 768–1279 | Catalogue 3–4 columns; seat summary panel moves under the map as a sticky bottom bar (selected count, total, main button). |
-| < 768 | One column; navigation collapses to a menu; date strip scrolls horizontally; seat map scrolls inside its frame with pinned row letters; hold countdown stays visible in the sticky bar. |
+| < 768 | One column. Navigation collapses to a menu. The date strip scrolls horizontally. The seat map and row letters scroll together inside the frame. The sticky bar keeps the hold countdown visible. |
 
 ## 8. Motion (details decided in Phase 6)
 

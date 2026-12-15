@@ -194,9 +194,8 @@ drop the top two steps.
 - Seat page: map ≈ 8 columns, summary panel ≈ 4 columns, sticky. Below
   1024 px the panel becomes a fixed bottom bar (count, total, countdown,
   main button) and the page gets bottom padding so nothing hides under it.
-- Seat map below 768 px: scrolls sideways inside its frame, row letters
-  pinned left and right on an opaque `house` ground, zoom − / + (28 / 36 /
-  44 px seats; 32 px on desktop).
+- Below 768 px the seat map and its row letters scroll together when needed.
+  Zoom − / + switches between 28, 36 and 44 px seats. Desktop seats stay at 32 px.
 - Poster grids: 6 columns at 1440, 4 at 1024, 3 at 768, 2 at 375 (catalogue,
   brief §4 screen 1).
 
