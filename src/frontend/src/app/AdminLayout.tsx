@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { Button } from '../components/ui'
+import { AmbientGlow, Button } from '../components/ui'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 import { useSession } from '../lib/session'
 import type { Role } from '../types/api'
@@ -149,7 +149,8 @@ export default function AdminLayout() {
         </header>
 
         {/* tabIndex -1: focus lands here after a page change; no ring on the whole area. */}
-        <main id="admin-main" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:py-8">
+        <main id="admin-main" ref={mainRef} tabIndex={-1} className="relative isolate min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:py-8">
+          <AmbientGlow className="h-[22rem]" />
           <Suspense fallback={<div aria-busy="true" aria-label="Đang tải trang" className="min-h-[50vh]" />}>
             <Outlet />
           </Suspense>

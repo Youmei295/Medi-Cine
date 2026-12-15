@@ -2,6 +2,7 @@ import { Suspense, useCallback, useState, type FormEvent } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import AssistantChatWidget from '../components/assistant/AssistantChatWidget'
 import { NotificationBell } from '../components/notifications/NotificationBell'
+import { AmbientGlow } from '../components/ui'
 import { useSession } from '../lib/session'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 
@@ -130,7 +131,9 @@ export default function RootLayout() {
         </nav>
       </header>
       {/* tabIndex -1: focus lands here after a page change; no ring on the whole page. */}
-      <main id="main" ref={mainRef} tabIndex={-1} className="focus:outline-none">
+      <main id="main" ref={mainRef} tabIndex={-1} className="relative isolate focus:outline-none">
+        {/* Soft teal light at the top of every page; movie pages add the film's own colour over it (D36). */}
+        <AmbientGlow className="h-[26rem]" />
         {/* While a page's chunk loads (first visit only), hold the space so the layout does not jump. */}
         <Suspense fallback={
           <div role="status" aria-label="Đang tải trang" className="min-h-[60vh]">

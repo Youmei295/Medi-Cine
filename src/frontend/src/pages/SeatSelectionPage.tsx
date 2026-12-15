@@ -9,6 +9,7 @@ import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
+import { AmbientGlow } from '../components/ui'
 import HoldUrgency from '../components/HoldUrgency'
 import SeatMap from '../components/seat-map/SeatMap'
 import SeatLegend from '../components/seat-map/SeatLegend'
@@ -412,13 +413,8 @@ export default function SeatSelectionPage() {
 
   return (
     <div className="relative isolate">
-      {/* House lights: the movie's still, dimmed, behind the page (brief §2) */}
-      {backdrop && (
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-[28rem] overflow-hidden">
-          <img src={backdrop} alt="" className="size-full scale-110 object-cover opacity-25 blur-2xl" />
-          <div className="absolute inset-0 bg-gradient-to-b from-house/40 to-house" />
-        </div>
-      )}
+      {/* House lights: the movie's still, blurred, colours the top of the page (brief §2, D36) */}
+      <AmbientGlow src={backdrop} />
 
       <PageShell>
         <BookingSteps current={2} />

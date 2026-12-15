@@ -17,7 +17,7 @@ import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/forma
 import BookingSteps from '../components/BookingSteps'
 import HoldUrgency from '../components/HoldUrgency'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
-import { Button, Notice } from '../components/ui'
+import { AmbientGlow, Button, Notice } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 import { apiErrorSentence, getApiErrorMessage } from '../lib/apiErrorMessages'
 import type { SeatPageState } from '../lib/seatPageState'
@@ -498,12 +498,7 @@ function Review({
 
   return (
     <div className="relative isolate">
-      {backdropUrl && (
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-[28rem] overflow-hidden">
-          <img src={backdropUrl} alt="" className="size-full scale-110 object-cover opacity-25 blur-2xl" />
-          <div className="absolute inset-0 bg-linear-to-b from-house/40 to-house" />
-        </div>
-      )}
+      <AmbientGlow src={backdropUrl} />
 
       <Shell>
         <BookingSteps current={3} />
