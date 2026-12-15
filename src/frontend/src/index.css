@@ -143,6 +143,12 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* PasswordInput has its own show/hide button; hide Edge's built-in one so only one shows. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
   /* Prices, times, countdown and seat labels line up. */
   .tabular {
     font-variant-numeric: tabular-nums;
