@@ -14,12 +14,14 @@ colors:
 typography:
   display:
     fontFamily: "Anybody, Commissioner, system-ui, sans-serif"
+    fontStretch: "100%"
     fontSize: "3.8125rem"
     fontWeight: 800
     lineHeight: 1.1
     letterSpacing: "0em"
   heading:
     fontFamily: "Anybody, Commissioner, system-ui, sans-serif"
+    fontStretch: "100%"
     fontSize: "1.9375rem"
     fontWeight: 700
     lineHeight: 1.1
@@ -152,11 +154,10 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
 
 ## Typography
 
-- **Display: Anybody** (variable width + weight), always set **wide**:
-  `font-stretch: 125%` / `'wdth' 125`, line-height 1.1, `text-wrap: balance`
-  (utility `.display-wide`). Echoes a widescreen frame; sentence case, which
-  separates MEDI-CINE from the uppercase condensed titles of Cinestar and
-  Alamo.
+- **Display: Anybody** at its natural width (`font-stretch: 100%`, `'wdth' 100`).
+  The shared `.display-wide` utility keeps line-height 1.1 and `text-wrap: balance`.
+  Use sentence case for titles. On 15/12/2026 the team found the previous
+  125% setting stretched large titles, so the width changed without changing weight.
 - **Text and UI: Commissioner** (variable). Body 16/1.55, lines ≤ 72
   characters. Prices, times, countdown and seat labels use tabular numerals
   (`.tabular`).
@@ -294,7 +295,7 @@ destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
   carries information (it changes when today has no shows left).
 - **Booking status:** words plus an icon ("Chờ thanh toán" with a clock),
   never colour alone; the reference set large in the text face
-  (Commissioner, semibold, tracked): in the wide display face O and 0 look
+  (Commissioner, semibold, tracked): in the display face O and 0 look
   alike, and people read this code out at the counter. Never
   "Đã thanh toán", a QR ticket or SOLD seats before UC04.
 - **Payment action:** the active “Thanh toán giả lập” button uses `lamp` fill
@@ -305,7 +306,7 @@ destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
 
 ### Navigation
 
-Header: logo "MEDI-CINE" (Anybody wide, 800), main links, login / account on
+Header: logo "MEDI-CINE" (Anybody at 100%, 800), main links, login / account on
 the right; the current page is underlined in `lamp`. Skip link first in the
 tab order. "Đang chiếu" and "Sắp chiếu" open the two catalogue tabs (one
 "Phim" link below 640 px); a search field (≥ 1024 px, hidden on the catalogue,
@@ -360,7 +361,7 @@ outlet holds 60 vh while that happens.
 ### Poster rail
 
 `src/frontend/src/components/movie/MovieRail.tsx` + `PosterTile.tsx`. One
-row of posters under a wide display heading: 5 per view at ≥ 1024 px, 4 at
+row of posters under a display heading: 5 per view at ≥ 1024 px, 4 at
 768, 3 at 640, a swipe row with a peek on phones. Two square 44 px buttons
 (< / >, `seat-line` border, `lamp` border on hover) page one view and are
 disabled at either end (`aisle` border); invisible (space kept) when the whole

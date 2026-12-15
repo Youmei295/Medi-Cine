@@ -148,11 +148,11 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Display type is set wide, like a widescreen frame (brief §3.2). */
+  /* Keep the shared utility name, but use Anybody at its natural width (brief §3.2). */
   .display-wide {
     font-family: var(--font-display);
-    font-stretch: 125%;
-    font-variation-settings: 'wdth' 125;
+    font-stretch: 100%;
+    font-variation-settings: 'wdth' 100;
     line-height: 1.1;
     text-wrap: balance;
   }

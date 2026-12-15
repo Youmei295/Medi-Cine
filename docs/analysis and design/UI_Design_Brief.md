@@ -9,8 +9,8 @@ and [checkout screenshots/evidence](../test/gateway-checkout-handoff.md).
 
 | | |
 |---|---|
-| Version | 0.10 |
-| Date | 09/12/2026 |
+| Version | 0.11 |
+| Date | 15/12/2026 |
 | Author | Vân Hoàng Nhật (24120209), Group 04 |
 | Scope | PA4-b UI prototype: UC01 Browse Movies and View Movie Details, UC02 Select Seats, UC03 Book Movie Tickets (+ login prompt from UC06) |
 | Sources | Use-Case Specification v1.1, SAD v1.1 §4.1, Vision v1.2, `docs/api/openapi.yaml`, `PRODUCT.md`, `CLAUDE.md` (D10–D23) |
@@ -23,6 +23,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.11 | §3.2 restores natural title width. §5 keeps scrolling row labels clear of seats. |
 | 0.10 | §3.1 adds moss for confirmed, valid or successful states (D34) and clarifies neutral warnings and badges. |
 | 0.9 | §8 adds the Home movie switch (Phase 7). |
 | 0.8 | §3.1 adds the backdrop top fade and seat-map scroll fade. |
@@ -121,7 +122,7 @@ Rules:
 
 | Role | Typeface | Notes |
 |---|---|---|
-| Display: movie titles, page titles, hero | **Anybody** (variable: weight + width) | Set titles **wide** (width ≈ 120–130) like a widescreen frame; used large and sparingly |
+| Display: movie titles, page titles, hero | **Anybody** (variable weight and width) | Use natural width (`font-stretch: 100%`, `'wdth' 100`). On 15/12/2026 the team found large titles looked stretched at 125%, so only the width changed. |
 | Text and UI: body, labels, buttons, prices, times | **Commissioner** (variable) | Tabular numerals for prices, times, countdown (`font-variant-numeric: tabular-nums`) |
 
 Both are on Google Fonts and include the Vietnamese subset (checked
@@ -163,7 +164,7 @@ allowed): **Chọn suất → Chọn ghế → Xác nhận → Thanh toán**.
 ├──────────────────────────────────────────────────────────────────────┤
 │ ░░░░░░░░░░░ backdrop of the featured movie, dimmed ░░░░░░░░░░░░░░░░░░ │
 │                                                                      │
-│  Đấu Trường Sinh Tử:                      (Anybody, wide, large)       │
+│  Đấu Trường Sinh Tử:                      (Anybody, 100%, large)       │
 │  Bình Minh Ngày Chiêu Quân                                            │
 │  [T16]  158 phút  [IMAX]                                              │
 │  Suất hôm nay:  [11:00 IMAX]  [19:30 IMAX]       [Xem chi tiết phim]   │
@@ -224,7 +225,7 @@ visitor switch between several movies):
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │ ░░░ backdrop, dimmed, not blurred (house lights, v0.4) ░░░░░░░░░░░░░░░ │
-│ ┌────────┐  Bò Sữa Bay                         (Anybody, wide)          │
+│ ┌────────┐  Bò Sữa Bay                         (Anybody, 100%)          │
 │ │ poster │  [T18]  108 phút  Hài, Hành động, Chính kịch  [2D]            │
 │ │        │  Synopsis (≤ 72 ch per line)                                │
 │ └────────┘                                                            │
@@ -441,7 +442,7 @@ Checked the first plan against the generic defaults it might fall into:
 | Poster grid in rounded cards with shadows | SaaS card kit | Posters are the tiles; no card chrome; outline only on focus/hover |
 | Hero with slogan + big CTA | Templated hero | Hero is a working object: today's showtimes of one movie, clickable |
 | Meta line "T16 · 158 phút · IMAX" | Middle-dot meta string tell | Age rating badge + separate items with spacing |
-| Display font chosen for "cinema" feel (condensed marquee) | Common pick for cinema sites | Anybody set **wide**, echoing widescreen frames; condensed only if Phase 2 shows wide fails on long Vietnamese titles |
+| Display font chosen for "cinema" feel (condensed marquee) | Common pick for cinema sites | Anybody in sentence case, with width updated in §3.2 |
 
 ## 11. Settled points (user, 20/11/2026)
 
@@ -486,7 +487,7 @@ or held).
 → v0.1 palette (ink blue + amber) was too close to Cinestar. Changed to
 teal (§3.1). Amber for actions and selected seats is kept: every dark site
 uses a yellow/amber action colour, so it matches what users expect.
-Sentence-case wide titles (Anybody) also separate MEDI-CINE from the
+Sentence-case titles (Anybody) also separate MEDI-CINE from the
 uppercase condensed titles of Cinestar and Alamo.
 
 **Patterns confirmed (kept in the brief):**
