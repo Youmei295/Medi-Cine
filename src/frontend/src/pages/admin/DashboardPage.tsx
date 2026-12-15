@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getDashboard } from '../../api/adminReports'
 import { ApiHttpError } from '../../api/client'
+import { ColumnChart } from '../../components/admin/ColumnChart'
+import { columnDayLabel, revenueSummary } from '../../components/admin/columnChartData'
 import { Link } from 'react-router'
 import { Button, ErrorState, Icon, Notice, Panel, type IconName } from '../../components/ui'
 import { dateKey, formatTime, formatVnd } from '../../lib/format'
@@ -223,6 +225,8 @@ function DashboardBody({ report, days, from, refreshing, refreshError }: {
           note={`${count.format(report.soldSeats)} / ${count.format(report.capacity)} ghế đã bán`} />
       </dl>
 
+      {days > 1 && <RevenueChart report={report} days={days} from={from} />}
+
       <div className={days > 1 ? 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : ''}>
         <Panel compact>
           <h2 className="display-wide text-step-1 font-bold">Dòng tiền</h2>
@@ -280,6 +284,24 @@ function MoneyRow({ label, value, hint, stacked }: { label: string; value: numbe
   )
 }
 
+function RevenueChart({ report, days, from }: { report: Report; days: number; from: Date }) {
+  // Oldest day on the left, so the columns read like a timeline; empty days stay at 0.
+  const byDay = new Map(report.rows.map((row) => [row.groupId, row.revenue]))
+  const data = Array.from({ length: days }, (_, i) => {
+    const day = new Date(from.getTime() + i * DAY_MS)
+    const key = dateKey(day)
+    return { key, label: columnDayLabel(day), value: byDay.get(key) ?? 0 }
+  })
+  return (
+    <Panel compact>
+      <h2 className="display-wide text-step-1 font-bold">Doanh thu theo ngày</h2>
+      <div className="mt-4">
+        <ColumnChart data={data} summary={revenueSummary(data)} />
+      </div>
+    </Panel>
+  )
+}
+
 function DailyTable({ report, days, from }: { report: Report; days: number; from: Date }) {
   // The API only returns days that have showtimes; show every day of the range, newest first.
   const byDay = new Map(report.rows.map((row) => [row.groupId, row]))
@@ -311,7 +333,7 @@ function DailyTable({ report, days, from }: { report: Report; days: number; from
                   <div className="flex items-center gap-3">
                     <span className="w-28 shrink-0">{formatVnd(row?.revenue ?? 0)}</span>
                     <span aria-hidden="true" className="h-2 min-w-0 flex-1 rounded-full bg-aisle">
-                      <span className="block h-2 rounded-full bg-dust"
+                      <span className="block h-2 rounded-full bg-sky/75"
                         style={{ width: `${((row?.revenue ?? 0) / maxRevenue) * 100}%` }} />
                     </span>
                   </div>

@@ -5,6 +5,8 @@ import { listAdminRoomsApi } from '../../api/adminRooms'
 import { listAdminShowtimesApi } from '../../api/adminShowtimes'
 import { collectPages } from '../../api/adminPromotions'
 import { ApiHttpError } from '../../api/client'
+import { ColumnChart } from '../../components/admin/ColumnChart'
+import { columnDayLabel, revenueSummary } from '../../components/admin/columnChartData'
 import { Button, Field, Input, LoadingSkeleton, Notice, Panel, Select } from '../../components/ui'
 import { dateKey, formatDate, formatTime, formatVnd } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
@@ -119,6 +121,7 @@ function Results({ report, catalog }: { report: Report; catalog: Catalog }) {
       <p className="my-3 text-dust">
         {formatDate(report.from)} đến {formatDate(lastDay)}. Số liệu lúc {formatTime(report.asOf)}.
       </p>
+      {report.groupBy === 'DAY' && rows.length > 0 && <DayChart report={report} />}
       {rows.length === 0 && (
         <p role="status" className="mb-3">
           Không có dữ liệu trong phạm vi đã chọn.
@@ -148,7 +151,7 @@ function Results({ report, catalog }: { report: Report; catalog: Catalog }) {
                   {formatVnd(row.revenue)}
                   <span
                     aria-hidden="true"
-                    className="ml-auto block h-1 rounded-full bg-dust"
+                    className="ml-auto block h-1.5 rounded-full bg-sky/75"
                     style={{ width: `${(row.revenue / peak) * 100}%` }}
                   />
                 </td>
@@ -172,6 +175,24 @@ function Results({ report, catalog }: { report: Report; catalog: Catalog }) {
         </table>
       </div>
     </Panel>
+  )
+}
+
+/** Revenue per day over the whole range (days without showtimes at 0); skipped past two months, where columns get too thin to read. */
+function DayChart({ report }: { report: Report }) {
+  const from = Date.parse(report.from)
+  const days = Math.round((Date.parse(report.to) - from) / DAY_MS)
+  if (days < 2 || days > 62) return null
+  const byDay = new Map(report.rows.map((row) => [row.groupId, row.revenue]))
+  const data = Array.from({ length: days }, (_, i) => {
+    const day = new Date(from + i * DAY_MS)
+    const key = dateKey(day)
+    return { key, label: columnDayLabel(day), value: byDay.get(key) ?? 0 }
+  })
+  return (
+    <div className="mb-6">
+      <ColumnChart data={data} summary={revenueSummary(data)} />
+    </div>
   )
 }
 
