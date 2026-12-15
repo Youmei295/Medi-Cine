@@ -7,17 +7,19 @@
 @theme {
   /* Colour — direction A "Phòng chiếu", teal-and-orange grade */
   --color-house: #0b1a1c; /* page background */
-  --color-wall: #13282b; /* raised surfaces */
+  --color-wall: #162e31; /* raised surfaces (Phase 8: 1.25:1 on house, so panels read as a layer) */
+  --color-raised: #1a3539; /* third tier: tags, icon wells, hovered rows (not a control fill: seat-line is 3.02:1 on it) */
   --color-aisle: #24403f; /* decorative dividers, SOLD seat fill (never a control boundary) */
   --color-seat-line: #5e807f; /* AVAILABLE seat outline, input/button borders (>= 3:1) */
   --color-screen: #e4eeec; /* primary text, screen arc */
   --color-dust: #9db5b2; /* secondary text */
   --color-lamp: #f4b23e; /* primary action, selected seat, focus, time */
   --color-velvet: #e07280; /* errors, conflicts, expiring hold */
-  --color-moss: #6ec49c; /* confirmed, valid or successful states only (8.52:1 on house, 7.35:1 on wall) */
+  --color-moss: #6ec49c; /* confirmed, valid or successful states only (8.52:1 on house, 6.83:1 on wall) */
+  --color-sky: #86b9ea; /* information and waiting states: pending, coming soon, info notices (8.60:1 on house, 7.42:1 on wall) */
 
-  /* Type — Anybody (display, set wide) + Commissioner (text/UI) */
-  --font-display: 'Anybody', 'Commissioner', system-ui, sans-serif;
+  /* Type — Be Vietnam Pro (display, D36) + Commissioner (text/UI) */
+  --font-display: 'Be Vietnam Pro', 'Commissioner', system-ui, sans-serif;
   --font-sans: 'Commissioner', system-ui, sans-serif;
 
   /* Scale 1.25, base 16 px: 13 · 16 · 20 · 25 · 31 · 39 · 49 · 61 */
@@ -35,6 +37,14 @@
   --radius-seat: 6px;
   --radius-control: 8px;
   --radius-panel: 12px;
+
+  /* Depth (D36): one soft dark shadow for layers that float over content,
+     a lit top edge for panels (the Letterboxd pattern), a soft drop under posters.
+     Never a grey shadow on a card. */
+  --shadow-float: 0 18px 40px -12px rgb(0 0 0 / 0.6), 0 4px 12px rgb(0 0 0 / 0.35);
+  --shadow-poster: 0 2px 6px rgb(0 0 0 / 0.3), 0 10px 24px -6px rgb(0 0 0 / 0.45);
+  --shadow-float-up: 0 -16px 36px -14px rgb(0 0 0 / 0.65);
+  --inset-shadow-edge: inset 0 1px 0 rgb(255 255 255 / 0.06);
 
   /* Layout */
   --container-content: 75rem; /* 1200 px */
@@ -154,12 +164,12 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Keep the shared utility name, but use Anybody at its natural width (brief §3.2). */
+  /* Display type (brief §3.2, D36): Be Vietnam Pro. The utility keeps its old name so
+     every heading changes in one place. 1.15 leaves room for stacked Vietnamese marks. */
   .display-wide {
     font-family: var(--font-display);
-    font-stretch: 100%;
-    font-variation-settings: 'wdth' 100;
-    line-height: 1.1;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
     text-wrap: balance;
   }
 
