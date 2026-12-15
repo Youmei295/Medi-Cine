@@ -95,12 +95,12 @@ export default function PromotionsPage() {
   return <section className="min-w-0 space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="display-wide text-step-3 font-bold">Quản lý khuyến mãi</h1>
-      {rows && !editor && <Button id="promo-create" onClick={() => { setFeedback(null); setEditor('new') }}>Tạo mã</Button>}
+      {rows && <Button id="promo-create" onClick={() => { setFeedback(null); setEditor('new') }}>Tạo mã</Button>}
     </header>
     {feedback && !stop && <Notice tone={feedback.error ? 'error' : 'success'} title={feedback.text} />}
-    {editor ? <PromotionForm original={editor === 'new' ? undefined : editor} onCancel={() => setEditor(null)}
-      onSaved={(row) => saved(row, 'Đã lưu mã ' + row.code + '.')} onConflict={conflict} /> :
-      failed ? <ErrorState title="Chưa tải được khuyến mãi" description="Kiểm tra kết nối rồi bấm &quot;Thử lại&quot; để tải lại danh sách." onRetry={reload} /> :
+    {editor && <PromotionForm original={editor === 'new' ? undefined : editor} onCancel={() => setEditor(null)}
+      onSaved={(row) => saved(row, 'Đã lưu mã ' + row.code + '.')} onConflict={conflict} />}
+    {failed ? <ErrorState title="Chưa tải được khuyến mãi" description="Kiểm tra kết nối rồi bấm &quot;Thử lại&quot; để tải lại danh sách." onRetry={reload} /> :
       !rows ? <LoadingSkeleton label="Đang tải khuyến mãi" /> :
       rows.length ? <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} dataRowKey={(row) => row.code} caption="Danh sách mã khuyến mãi" /> :
       <EmptyState title="Chưa có mã khuyến mãi" description="Chọn Tạo mã để thiết lập chương trình đầu tiên." />}

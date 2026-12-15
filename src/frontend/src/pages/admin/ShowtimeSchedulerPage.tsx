@@ -21,6 +21,7 @@ import {
   Input,
   LoadingSkeleton,
   Notice,
+  FormDialog,
   Panel,
   Select,
   StatusBadge,
@@ -783,23 +784,21 @@ export default function ShowtimeSchedulerPage() {
       )}
 
       {editorMode && (
-        <Panel>
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-aisle pb-4">
-            <div>
-              <h2 className="display-wide text-step-2 font-bold">
-                {editorMode === 'create' ? 'Thêm suất chiếu mới' : 'Chỉnh sửa suất chiếu'}
-              </h2>
-              <p className="mt-1 text-caption text-dust">
-                {editorMode === 'create'
-                  ? 'Hệ thống tự tính giờ kết thúc và cộng thời gian dọn phòng khi kiểm tra trùng lịch.'
-                  : 'Lưu để cập nhật thông tin suất chiếu.'}
-              </p>
-            </div>
-            <Button variant="ghost" size="sm" disabled={submitting} onClick={() => setEditorMode(null)}>
-              Đóng biểu mẫu
-            </Button>
-          </div>
-
+        <FormDialog
+          title={editorMode === 'create' ? 'Thêm suất chiếu mới' : 'Chỉnh sửa suất chiếu'}
+          closeId="admin-showtime-close"
+          cancelId="admin-showtime-close-form"
+          submitId="admin-showtime-save"
+          submitLabel={editorMode === 'create' ? 'Tạo suất chiếu' : 'Lưu thay đổi'}
+          busy={submitting || loadingShowtimeId !== null}
+          onClose={() => setEditorMode(null)}
+          onSubmit={handleSubmitForm}
+        >
+          <p className="mt-1 text-caption text-dust">
+            {editorMode === 'create'
+              ? 'Hệ thống tự tính giờ kết thúc và cộng thời gian dọn phòng khi kiểm tra trùng lịch.'
+              : 'Lưu để cập nhật thông tin suất chiếu.'}
+          </p>
           {formError && !formError.validation && (
             <div className="mt-4">
               <Notice
@@ -823,7 +822,7 @@ export default function ShowtimeSchedulerPage() {
             </div>
           )}
 
-          <form onSubmit={(e) => void handleSubmitForm(e)} noValidate className="mt-5 grid gap-5">
+          <div className="grid gap-5">
             {formError?.validation && (
               <FormErrorSummary errors={errorLinks} message={errorLinks.length === 0 ? formError.message : undefined} />
             )}
@@ -857,7 +856,7 @@ export default function ShowtimeSchedulerPage() {
               </Field>
             </div>
 
-            <div className="grid gap-5 md:grid-cols-4">
+            <div className="grid gap-5 md:grid-cols-2">
               <Field id={formDateId} label="Ngày chiếu" required error={fields?.date}>
                 <Input name="date"
                   type="date"
@@ -929,16 +928,8 @@ export default function ShowtimeSchedulerPage() {
               </p>
             )}
 
-            <div className="flex justify-end gap-3 border-t border-aisle pt-4">
-              <Button id="admin-showtime-close-form" variant="secondary" disabled={submitting} onClick={() => setEditorMode(null)}>
-                Huỷ
-              </Button>
-              <Button id="admin-showtime-save" type="submit" busy={submitting} busyLabel="Đang lưu…">
-                {editorMode === 'create' ? 'Tạo suất chiếu' : 'Lưu thay đổi'}
-              </Button>
-            </div>
-          </form>
-        </Panel>
+          </div>
+        </FormDialog>
       )}
 
       <Panel compact>

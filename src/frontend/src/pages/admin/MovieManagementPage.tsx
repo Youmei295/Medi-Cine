@@ -6,6 +6,8 @@ import {
   updateMovieApi,
 } from '../../api/adminMovies'
 import { ApiHttpError } from '../../api/client'
+import MovieTrailer from '../movie-detail/MovieTrailer'
+import { MovieArtwork, GenreInput } from './MovieFormFields'
 import AgeBadge from '../../components/movie/AgeBadge'
 import { FormErrorSummary } from '../../components/ui/StateViews'
 import {
@@ -19,6 +21,7 @@ import {
   Input,
   LoadingSkeleton,
   Notice,
+  FormDialog,
   Panel,
   Select,
   StatusBadge,
@@ -93,7 +96,7 @@ function movieToForm(movie: MovieDetails): MovieFormValues {
   return {
     title: movie.title,
     synopsis: movie.synopsis ?? '',
-    genresText: movie.genres.join(', '),
+    genresText: movie.genres.length ? movie.genres.join(',') + ',' : '',
     durationMinutes: String(movie.durationMinutes),
     supportedFormats: movie.supportedFormats.slice(),
     ageRating: movie.ageRating,
@@ -140,7 +143,7 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
   else if (title.length > 200) errors.title = 'Tên phim không vượt quá 200 ký tự.'
 
   const genres = parseGenres(values.genresText)
-  if (genres.length === 0) errors.genresText = 'Nhập ít nhất một thể loại (phân cách bằng dấu phẩy).'
+  if (genres.length === 0) errors.genresText = 'Chọn hoặc nhập ít nhất một thể loại.'
   else if (genres.length > 10) errors.genresText = 'Tối đa 10 thể loại cho mỗi phim.'
   else if (genres.some((g) => g.length > 60)) errors.genresText = 'Mỗi thể loại không vượt quá 60 ký tự.'
 
@@ -648,23 +651,16 @@ export default function MovieManagementPage() {
       )}
 
       {editorMode && (
-        <Panel>
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-aisle pb-4">
-            <div>
-              <h2 className="display-wide wrap-anywhere text-step-2 font-bold">
-                {editorMode === 'create' ? 'Thêm phim mới' : `Chỉnh sửa phim: ${editorMode.title}`}
-              </h2>
-              <p className="mt-1 text-caption text-dust">
-                {editorMode === 'create'
-                  ? 'Điền thông tin phim theo chuẩn phân loại của rạp.'
-                  : 'Lưu để cập nhật thông tin phim trong danh mục.'}
-              </p>
-            </div>
-            <Button id="admin-movie-close" variant="ghost" size="sm" disabled={submitting} onClick={() => setEditorMode(null)}>
-              Đóng biểu mẫu
-            </Button>
-          </div>
-
+        <FormDialog
+          title={editorMode === 'create' ? 'Thêm phim mới' : `Chỉnh sửa phim: ${editorMode.title}`}
+          width="large" closeId="admin-movie-close"
+          cancelId="admin-movie-cancel"
+          submitId="admin-movie-save"
+          submitLabel={editorMode === 'create' ? 'Tạo phim' : 'Lưu thay đổi'}
+          busy={submitting || loadingMovieId !== null}
+          onClose={() => setEditorMode(null)}
+          onSubmit={handleSubmit}
+        >
           {submitError && !submitError.validation && (
             <div className="mt-4 grid gap-3">
               <Notice tone="error" title={submitError.title}>
@@ -686,11 +682,12 @@ export default function MovieManagementPage() {
             </div>
           )}
 
-          <form onSubmit={(e) => void handleSubmit(e)} noValidate className="mt-5 grid gap-5">
+          <section className="grid gap-3">
+            <h3 className="text-caption font-bold uppercase tracking-wider text-lamp">Thông tin phim</h3>
             {(errorLinks.length > 0 || submitError?.validation) && (
               <FormErrorSummary errors={errorLinks} message={errorLinks.length === 0 ? submitError?.message : undefined} />
             )}
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid gap-4 md:grid-cols-[1.08fr_1fr]">
               <Field id={titleId} label="Tên phim" required error={formErrors.title}>
                 <Input name="title"
                   value={formValues.title}
@@ -700,34 +697,20 @@ export default function MovieManagementPage() {
                 />
               </Field>
 
-              <Field
-                id={genresId}
-                label="Thể loại"
-                required
-                hint="Phân cách các thể loại bằng dấu phẩy (1 đến 10 thể loại)."
-                error={formErrors.genresText}
-              >
-                <Input name="genres"
+              <Field id={genresId} label="Thể loại" required error={formErrors.genresText}>
+                <GenreInput
+                  options={allGenres}
                   value={formValues.genresText}
-                  placeholder="Ví dụ: Hành động, Tâm lý"
-                  onChange={(e) => setFormValues((prev) => ({ ...prev, genresText: e.target.value }))}
+                  onUpdate={(genresText) => setFormValues((prev) => ({ ...prev, genresText }))}
                 />
               </Field>
             </div>
 
-            <Field id={synopsisId} label="Tóm tắt phim" hint="Có thể để trống." error={formErrors.synopsis}>
-              <Textarea name="synopsis"
-                value={formValues.synopsis}
-                onChange={(e) => setFormValues((prev) => ({ ...prev, synopsis: e.target.value }))}
-              />
-            </Field>
-
-            <div className="grid gap-5 md:grid-cols-3">
+            <div className="grid gap-4 min-[380px]:grid-cols-2 lg:grid-cols-[1fr_1fr_1.1fr_auto]">
               <Field
                 id={durationId}
                 label="Thời lượng (phút)"
                 required
-                hint="Số nguyên từ 1 đến 600 phút."
                 error={formErrors.durationMinutes}
               >
                 <Input name="durationMinutes"
@@ -753,113 +736,105 @@ export default function MovieManagementPage() {
                 </Select>
               </Field>
 
-              <Field id={statusId} label="Trạng thái" required error={formErrors.status}>
-                <Select name="status"
-                  value={formValues.status}
-                  onChange={(e) => setFormValues((prev) => ({ ...prev, status: e.target.value as MovieStatus }))}
-                >
-                  {MOVIE_STATUS_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-
-            <fieldset
-              id={formatsId}
-              tabIndex={-1}
-              aria-invalid={formErrors.supportedFormats ? true : undefined}
-              aria-describedby={formErrors.supportedFormats ? `${formatsId}-error` : undefined}
-            >
-              <legend className="font-semibold text-screen">
-                Định dạng hỗ trợ
-                <span aria-hidden="true" className="ml-1 text-velvet">
-                  *
-                </span>
-              </legend>
-              <div className="mt-2 flex flex-wrap gap-3">
-                {ALL_FORMATS.map((format) => {
-                  const selected = formValues.supportedFormats.includes(format)
-                  return (
-                    <button
-                      key={format}
-                      type="button"
-                      aria-pressed={selected}
-                      id={`admin-movie-format-${format.toLowerCase()}`}
-                      onClick={() => toggleFormat(format)}
-                      className={`rounded-control border px-4 py-2 font-semibold transition-colors duration-150 ${
-                        selected
-                          ? 'border-lamp bg-lamp text-house'
-                          : 'border-seat-line bg-house text-screen hover:border-lamp'
-                      }`}
-                    >
-                      {format}
-                    </button>
-                  )
-                })}
+              <div className="max-sm:col-span-full">
+                <Field id={statusId} label="Trạng thái" required error={formErrors.status}>
+                  <Select name="status"
+                    value={formValues.status}
+                    onChange={(e) => setFormValues((prev) => ({ ...prev, status: e.target.value as MovieStatus }))}
+                  >
+                    {MOVIE_STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
               </div>
-              {formErrors.supportedFormats && (
-                <p id={`${formatsId}-error`} className="mt-1.5 text-caption text-velvet">{formErrors.supportedFormats}</p>
-              )}
-            </fieldset>
-
-            <div className="grid gap-5 md:grid-cols-2">
-              <Field
-                id={posterId}
-                label="Đường dẫn ảnh poster"
-                hint="Để trống nếu chưa có; nếu nhập phải dùng https://."
-                error={formErrors.posterUrl}
+              <fieldset className="max-sm:col-span-full"
+                id={formatsId}
+                tabIndex={-1}
+                aria-invalid={formErrors.supportedFormats ? true : undefined}
+                aria-describedby={formErrors.supportedFormats ? `${formatsId}-error` : undefined}
               >
-                <Input name="posterUrl"
-                  type="url"
-                  value={formValues.posterUrl}
-                  placeholder="https://example.com/posters/movie.jpg"
-                  onChange={(e) => setFormValues((prev) => ({ ...prev, posterUrl: e.target.value }))}
-                />
-              </Field>
-
-              <Field
-                id={backdropId}
-                label="Đường dẫn ảnh nền"
-                hint="Dùng ảnh ngang. Bạn có thể để trống."
-                error={formErrors.backdropUrl}
-              >
-                <Input name="backdropUrl"
-                  type="text"
-                  inputMode="url"
-                  value={formValues.backdropUrl}
-                  placeholder="https://example.com/backdrops/movie.jpg"
-                  onChange={(e) => setFormValues((prev) => ({ ...prev, backdropUrl: e.target.value }))}
-                />
-              </Field>
-
-              <Field
-                id={trailerId}
-                label="Đường dẫn trailer"
-                hint="Để trống nếu chưa có; nếu nhập phải dùng https://."
-                error={formErrors.trailerUrl}
-              >
-                <Input name="trailerUrl"
-                  type="url"
-                  value={formValues.trailerUrl}
-                  placeholder="https://example.com/trailers/movie"
-                  onChange={(e) => setFormValues((prev) => ({ ...prev, trailerUrl: e.target.value }))}
-                />
-              </Field>
+                <legend className="font-semibold text-screen">
+                  Định dạng hỗ trợ
+                  <span aria-hidden="true" className="ml-1 text-velvet">
+                    *
+                  </span>
+                </legend>
+                <div className="mt-1.5 flex flex-wrap gap-3">
+                  {ALL_FORMATS.map((format) => {
+                    const selected = formValues.supportedFormats.includes(format)
+                    return (
+                      <button
+                        key={format}
+                        type="button"
+                        aria-pressed={selected}
+                        id={`admin-movie-format-${format.toLowerCase()}`}
+                        onClick={() => toggleFormat(format)}
+                        className={`rounded-control border px-4 py-2 font-semibold transition-colors duration-150 ${
+                          selected
+                            ? 'border-lamp bg-lamp text-house'
+                            : 'border-seat-line bg-house text-screen hover:border-lamp'
+                        }`}
+                      >
+                        {format}
+                      </button>
+                    )
+                  })}
+                </div>
+                {formErrors.supportedFormats && (
+                  <p id={`${formatsId}-error`} className="mt-1.5 text-caption text-velvet">{formErrors.supportedFormats}</p>
+                )}
+              </fieldset>
             </div>
+            <Field id={synopsisId} label="Tóm tắt phim" error={formErrors.synopsis}>
+              <Textarea name="synopsis" className="block" rows={2} placeholder="Nhập nội dung tóm tắt phim…"
+                value={formValues.synopsis}
+                onChange={(e) => setFormValues((prev) => ({ ...prev, synopsis: e.target.value }))}
+              />
+            </Field>
+          </section>
 
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-aisle pt-4">
-              <Button id="admin-movie-cancel" variant="secondary" disabled={submitting} onClick={() => setEditorMode(null)}>
-                Huỷ
-              </Button>
-              <Button id="admin-movie-save" type="submit" busy={submitting} busyLabel="Đang lưu…">
-                {editorMode === 'create' ? 'Tạo phim' : 'Lưu thay đổi'}
-              </Button>
+          <section className="border-t border-aisle pt-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
+              <h3 className="text-caption font-bold uppercase tracking-wider text-lamp">Hình ảnh và trailer</h3>
+              <span className="text-caption text-dust">Không bắt buộc · Dùng liên kết HTTPS</span>
             </div>
-          </form>
-        </Panel>
+            <div className="grid items-start gap-4 md:grid-cols-[10rem_minmax(0,1fr)_15rem]">
+              <div className="grid min-w-0 gap-2 md:col-start-2 md:row-start-1">
+                <Field id={posterId} label="Đường dẫn ảnh poster" error={formErrors.posterUrl}>
+                  <Input name="posterUrl" type="url" value={formValues.posterUrl}
+                    placeholder="https://example.com/poster.jpg"
+                    onChange={(e) => setFormValues((prev) => ({ ...prev, posterUrl: e.target.value }))} />
+                </Field>
+                <Field id={backdropId} label="Đường dẫn ảnh nền" error={formErrors.backdropUrl}>
+                  <Input name="backdropUrl" inputMode="url" value={formValues.backdropUrl}
+                    placeholder="https://… hoặc /backdrops/…"
+                    onChange={(e) => setFormValues((prev) => ({ ...prev, backdropUrl: e.target.value }))} />
+                </Field>
+                <Field id={trailerId} label="Đường dẫn trailer" error={formErrors.trailerUrl}>
+                  <Input name="trailerUrl" type="url" value={formValues.trailerUrl}
+                    placeholder="https://www.youtube.com/watch?v=…"
+                    onChange={(e) => setFormValues((prev) => ({ ...prev, trailerUrl: e.target.value }))} />
+                </Field>
+              </div>
+              <div className="grid grid-cols-[1fr_1.6fr] items-start gap-3 md:contents">
+                <div className="md:col-start-1 md:row-start-1">
+                  <MovieArtwork label="Poster" poster url={isValidHttpsUrl(formValues.posterUrl) ? formValues.posterUrl.trim() : ''} />
+                </div>
+                <div className="grid gap-3 md:col-start-3 md:row-start-1 md:h-full md:content-between">
+                  <MovieArtwork label="Ảnh nền" url={isValidHttpsUrl(formValues.backdropUrl) || BUNDLED_BACKDROP.test(formValues.backdropUrl.trim()) ? formValues.backdropUrl.trim() : ''} />
+                  {formValues.trailerUrl.trim() && isValidHttpsUrl(formValues.trailerUrl) ? (
+                    <MovieTrailer preview title={formValues.title} trailerUrl={formValues.trailerUrl.trim()} />
+                  ) : (
+                    <Button variant="secondary" disabled>Xem thử trailer</Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+        </FormDialog>
       )}
 
       <Panel compact>
