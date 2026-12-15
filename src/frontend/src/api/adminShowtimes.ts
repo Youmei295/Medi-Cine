@@ -11,7 +11,7 @@ import type {
   ShowtimeStatus,
   ShowtimeUpdate,
 } from '../types/api'
-import { apiRequest, generateIdempotencyKey } from './client'
+import { apiRequest, apiRequestWithMeta, generateIdempotencyKey } from './client'
 
 export interface ListAdminShowtimesParams {
   limit?: number
@@ -26,11 +26,11 @@ export interface ListAdminShowtimesParams {
 const MAX_REF_PAGES = 10
 
 /** Admin showtime list (UC09, operationId: listAdminShowtimes). */
-export function listAdminShowtimesApi(
+export async function listAdminShowtimesApi(
   params: ListAdminShowtimesParams = {},
   signal?: AbortSignal,
-): Promise<CursorPage<Showtime>> {
-  return apiRequest<CursorPage<Showtime>>('/admin/showtimes', {
+): Promise<CursorPage<Showtime> & { serverDate: string | null }> {
+  const { data, serverDate } = await apiRequestWithMeta<CursorPage<Showtime>>('/admin/showtimes', {
     query: {
       limit: params.limit,
       cursor: params.cursor ?? undefined,
@@ -42,6 +42,30 @@ export function listAdminShowtimesApi(
     },
     signal,
   })
+  return { ...data, serverDate }
+}
+
+/** UC08 includes cleaning time. An incomplete schedule must never unlock the layout. */
+export async function countUnfinishedShowtimes(roomId: Id, signal?: AbortSignal): Promise<number | null> {
+  let count = 0
+  let cursor: string | null = null
+  const seen = new Set<string>()
+  do {
+    const page = await listAdminShowtimesApi({ roomId, status: 'ACTIVE', limit: 100, cursor }, signal)
+    const now = Date.parse(page.serverDate ?? '')
+    for (const show of page.items) {
+      if (!show.roomId || !show.status) return null
+      if (show.roomId !== roomId || show.status !== 'ACTIVE') continue
+      const until = Date.parse(show.occupiedUntil)
+      if (!Number.isFinite(now) || !Number.isFinite(until)) return null
+      if (until > now) count++
+    }
+    cursor = page.nextCursor
+    if (cursor === null) break
+    if (!cursor || seen.has(cursor)) return null
+    seen.add(cursor)
+  } while (cursor)
+  return count
 }
 
 /** Admin showtime detail (UC09, operationId: getAdminShowtime). */

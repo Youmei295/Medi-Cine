@@ -465,7 +465,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Số hàng | `id=admin-room-layout-rows; name=rowCount` |  |
 | Số cột | `id=admin-room-layout-columns; name=columnCount` |  |
 | Áp dụng kích thước | `id=admin-room-layout-apply-size` |  |
-| Ghế thường | `id=admin-room-tool-regular` | Seat-map tools. The default tool paints regular seats. |
+| Ghế thường | `id=admin-room-tool-regular` | Default for free rooms. If the room has unfinished active showtimes or its schedule is unknown, only the seat status tool is available. |
 | Ghế VIP | `id=admin-room-tool-vip` |  |
 | Ghế đôi (2 người) | `id=admin-room-tool-sweetbox` |  |
 | Lối đi (xoá ghế) | `id=admin-room-tool-aisle` |  |
