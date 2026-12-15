@@ -357,7 +357,7 @@ Seat types use **shape**, not colour:
 Keyboard: the map is a grid; arrow keys move between seats (roving
 tabindex), Space/Enter toggles, skipping gaps. Minimum target 32 px desktop,
 28 px mobile (map scrolls horizontally inside its frame on small screens,
-rows labels stay pinned).
+row labels scroll with the seats to avoid covering them).
 
 **Implementation status (20/11/2026, D24):** the "Phòng chiếu" seat map is
 built. The two gaps found in Phase 2 are fixed in Phase 3 (user chose to

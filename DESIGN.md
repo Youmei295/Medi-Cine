@@ -351,7 +351,7 @@ outlet holds 60 vh while that happens.
 - Legend: two h2 groups ("Trạng thái ghế", "Loại ghế và giá"); the couple seat
   is drawn wide there too and reads "Ghế đôi (2 người)".
 - Phones: when seats are hidden past an edge of the scroll frame, that side
-  gets a 40 px `house` fade (just inside the pinned row letters) and the zoom
+  gets a 40 px `house` fade. Row letters scroll with the seats to avoid overlap. The zoom
   row reads "Vuốt ngang để xem thêm ghế". The fade is a scroll cue, not
   decoration, so it is the third allowed gradient (brief §3.1).
 - The D24 weaknesses are fixed (Phase 3): the VIP headrest is no longer
