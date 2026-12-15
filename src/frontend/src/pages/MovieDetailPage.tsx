@@ -9,6 +9,7 @@ import MovieReviews, { RatingStars, type ReviewSummary } from './movie-detail/Mo
 import MovieTrailer from './movie-detail/MovieTrailer'
 import { useMovieDetail, type ShowtimeOption } from './movie-detail/useMovieDetail'
 import { usePageTitle } from '../lib/pageTitle'
+import { matchesShowtime, readShowDate, readTimeSlot, TIME_SLOTS } from '../lib/showtimeFilters'
 
 /*
  * Screen 2 — Movie details + showtimes (UC01, brief §4 screen 2).
@@ -122,6 +123,15 @@ function MovieHeader({ movie, summary }: { movie: MovieDetails; summary: ReviewS
 
 function Showtimes({ movie, options, today }: { movie: MovieDetails; options: ShowtimeOption[]; today: string }) {
   const [params, setParams] = useSearchParams()
+  const time = readTimeSlot(params.get('time'))
+  const selectedDate = readShowDate(params.get('date'))
+  const selectedFormats = params.getAll('format').filter((format) => FORMAT_ORDER.some((value) => value === format))
+  const updateTime = (value: string) => setParams((prev) => {
+    const next = new URLSearchParams(prev)
+    if (value) next.set('time', value)
+    else next.delete('time')
+    return next
+  }, { replace: true, preventScrollReset: true })
 
   // Days that still have showtimes, in order (listShowtimes is sorted by start time).
   const days = useMemo(() => {
@@ -133,7 +143,8 @@ function Showtimes({ movie, options, today }: { movie: MovieDetails; options: Sh
     return [...map.entries()].map(([key, list]) => ({ key, list }))
   }, [options])
 
-  const current = days.find((d) => d.key === params.get('date')) ?? days[0]
+  const current = days.find((d) => d.key === selectedDate) ?? (selectedDate ? { key: selectedDate, list: [] as ShowtimeOption[] } : days[0])
+  const matching = current?.list.filter((option) => matchesShowtime(option.showtime, current.key, time, selectedFormats)) ?? []
 
   return (
     <section aria-labelledby="showtimes-h" className={`${WRAP} pb-16 pt-14 sm:pt-20`}>
@@ -184,7 +195,38 @@ function Showtimes({ movie, options, today }: { movie: MovieDetails; options: Sh
             })}
           </ul>
 
-          <DayShowtimes key={current.key} list={current.list} dayLabel={current.key === today ? 'hôm nay' : formatWeekdayDay(current.list[0].showtime.startsAt)} />
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <label htmlFor="showtimes-time" className="text-caption text-dust">Khung giờ</label>
+            <select id="showtimes-time" value={time} onChange={(e) => updateTime(e.target.value)}
+              className="h-11 max-w-full rounded-control border border-seat-line bg-house px-3 text-caption text-screen">
+              <option value="">Tất cả khung giờ</option>
+              {TIME_SLOTS.map((slot) => <option key={slot.value} value={slot.value}>{slot.label}</option>)}
+            </select>
+            {selectedFormats.map((format) => <button key={format} type="button" aria-label={`Bỏ lọc ${format}`}
+              className="min-h-9 rounded-full border border-lamp/30 px-3 text-caption text-lamp"
+              onClick={() => setParams((prev) => {
+                const next = new URLSearchParams(prev)
+                next.delete('format')
+                selectedFormats.filter((value) => value !== format).forEach((value) => next.append('format', value))
+                return next
+              }, { replace: true, preventScrollReset: true })}>{format} <span aria-hidden="true">×</span></button>)}
+            <span role="status" className="text-caption text-dust">{matching.length} suất phù hợp · Giờ Việt Nam</span>
+          </div>
+          {matching.length ? (
+            <DayShowtimes key={current.key} list={matching} dayLabel={current.key === today ? 'hôm nay' : formatWeekdayDay(`${current.key}T12:00:00+07:00`)} />
+          ) : (
+            <div className="mt-6 rounded-panel border border-aisle bg-wall p-5">
+              <p>Không có suất chiếu phù hợp ngày {formatReleaseDate(current.key)}.</p>
+              <p className="mt-2 text-caption text-dust">Chọn ngày khác hoặc bỏ điều kiện khung giờ, định dạng.</p>
+              {(time || selectedFormats.length > 0) && <button type="button" className="mt-3 min-h-11 text-caption text-lamp underline underline-offset-4"
+                onClick={() => setParams((prev) => {
+                  const next = new URLSearchParams(prev)
+                  next.delete('time')
+                  next.delete('format')
+                  return next
+                }, { replace: true, preventScrollReset: true })}>Xóa lọc suất chiếu</button>}
+            </div>
+          )}
 
           <p className="mt-10 max-w-prose text-pretty text-caption text-dust">
             Giá vé tuỳ loại ghế và ngày chiếu, hiện ở bước chọn ghế. Suất đã bắt đầu không còn trong danh sách.

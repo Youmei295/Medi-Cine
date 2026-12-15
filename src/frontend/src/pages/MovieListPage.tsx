@@ -1,58 +1,54 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { MovieDetails } from '../types/api'
-import { listAllMoviesApi, listMoviesApi } from '../api/discovery'
+import { listMoviesApi } from '../api/discovery'
 import PosterTile from '../components/movie/PosterTile'
-import { CursorPagination, Notice } from '../components/ui'
+import MovieFilterMenu from '../components/movie/MovieFilterMenu'
+import MovieScheduleFilter from '../components/movie/MovieScheduleFilter'
+import { CursorPagination } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
+import { filterMovies, sortMovies, type MovieFilters, type MovieSort } from '../lib/movieFilters'
+import { dateKey, formatReleaseDate } from '../lib/format'
+import { matchesShowtime, readShowDate, readTimeSlot, TIME_SLOTS } from '../lib/showtimeFilters'
+import { useCatalogueShowtimes } from './movie-list/useCatalogueShowtimes'
 
-/*
- * Screen 1 — Movie catalogue (UC01, brief §4 screen 1).
- * The tab, search text and genre live in the URL (?status=coming-soon&q=…&genre=…),
- * so the header search can land here and every state has its own URL to screenshot.
- */
-
-type Tab = 'now-showing' | 'coming-soon'
-const TABS: { id: Tab; label: string; status: 'NOW_SHOWING' | 'COMING_SOON' }[] = [
+const TABS = [
   { id: 'now-showing', label: 'Đang chiếu', status: 'NOW_SHOWING' },
   { id: 'coming-soon', label: 'Sắp chiếu', status: 'COMING_SOON' },
-]
-const SEARCH_DELAY_MS = 250
-/** Multiple of the 2 / 3 / 4 / 6 responsive poster grid columns. */
+] as const
 const PAGE_SIZE = 24
-
-interface ListResult {
-  key: string
-  tab: Tab
-  attempt: number
-  status: 'ready' | 'error'
-  items: MovieDetails[]
-  nextCursor: string | null
-  loadMoreError: boolean
-}
+const FILTER_KEYS = ['q', 'genre', 'age', 'format', 'rating', 'sort', 'date', 'time']
+const SORTS: { value: MovieSort; label: string }[] = [
+  { value: 'release', label: 'Ngày khởi chiếu' },
+  { value: 'newest', label: 'Khởi chiếu mới nhất' },
+  { value: 'rating', label: 'Đánh giá cao nhất' },
+  { value: 'az', label: 'Tên phim A–Z' },
+]
 
 export default function MovieListPage() {
   const [params, setParams] = useSearchParams()
   const tab = TABS.find((t) => t.id === params.get('status')) ?? TABS[0]
   const query = params.get('q') ?? ''
-  const genre = params.get('genre') ?? ''
+  const date = readShowDate(params.get('date'))
+  const time = readTimeSlot(params.get('time'))
+  const scheduleActive = Boolean(date || time)
+  const filters: MovieFilters = {
+    query,
+    genres: params.getAll('genre'),
+    ages: params.getAll('age'),
+    formats: params.getAll('format'),
+    rating: ['3', '4', '4.5'].includes(params.get('rating') ?? '') ? Number(params.get('rating')) : 0,
+  }
+  const sort = SORTS.find((s) => s.value === params.get('sort'))?.value ?? 'release'
   usePageTitle(`Phim ${tab.label.toLowerCase()}`)
-
-  const update = useCallback(
-    (changes: Record<string, string>) =>
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          Object.entries(changes).forEach(([key, value]) => (value ? next.set(key, value) : next.delete(key)))
-          return next
-        },
-        { replace: true },
-      ),
-    [setParams],
-  )
-
-  // Typed text is local; it reaches the URL (and the API) after a short pause.
-  // A new ?q= from elsewhere (the header search) replaces the typed text.
+  const update = useCallback((key: string, values: string[]) => {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.delete(key)
+      values.filter(Boolean).forEach((value) => next.append(key, value))
+      return next
+    }, { replace: true })
+  }, [setParams])
   const [text, setText] = useState(query)
   const [seenQuery, setSeenQuery] = useState(query)
   if (query !== seenQuery) {
@@ -61,312 +57,190 @@ export default function MovieListPage() {
   }
   useEffect(() => {
     if (text.trim() === query) return
-    const timer = setTimeout(() => update({ q: text.trim() }), SEARCH_DELAY_MS)
+    const timer = setTimeout(() => update('q', [text.trim()]), 250)
     return () => clearTimeout(timer)
   }, [text, query, update])
 
-  // "Thử lại" after a failed load starts a new attempt of both requests below.
   const [attempt, setAttempt] = useState(0)
-
-  // Every movie of the tab: genre options across cursor pages.
-  const [tabResult, setTabResult] = useState<{ status: string; list: MovieDetails[] } | null>(null)
+  const schedule = useCatalogueShowtimes(scheduleActive, date, attempt)
+  const [result, setResult] = useState<{ status: string; attempt: number; movies: MovieDetails[] | null } | null>(null)
   useEffect(() => {
-    let alive = true
     const controller = new AbortController()
-    listAllMoviesApi({ status: tab.status }, controller.signal)
-      .then((list) => {
-        if (alive) setTabResult({ status: tab.status, list: list as MovieDetails[] })
-      })
-      .catch(() => undefined) // the list request below reports the failure
-    return () => {
-      alive = false
-      controller.abort()
+    // Read every cursor page before filtering/counting: no first-page-only results or silent cap.
+    async function load() {
+      const movies = new Map<string, MovieDetails>()
+      const cursors = new Set<string>()
+      let cursor: string | null = null
+      do {
+        const page = await listMoviesApi({ status: tab.status, limit: 100, cursor }, controller.signal)
+        page.items.forEach((movie) => movies.set(movie.id, movie))
+        cursor = page.nextCursor
+        if (cursor && cursors.has(cursor)) throw new Error('Repeated catalogue cursor')
+        if (cursor) cursors.add(cursor)
+      } while (cursor)
+      if (!controller.signal.aborted) setResult({ status: tab.status, attempt, movies: [...movies.values()] })
     }
+    load().catch(() => {
+      if (!controller.signal.aborted) setResult({ status: tab.status, attempt, movies: null })
+    })
+    return () => controller.abort()
   }, [tab.status, attempt])
-  const tabMovies = tabResult?.status === tab.status ? tabResult.list : null
+  const current = result?.status === tab.status && result.attempt === attempt ? result : null
+  const allMovies = current?.movies ?? []
+  const failed = current?.movies === null || schedule.failed
+  const loading = !current || schedule.loading
+  // Date, time and format must all match the SAME actual showtime.
+  const scheduled = schedule.items.filter((showtime) => matchesShowtime(showtime, date, time))
+  const matchingMovies = (selection: MovieFilters) => {
+    const candidates = scheduleActive
+      ? allMovies.filter((movie) => scheduled.some((showtime) => showtime.movieId === movie.id &&
+          (!selection.formats.length || selection.formats.includes(showtime.format))))
+      : allMovies
+    return filterMovies(candidates, selection)
+  }
+  const matches = sortMovies(matchingMovies(filters), sort, tab.status)
+  // Reset the visible page synchronously whenever URL state or the dataset changes.
+  const pageKey = `${params.toString()}|${tab.status}|${attempt}`
+  const [pagination, setPagination] = useState({ key: pageKey, limit: PAGE_SIZE })
+  if (pagination.key !== pageKey) setPagination({ key: pageKey, limit: PAGE_SIZE })
+  const limit = pagination.key === pageKey ? pagination.limit : PAGE_SIZE
+  const movies = matches.slice(0, limit)
+  const options = {
+    genre: [...new Set(allMovies.flatMap((m) => m.genres))].sort((a, b) => a.localeCompare(b, 'vi')),
+    age: [...new Set(allMovies.map((m) => m.ageRating))].sort(),
+    format: [...new Set(allMovies.flatMap((m) => m.supportedFormats))].sort(),
+  }
+  const filtered = Boolean(query || filters.genres.length || filters.ages.length || filters.formats.length || filters.rating || scheduleActive)
+  const clear = () => {
+    setText('')
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      FILTER_KEYS.forEach((key) => next.delete(key))
+      return next
+    }, { replace: true })
+  }
+  const groups = [
+    { key: 'genre', label: 'Thể loại', values: filters.genres, options: options.genre, field: 'genres' },
+    { key: 'age', label: 'Phân loại tuổi', values: filters.ages, options: options.age, field: 'ages' },
+    { key: 'format', label: 'Định dạng', values: filters.formats, options: options.format, field: 'formats' },
+  ] as const
 
-  const requestKey = `${tab.id}|${query}|${genre}|${attempt}`
-  const loadMoreControllerRef = useRef<AbortController | null>(null)
-
-  // The list itself, filtered and cursor-paginated by the API (listMovies: status, search, genre, limit, cursor).
-  // While a new search loads, the previous result of the same tab stays on screen.
-  const [result, setResult] = useState<ListResult | null>(null)
-  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null)
-
-  useEffect(() => {
-    let alive = true
-    const controller = new AbortController()
-    loadMoreControllerRef.current?.abort()
-    loadMoreControllerRef.current = null
-
-    listMoviesApi(
-      {
-        status: tab.status,
-        search: query || undefined,
-        genre: genre || undefined,
-        limit: PAGE_SIZE,
-      },
-      controller.signal,
-    )
-      .then((page) => {
-        if (!alive) return
-        setResult({
-          key: requestKey,
-          tab: tab.id,
-          attempt,
-          status: 'ready',
-          items: page.items as MovieDetails[],
-          nextCursor: page.nextCursor,
-          loadMoreError: false,
-        })
-      })
-      .catch(() => {
-        if (!alive) return
-        setResult({
-          key: requestKey,
-          tab: tab.id,
-          attempt,
-          status: 'error',
-          items: [],
-          nextCursor: null,
-          loadMoreError: false,
-        })
-      })
-
-    return () => {
-      alive = false
-      controller.abort()
-      loadMoreControllerRef.current?.abort()
-    }
-  }, [tab.status, tab.id, query, genre, attempt, requestKey])
-
-  const shown = result?.tab === tab.id && result.attempt === attempt ? result : null
-  const isCurrentKey = shown?.key === requestKey
-  const failed = shown?.status === 'error'
-  const movies = shown && shown.status === 'ready' ? shown.items : null
-  const nextCursor = isCurrentKey && shown.status === 'ready' ? shown.nextCursor : null
-  const loadMoreError = isCurrentKey && shown.status === 'ready' && shown.loadMoreError
-  const loadingMore = loadingMoreKey === requestKey
-
-  const handleLoadMore = useCallback(() => {
-    if (!nextCursor || loadingMoreKey === requestKey) return
-    loadMoreControllerRef.current?.abort()
-    const controller = new AbortController()
-    loadMoreControllerRef.current = controller
-    const activeKey = requestKey
-    setLoadingMoreKey(activeKey)
-
-    listMoviesApi(
-      {
-        status: tab.status,
-        search: query || undefined,
-        genre: genre || undefined,
-        limit: PAGE_SIZE,
-        cursor: nextCursor,
-      },
-      controller.signal,
-    )
-      .then((page) => {
-        if (controller.signal.aborted) return
-        setResult((prev) => {
-          if (!prev || prev.key !== activeKey || prev.status !== 'ready') return prev
-          const seen = new Set(prev.items.map((m) => m.id))
-          const appended = (page.items as MovieDetails[]).filter((m) => !seen.has(m.id))
-          return {
-            ...prev,
-            items: [...prev.items, ...appended],
-            nextCursor: page.nextCursor,
-            loadMoreError: false,
-          }
-        })
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return
-        setResult((prev) =>
-          prev && prev.key === activeKey && prev.status === 'ready' ? { ...prev, loadMoreError: true } : prev,
-        )
-      })
-      .finally(() => {
-        setLoadingMoreKey((prev) => (prev === activeKey ? null : prev))
-      })
-  }, [nextCursor, loadingMoreKey, requestKey, tab.status, query, genre])
-
-  const genres = useMemo(() => {
-    const set = new Set<string>()
-    for (const m of tabMovies ?? []) {
-      for (const g of m.genres) set.add(g)
-    }
-    for (const m of movies ?? []) {
-      for (const g of m.genres) set.add(g)
-    }
-    if (genre) set.add(genre)
-    return [...set].sort((a, b) => a.localeCompare(b, 'vi'))
-  }, [tabMovies, movies, genre])
-
-  const filtered = query !== '' || genre !== ''
-  const searchId = 'movies-search'
-  const genreId = 'movies-genre'
+  const chips = [
+    ...groups.flatMap((group) => group.values.map((value) => ({
+      key: `${group.key}:${value}`, label: value,
+      remove: () => update(group.key, group.values.filter((v) => v !== value)),
+    }))),
+    ...(filters.rating ? [{ key: 'rating', label: `Từ ${filters.rating}/5 sao`, remove: () => update('rating', []) }] : []),
+    ...(query ? [{ key: 'q', label: `“${query}”`, remove: () => { setText(''); update('q', []) } }] : []),
+    ...(date ? [{ key: 'date', label: `Ngày ${formatReleaseDate(date)}`, remove: () => update('date', []) }] : []),
+    ...(time ? [{ key: 'time', label: TIME_SLOTS.find((slot) => slot.value === time)!.label, remove: () => update('time', []) }] : []),
+  ]
 
   return (
-    <div className="mx-auto w-full max-w-content px-4 py-10 sm:px-6 sm:py-14">
-      <h1 className="display-wide text-step-4 font-extrabold sm:text-step-5">Phim</h1>
-
-      <div className="mt-8 flex flex-wrap items-end gap-x-8 gap-y-5">
-        {/* Two views of one list; links so each tab has its own URL. */}
-        <nav aria-label="Trạng thái phim" className="flex rounded-control border border-seat-line p-1">
-          {TABS.map((t) => {
-            const current = t.id === tab.id
-            const to = new URLSearchParams(params)
-            if (t.id === 'now-showing') to.delete('status')
-            else to.set('status', t.id)
-            to.delete('genre') // genres differ between the two tabs
-            return (
-              <Link
-                id={`movies-tab-${t.id}`}
-                key={t.id}
-                to={{ search: to.toString() }}
-                replace
-                aria-current={current ? 'page' : undefined}
-                className={`rounded-[6px] px-4 py-2 font-semibold transition-colors duration-150 ${
-                  current ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
-                }`}
-              >
-                {t.label}
-              </Link>
-            )
-          })}
-        </nav>
-
-        <form role="search" onSubmit={(e) => e.preventDefault()} className="flex flex-1 flex-wrap items-end gap-4">
-          <div className="min-w-56 flex-1 sm:max-w-80">
-            <label htmlFor={searchId} className="block text-caption text-dust">
-              Tên phim
-            </label>
-            <input
-              id={searchId}
-              name="search"
-              type="search"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Ví dụ: Godzilla"
-              autoComplete="off"
-              maxLength={200} // listMovies `search` maxLength (openapi)
-              className="mt-1 h-11 w-full rounded-control border border-seat-line bg-wall px-3 text-screen placeholder:text-dust"
-            />
-          </div>
-          <div className="min-w-44">
-            <label htmlFor={genreId} className="block text-caption text-dust">
-              Thể loại
-            </label>
-            <select
-              id={genreId}
-              name="genre"
-              value={genre}
-              onChange={(e) => update({ genre: e.target.value })}
-              className="mt-1 h-11 w-full rounded-control border border-seat-line bg-wall px-3 text-screen"
-            >
-              <option value="">Tất cả thể loại</option>
-              {genres.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
+    <div className="mx-auto w-full max-w-content px-4 py-8 sm:px-6 sm:py-12">
+      <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+        <div>
+          <p className="mb-3 text-caption font-semibold tracking-[.18em] text-lamp uppercase">Khám phá điện ảnh</p>
+          <h1 className="display-wide text-step-4 font-extrabold sm:text-step-5">Chọn phim cho bạn.</h1>
+          <p className="mt-3 text-caption text-dust sm:text-step-0">Một câu chuyện hay đang chờ trên màn ảnh lớn.</p>
+        </div>
+        <form role="search" onSubmit={(e) => e.preventDefault()} className="w-full sm:max-w-72">
+          <label htmlFor="movies-search" className="sr-only">Tên phim</label>
+          <div className="relative">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" className="pointer-events-none absolute top-3.5 left-4 text-dust"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>
+            <input id="movies-search" type="search" value={text} onChange={(e) => setText(e.target.value)}
+              placeholder="Tìm phim bạn muốn xem…" autoComplete="off" maxLength={200}
+              className="h-11 w-full rounded-full border border-seat-line bg-wall/40 pr-4 pl-11 text-caption text-screen placeholder:text-dust" />
           </div>
         </form>
       </div>
-
-      <section aria-labelledby="result-h" className="mt-10">
-        <h2 id="result-h" className="text-dust">
-          <span role="status">
-            {failed
-              ? 'Không tải được danh sách phim'
-              : movies === null
-                ? 'Đang tải danh sách phim…'
-                : nextCursor !== null
-                  ? filtered
-                    ? `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc (còn thêm)`
-                    : `Đang hiện ${movies.length} phim ${tab.label.toLowerCase()} (còn thêm)`
-                  : filtered
-                    ? `${movies.length} phim ${tab.label.toLowerCase()} khớp bộ lọc`
-                    : `${movies.length} phim ${tab.label.toLowerCase()}`}
-          </span>
-        </h2>
-
-        {failed ? (
-          <LoadError onRetry={() => setAttempt((n) => n + 1)} />
-        ) : movies === null ? (
-          <GridSkeleton />
-        ) : movies.length === 0 ? (
-          <EmptyResult
-            query={query}
-            genre={genre}
-            tabLabel={tab.label.toLowerCase()}
-            onClear={() => {
-              setText('')
-              update({ q: '', genre: '' })
-            }}
-          />
-        ) : (
-          <>
-            <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-              {movies.map((movie) => (
-                <li key={movie.id}>
-                  <PosterTile movie={movie} comingSoon={tab.id === 'coming-soon'} />
-                </li>
-              ))}
-            </ul>
-            {loadMoreError && (
-              <div className="mt-6 max-w-prose">
-                <Notice tone="error" title="Không tải thêm được phim">
-                  Máy chủ chưa phản hồi cho trang tiếp theo. Bạn có thể bấm Tải thêm để thử lại.
-                </Notice>
-              </div>
-            )}
-            <CursorPagination buttonId="movies-load-more" hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
-          </>
-        )}
+      <nav aria-label="Trạng thái phim" className="mt-7 flex gap-7 border-b border-aisle sm:mt-10">
+        {TABS.map((t) => {
+          const to = new URLSearchParams(params)
+          if (t.id === 'now-showing') to.delete('status')
+          else to.set('status', t.id)
+          return <Link key={t.id} id={`movies-tab-${t.id}`} to={{ search: to.toString() }} replace
+            aria-current={t.id === tab.id ? 'page' : undefined}
+            className={`-mb-px border-b-2 pt-1 pb-4 text-step-0 font-semibold transition-colors ${t.id === tab.id ? 'border-lamp text-screen' : 'border-transparent text-dust hover:text-screen'}`}>
+            {t.label}
+          </Link>
+        })}
+      </nav>
+      <div aria-label="Bộ lọc phim" className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+          {groups.map((group, index) => {
+            const values = [...new Set([...group.options, ...group.values])]
+            return <MovieFilterMenu key={group.key} label={group.label} count={group.values.length} alignEnd={index === 1}>
+              <fieldset disabled={loading || failed}>
+                <legend className="sr-only">{group.label}</legend>
+                <div className="flex max-h-64 flex-col overflow-y-auto">
+                  {values.map((value) => {
+                    const count = loading || failed ? '…' : matchingMovies({ ...filters, [group.field]: [value] }).length
+                    return <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 text-caption hover:bg-house/60">
+                      <input type="checkbox" checked={group.values.includes(value)}
+                        onChange={(e) => update(group.key, e.target.checked ? [...group.values, value] : group.values.filter((v) => v !== value))}
+                        className="h-4 w-4 shrink-0 accent-lamp" />
+                      <span className="flex min-w-0 flex-1 items-center justify-between gap-3"><span className="break-words">{value}</span><span className="tabular text-dust">({count})</span></span>
+                    </label>
+                  })}
+                  {values.length === 0 && <p className="px-2 py-3 text-caption text-dust">{current ? 'Chưa có dữ liệu' : 'Đang tải…'}</p>}
+                </div>
+              </fieldset>
+            </MovieFilterMenu>
+          })}
+          <MovieScheduleFilter date={date} time={time} update={update} />
+          <div className="min-w-0">
+            <label htmlFor="movies-rating" className="sr-only">Đánh giá nội bộ</label>
+            <select id="movies-rating" value={filters.rating || ''} onChange={(e) => update('rating', [e.target.value])}
+              className={`h-11 w-full rounded-control border bg-house px-3 text-caption ${filters.rating ? 'border-lamp/60 text-lamp' : 'border-seat-line text-screen'}`}>
+              <option value="">Đánh giá</option>
+              {[3, 4, 4.5].map((n) => <option key={n} value={n}>Từ {n}/5 sao</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 lg:justify-end">
+          <label htmlFor="movies-sort" className="shrink-0 text-caption text-dust">Sắp xếp</label>
+          <select id="movies-sort" value={sort} onChange={(e) => update('sort', [e.target.value])}
+            className="h-11 min-w-0 rounded-control border border-transparent bg-house pr-2 pl-1 text-caption text-screen">
+            {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </select>
+        </div>
+      </div>
+      {(chips.length > 0 || sort !== 'release') && <div aria-label="Bộ lọc đang áp dụng" className="mt-4 flex flex-wrap items-center gap-2">
+        {chips.map((chip) => <button key={chip.key} type="button" onClick={chip.remove} aria-label={`Bỏ lọc ${chip.label}`}
+          className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-full border border-lamp/25 bg-lamp/5 px-3 py-1 text-caption text-lamp hover:bg-lamp/10">
+          <span className="truncate">{chip.label}</span><span aria-hidden="true" className="text-step-0">×</span>
+        </button>)}
+        <button type="button" id="movies-clear-filters" onClick={clear}
+          className="min-h-9 px-2 text-caption text-dust underline underline-offset-4 hover:text-screen">Xóa lọc</button>
+      </div>}
+      <section aria-labelledby="result-h" className="mt-7 border-t border-aisle pt-5" aria-busy={loading}>
+        <h2 id="result-h" className="text-caption text-dust"><span role="status">
+          {failed ? schedule.failed ? 'Không tải được lịch chiếu để lọc phim' : 'Không tải được danh sách phim' : loading ? 'Đang tải danh sách phim…' :
+            `${matches.length} phim ${tab.label.toLowerCase()}${filtered ? ' khớp bộ lọc' : ''} · Đang hiện ${movies.length}`}
+        </span></h2>
+        {failed ? <LoadError onRetry={() => setAttempt((n) => n + 1)} /> : loading ? <GridSkeleton /> : movies.length === 0 ? (
+          <div className="mt-6 rounded-panel border border-aisle bg-wall p-6">
+            <p className="text-step-1 font-semibold">{filtered ? 'Không tìm thấy phim khớp bộ lọc.' : `Hiện chưa có phim ${tab.label.toLowerCase()}.`}</p>
+            {filtered && <p className="mt-2 text-dust">Thử từ khóa khác, bỏ bớt điều kiện hoặc bấm Xóa lọc.</p>}
+          </div>
+        ) : <>
+          <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            {movies.map((movie) => {
+              const detailParams = new URLSearchParams()
+              if (scheduleActive) {
+                const first = scheduled.find((showtime) => showtime.movieId === movie.id && (!filters.formats.length || filters.formats.includes(showtime.format)))
+                if (first) detailParams.set('date', date || dateKey(first.startsAt))
+                if (time) detailParams.set('time', time)
+                filters.formats.forEach((format) => detailParams.append('format', format))
+              }
+              return <li key={movie.id}><PosterTile movie={movie} comingSoon={tab.id === 'coming-soon'} detailsSearch={detailParams.toString()} /></li>
+            })}
+          </ul>
+          <CursorPagination buttonId="movies-load-more" hasMore={movies.length < matches.length} loading={false}
+            onLoadMore={() => setPagination({ key: pageKey, limit: limit + PAGE_SIZE })} />
+        </>}
       </section>
-    </div>
-  )
-}
-
-/** UC01 alt 1.2.2.1: say what was searched, offer to clear the filters (brief §6). */
-function EmptyResult({
-  query,
-  genre,
-  tabLabel,
-  onClear,
-}: {
-  query: string
-  genre: string
-  tabLabel: string
-  onClear: () => void
-}) {
-  const parts = [query && `có tên chứa “${query}”`, genre && `thuộc thể loại ${genre}`].filter(Boolean).join(' và ')
-  return (
-    <div className="mt-6 max-w-prose rounded-panel border border-aisle bg-wall p-6">
-      {/* A pasted link has no spaces: let it break anywhere rather than widen the page. */}
-      <p className="text-step-1 font-semibold [overflow-wrap:anywhere]">
-        {parts ? `Không tìm thấy phim ${tabLabel} nào ${parts}.` : `Hiện chưa có phim ${tabLabel}.`}
-      </p>
-      {parts ? (
-        <>
-          <p className="mt-2 text-dust">Thử từ khoá ngắn hơn hoặc chọn thể loại khác.</p>
-          <button
-            type="button"
-            id="movies-clear-filters"
-            onClick={onClear}
-            className="mt-5 rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985]"
-          >
-            Xoá bộ lọc
-          </button>
-        </>
-      ) : (
-        <Link to="/" className="mt-4 inline-block text-screen underline decoration-lamp underline-offset-4">
-          Về trang chủ
-        </Link>
-      )}
     </div>
   )
 }
