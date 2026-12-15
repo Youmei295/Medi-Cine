@@ -162,6 +162,7 @@ export default function MovieReviews({
           )}
           {list.status === 'ready' && list.items.length === 0 && (
             <EmptyState
+              illustration="reviews"
               headingLevel={3}
               title="Chưa có đánh giá nào"
               description="Khách đã xem phim tại rạp có thể là người đầu tiên chấm điểm."

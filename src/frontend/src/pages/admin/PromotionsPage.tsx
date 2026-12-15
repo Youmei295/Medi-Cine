@@ -103,7 +103,7 @@ export default function PromotionsPage() {
       failed ? <ErrorState title="Chưa tải được khuyến mãi" description="Kiểm tra kết nối rồi bấm &quot;Thử lại&quot; để tải lại danh sách." onRetry={reload} /> :
       !rows ? <LoadingSkeleton label="Đang tải khuyến mãi" /> :
       rows.length ? <DataTable columns={columns} rows={rows} rowKey={(row) => row.id} dataRowKey={(row) => row.code} caption="Danh sách mã khuyến mãi" /> :
-      <EmptyState title="Chưa có mã khuyến mãi" description="Chọn Tạo mã để thiết lập chương trình đầu tiên." />}
+      <EmptyState illustration="promotion" title="Chưa có mã khuyến mãi" description="Chọn Tạo mã để thiết lập chương trình đầu tiên." />}
     <ConfirmDialog confirmId="promotion-deactivate-confirm" cancelId="promotion-deactivate-cancel" open={!!stop} title={'Ngừng mã ' + (stop?.row.code ?? '') + '?'} busy={busy}
       description={<><p>Các đơn đã dùng mã giữ nguyên. Đơn mới sẽ không thể áp dụng mã này.</p>
         {stop && feedback?.error && <p role="alert" className="mt-2">{feedback.text}</p>}</>}

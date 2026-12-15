@@ -763,6 +763,7 @@ export default function RoomLayoutEditor() {
         />
       ) : rooms.length === 0 ? (
         <EmptyState
+          illustration="seats"
           title="Chưa có phòng chiếu nào"
           description="Tạo phòng chiếu đầu tiên để bắt đầu thiết kế sơ đồ ghế và xếp lịch chiếu."
           action={<Button id="admin-room-create-empty" onClick={() => setShowCreate(true)}>Thêm phòng chiếu mới</Button>}

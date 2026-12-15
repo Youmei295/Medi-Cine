@@ -928,6 +928,7 @@ export default function MovieManagementPage() {
         />
       ) : filteredItems.length === 0 ? (
         <EmptyState
+          illustration={hasFilters ? 'search' : 'film'}
           title={hasFilters ? 'Không tìm thấy phim khớp bộ lọc' : 'Chưa có phim nào trong danh mục'}
           description={
             hasFilters

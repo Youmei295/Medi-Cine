@@ -469,6 +469,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
 
         {tickets.length === 0 ? (
           <EmptyState
+            illustration="tickets"
             title="Chưa có vé nào được hiển thị"
             description="Đơn đặt vé chưa có vé điện tử nào trong danh sách. Bạn có thể làm mới lại để kiểm tra."
             action={<Button onClick={reload}>Làm mới</Button>}

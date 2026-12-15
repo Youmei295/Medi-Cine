@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import type { MovieDetails } from '../types/api'
 import { listAllMoviesApi, listMoviesApi } from '../api/discovery'
 import PosterTile from '../components/movie/PosterTile'
-import { CursorPagination, Notice } from '../components/ui'
+import { CursorPagination, EmptyIllustration, Notice } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 
 /*
@@ -345,28 +345,31 @@ function EmptyResult({
 }) {
   const parts = [query && `có tên chứa “${query}”`, genre && `thuộc thể loại ${genre}`].filter(Boolean).join(' và ')
   return (
-    <div className="mt-6 max-w-prose rounded-panel border border-aisle bg-wall p-6">
-      {/* A pasted link has no spaces: let it break anywhere rather than widen the page. */}
-      <p className="text-step-1 font-semibold [overflow-wrap:anywhere]">
-        {parts ? `Không tìm thấy phim ${tabLabel} nào ${parts}.` : `Hiện chưa có phim ${tabLabel}.`}
-      </p>
-      {parts ? (
-        <>
-          <p className="mt-2 text-dust">Thử từ khoá ngắn hơn hoặc chọn thể loại khác.</p>
-          <button
-            type="button"
-            id="movies-clear-filters"
-            onClick={onClear}
-            className="mt-5 rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985]"
-          >
-            Xoá bộ lọc
-          </button>
-        </>
-      ) : (
-        <Link to="/" className="mt-4 inline-block text-screen underline decoration-lamp underline-offset-4">
-          Về trang chủ
-        </Link>
-      )}
+    <div className="mt-6 flex max-w-2xl flex-col gap-5 rounded-panel border border-aisle bg-wall p-6 inset-shadow-edge sm:flex-row sm:items-center sm:gap-7">
+      <EmptyIllustration kind={parts ? 'search' : 'film'} />
+      <div className="min-w-0">
+        {/* A pasted link has no spaces: let it break anywhere rather than widen the page. */}
+        <p className="text-step-1 font-semibold [overflow-wrap:anywhere]">
+          {parts ? `Không tìm thấy phim ${tabLabel} nào ${parts}.` : `Hiện chưa có phim ${tabLabel}.`}
+        </p>
+        {parts ? (
+          <>
+            <p className="mt-2 text-dust">Thử từ khoá ngắn hơn hoặc chọn thể loại khác.</p>
+            <button
+              type="button"
+              id="movies-clear-filters"
+              onClick={onClear}
+              className="mt-5 rounded-control bg-lamp px-5 py-3 font-semibold text-house transition-transform duration-150 ease-(--ease-enter) active:scale-[.985]"
+            >
+              Xoá bộ lọc
+            </button>
+          </>
+        ) : (
+          <Link to="/" className="mt-4 inline-block text-screen underline decoration-lamp underline-offset-4">
+            Về trang chủ
+          </Link>
+        )}
+      </div>
     </div>
   )
 }

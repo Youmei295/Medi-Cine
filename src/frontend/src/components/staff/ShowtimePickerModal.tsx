@@ -258,6 +258,7 @@ export function ShowtimePickerModal({
           />
         ) : showtimes.length === 0 ? (
           <EmptyState
+            illustration="schedule"
             title="Không có suất chiếu phù hợp"
             description={
               hasFilters

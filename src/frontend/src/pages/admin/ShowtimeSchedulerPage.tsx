@@ -1027,6 +1027,7 @@ export default function ShowtimeSchedulerPage() {
         />
       ) : showtimes.length === 0 ? (
         <EmptyState
+          illustration={hasFilters ? 'search' : 'schedule'}
           title={hasFilters ? 'Không có suất chiếu khớp bộ lọc' : 'Chưa có suất chiếu nào'}
           description={
             hasFilters
