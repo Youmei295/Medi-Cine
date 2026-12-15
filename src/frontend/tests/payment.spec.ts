@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { Booking, Payment } from '../src/types/api'
+import { bookingCode } from '../src/lib/format'
 import { renderCheckout } from '../../../mock-payment-gateway/src/checkout.js'
 
 const bookingId = 'bkg_payment_ui_01'
@@ -103,7 +104,7 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
     return fulfill({ code: 'UNEXPECTED_TEST_REQUEST', path }, 500)
   })
   await page.goto(`/bookings/${bookingId}`)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(options.foreign ? 'Không tìm thấy đơn đặt vé' : bookingId)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(options.foreign ? 'Không tìm thấy đơn đặt vé' : bookingCode(bookingId))
   return { booking, payment, posts, checkoutLoads: () => checkoutLoads, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' }, stallBooking: () => { bookingStalled = true }, next: (r: Result) => { nextResult = r } }
 }
 

@@ -81,11 +81,11 @@ export default function PromotionsPage() {
     { key: 'period', header: 'Hiệu lực', render: (p) => <>{formatDate(p.startsAt)} {formatTime(p.startsAt)}<p>đến {formatDate(p.endsAt)} {formatTime(p.endsAt)}</p></> },
     { key: 'scope', header: 'Điều kiện', render: scopeSummary },
     { key: 'status', header: 'Trạng thái', nowrap: true, render: (p) => (
-      <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} labelOverride={p.active ? 'Hoạt động' : 'Ngừng'} className="whitespace-nowrap" />
+      <StatusBadge status={p.active ? 'ACTIVE' : 'INACTIVE'} className="whitespace-nowrap" />
     ) },
     { key: 'actions', header: 'Thao tác', nowrap: true, render: (p) => <div className="flex gap-2">
-      <Button data-row-action="edit" variant="secondary" size="sm" aria-label={'Sửa mã ' + p.code} onClick={() => { setEditor(p); setFeedback(null) }}>Sửa</Button>
-      {p.active && <Button data-row-action="deactivate" variant="ghost" size="sm" aria-label={'Ngừng mã ' + p.code} onClick={() => {
+      <Button data-row-action="edit" variant="secondary" size="sm" aria-label={'Chỉnh sửa mã ' + p.code} onClick={() => { setEditor(p); setFeedback(null) }}>Chỉnh sửa</Button>
+      {p.active && <Button data-row-action="deactivate" variant="danger" size="sm" aria-label={'Ngừng mã ' + p.code} onClick={() => {
         setFeedback(null)
         setStop({ row: p, key: generateIdempotencyKey('promo_stop') })
       }}>Ngừng</Button>}
@@ -107,6 +107,6 @@ export default function PromotionsPage() {
     <ConfirmDialog confirmId="promotion-deactivate-confirm" cancelId="promotion-deactivate-cancel" open={!!stop} title={'Ngừng mã ' + (stop?.row.code ?? '') + '?'} busy={busy}
       description={<><p>Các đơn đã dùng mã giữ nguyên. Đơn mới sẽ không thể áp dụng mã này.</p>
         {stop && feedback?.error && <p role="alert" className="mt-2">{feedback.text}</p>}</>}
-      confirmLabel="Ngừng mã" onCancel={() => { setStop(null); setFeedback(null) }} onConfirm={deactivate} />
+      confirmLabel="Ngừng mã" confirmVariant="danger" onCancel={() => { setStop(null); setFeedback(null) }} onConfirm={deactivate} />
   </section>
 }

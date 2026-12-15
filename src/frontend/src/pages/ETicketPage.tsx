@@ -16,7 +16,7 @@ import {
   StatusBadge,
 } from '../components/ui'
 import { apiErrorSentence, getApiErrorMessage } from '../lib/apiErrorMessages'
-import { formatDate, formatTime, formatVnd } from '../lib/format'
+import { bookingCode, formatDate, formatTime, formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
@@ -38,11 +38,6 @@ type SingleTicketState =
   | { kind: 'unauthenticated' }
   | { kind: 'forbidden' }
   | { kind: 'error'; message: string }
-
-function shortCode(id: string): string {
-  const head = id.split('-')[0] || id
-  return head.slice(0, 8).toUpperCase()
-}
 
 function formatDurationDelta(absMs: number): string {
   const totalMinutes = Math.floor(absMs / 60000)
@@ -330,7 +325,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
     stickyState === null
       ? null
       : stickyState.kind === 'ready'
-        ? `Vé điện tử (${shortCode(bookingId)})`
+        ? `Vé điện tử (${bookingCode(bookingId)})`
         : stickyState.kind === 'pending'
           ? 'Đang phát hành vé điện tử'
           : stickyState.kind === 'unpaid'
@@ -451,7 +446,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
                 Chi tiết đơn đặt vé
               </Link>
               <span aria-hidden="true">/</span>
-              <span className="tabular text-screen">Đơn {shortCode(bookingId)}</span>
+              <span className="tabular text-screen">Đơn {bookingCode(bookingId)}</span>
             </nav>
 
             <h1 className="display-wide pt-2 text-step-3 font-bold text-screen sm:text-step-4">
@@ -709,7 +704,7 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
               to={`/bookings/${encodeURIComponent(ticket.bookingId)}/tickets`}
               className="inline-flex min-h-6 items-center hover:text-screen hover:underline"
             >
-              Đơn {shortCode(ticket.bookingId)}
+              Đơn {bookingCode(ticket.bookingId)}
             </Link>
             <span aria-hidden="true">/</span>
             <Link
@@ -782,7 +777,7 @@ function PendingIssuancePanel({
     <Panel className="animate-panel-in max-w-2xl space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge status="SUCCESS" />
-        <span className="tabular text-caption text-dust">Mã đơn {bookingId}</span>
+        <span className="tabular text-caption text-dust">Mã đơn {bookingCode(bookingId)}</span>
       </div>
 
       <div className="space-y-2">
@@ -859,7 +854,7 @@ function UnpaidBookingView({ bookingId, booking }: { bookingId: string; booking:
         {booking && (
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={booking.status} />
-            <span className="tabular text-caption text-dust">Mã đơn {booking.id}</span>
+            <span className="tabular text-caption text-dust">Mã đơn {bookingCode(booking.id)}</span>
           </div>
         )}
 

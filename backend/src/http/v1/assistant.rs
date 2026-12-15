@@ -30,7 +30,9 @@ use crate::{
 };
 
 const MAX_CATALOGUE_MOVIES: i64 = 100;
-const MAX_CATALOGUE_SHOWTIMES: i64 = 80;
+// Each showtime costs about 100 prompt tokens (two UUIDs). The development Groq key allows
+// 8,000 tokens per minute, so the nearest 16 showtimes keep a question near 3,100 tokens.
+const MAX_CATALOGUE_SHOWTIMES: i64 = 16;
 const RATE_LIMIT_WINDOW_SECONDS: i64 = 60;
 
 /// Read-only data boundary for UC17 catalogue grounding and feature flag lookup.

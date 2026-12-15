@@ -90,6 +90,11 @@ function vietnamTimeInput(iso: string): string {
   return `${hour}:${minute}`
 }
 
+/** A showtime that has finished but the backend still lists as ACTIVE (it never marks it COMPLETED). */
+function hasEnded(s: Showtime): boolean {
+  return s.status === 'ACTIVE' && Date.parse(s.endsAt) <= Date.now()
+}
+
 function defaultTomorrowDate(): string {
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
   return dateKey(tomorrow)
@@ -166,7 +171,8 @@ export default function ShowtimeSchedulerPage() {
 
   // Server-side filters
   const [roomFilter, setRoomFilter] = useState('')
-  const [dateFilter, setDateFilter] = useState('')
+  // Opens on today's schedule (Vietnam date), so past sessions do not come first. Clearing the date lists every day.
+  const [dateFilter, setDateFilter] = useState(() => dateKey(new Date()))
   const [movieFilter, setMovieFilter] = useState('')
   const [formatFilter, setFormatFilter] = useState<ScreenFormat | ''>('')
   const [statusFilter, setStatusFilter] = useState<ShowtimeStatus | ''>('')
@@ -389,7 +395,7 @@ export default function ShowtimeSchedulerPage() {
     setFormValues({
       movieId: firstMovie?.id ?? '',
       roomId: compatibleRoom?.id ?? '',
-      date: dateFilter || defaultTomorrowDate(),
+      date: dateFilter > dateKey(new Date()) ? dateFilter : defaultTomorrowDate(),
       time: '19:00',
       pricingCategory: 'WEEKDAY',
       createStatus: 'ACTIVE',
@@ -644,7 +650,11 @@ export default function ShowtimeSchedulerPage() {
         header: 'Trạng thái',
         render: (s) => (
           <div>
-            <StatusBadge status={s.status} labelOverride={s.status === 'ACTIVE' ? 'Đang mở bán' : undefined} />
+            {hasEnded(s) ? (
+              <StatusBadge status="COMPLETED" />
+            ) : (
+              <StatusBadge status={s.status} labelOverride={s.status === 'ACTIVE' ? 'Đang mở bán' : undefined} />
+            )}
             {s.cancellationStatus === 'PROCESSING' && (
               <div className="mt-1 space-y-1 text-caption text-dust">
                 <p className="flex items-center gap-1.5"><CancellationMark />Đang xử lý huỷ vé</p>
@@ -668,7 +678,7 @@ export default function ShowtimeSchedulerPage() {
         header: 'Thao tác',
         align: 'right',
         render: (s) => {
-          const terminal = s.status === 'CANCELLED' || s.status === 'COMPLETED'
+          const terminal = s.status === 'CANCELLED' || s.status === 'COMPLETED' || hasEnded(s)
           if (terminal) {
             return <span className="text-caption text-dust">Không thể sửa</span>
           }

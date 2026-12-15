@@ -293,7 +293,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Đã thanh toán | `id=bookings-filter-success` |  |
 | Thất bại | `id=bookings-filter-failed` |  |
 | Hết hạn | `id=bookings-filter-expired` |  |
-| Xem chi tiết đơn | `xpath=//*[@data-booking-code='{booking-code}']//*[@data-booking-action='details']` | Use the visible order reference from the current account. |
+| Xem chi tiết đơn | `xpath=//*[@data-booking-code='{booking-code}']//*[@data-booking-action='details']` | Use the visible 8-character order reference from the current account (for example `EBEA90FA`, shown as "Mã đơn"). |
 | Xem vé điện tử | `xpath=//*[@data-booking-code='{booking-code}']//*[@data-booking-action='tickets']` | Successful booking. |
 | Tiếp tục thanh toán | `xpath=//*[@data-booking-code='{pending-code}']//*[@data-booking-action='pay']` | Pending booking. |
 
@@ -540,7 +540,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Tạo mã | `id=promo-create` |  |
-| Sửa mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='edit']` |  |
+| Chỉnh sửa mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='edit']` |  |
 | Ngừng mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='deactivate']` | Active codes only. |
 
 ### Promotion form
