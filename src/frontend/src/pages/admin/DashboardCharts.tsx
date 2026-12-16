@@ -20,10 +20,11 @@ const count = new Intl.NumberFormat('vi-VN')
 const compact = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 2 })
 const formatPercent = (n: number) => `${n.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%`
 
-export default function DashboardCharts({ report, days, from }: {
+export default function DashboardCharts({ report, days, from, preview }: {
   report: Report
   days: number
   from: Date
+  preview: boolean
 }) {
   const [chart, setChart] = useState<Chart>(days === 1 ? 'admissions' : 'revenue')
   const byDate = new Map(report.rows.map((row) => [row.groupId, row]))
@@ -45,7 +46,7 @@ export default function DashboardCharts({ report, days, from }: {
       </div>
       {chart === 'admissions' ? <Admissions report={report} /> :
         chart === 'rooms' || chart === 'hours' ? (
-          <Breakdown key={chart} rooms={chart === 'rooms'} report={report} />
+          <Breakdown key={chart} rooms={chart === 'rooms'} report={report} preview={preview} />
         ) : <Plot key={chart} points={daily} chart={chart} />}
     </Panel>
   )
@@ -102,17 +103,19 @@ async function loadBreakdown(report: Report, rooms: boolean, signal: AbortSignal
   return [...hours].sort(([a], [b]) => a.localeCompare(b)).map(([label, value]) => ({ label, value }))
 }
 
-function Breakdown({ rooms, report }: { rooms: boolean; report: Report }) {
+function Breakdown({ rooms, report, preview }: { rooms: boolean; report: Report; preview: boolean }) {
   const [points, setPoints] = useState<Point[] | 'error' | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    const request = loadBreakdown(report, rooms, controller.signal)
+    const request = import.meta.env.DEV && preview
+      ? import('./dashboardDemo').then(({ demoBreakdown }) => demoBreakdown(report, rooms))
+      : loadBreakdown(report, rooms, controller.signal)
     request.then(
       (rows) => { if (!controller.signal.aborted) setPoints(rows) },
       () => { if (!controller.signal.aborted) setPoints('error') },
     )
     return () => controller.abort()
-  }, [report, rooms])
+  }, [report, rooms, preview])
 
   if (!points || points === 'error' || !points.length) {
     return <p role="status" className="my-16 text-center text-sm text-dust">

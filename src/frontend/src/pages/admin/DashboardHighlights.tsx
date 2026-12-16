@@ -35,18 +35,20 @@ function Message({ children }: { children: string }) {
   return <p className="py-8 text-center text-sm text-dust">{children}</p>
 }
 
-function BestSellers({ report, movies }: { report: Report; movies: Map<string, Film> }) {
+function BestSellers({ report, movies, preview }: { report: Report; movies: Map<string, Film>; preview: boolean }) {
   const [sales, setSales] = useState<Result<Sales[]>>(null)
   useEffect(() => {
     if (!report.ticketsSold) return
     const controller = new AbortController()
-    const request = getReport({ from: report.from, to: report.to, groupBy: 'MOVIE' }, controller.signal).then((data) => data.rows)
+    const request = import.meta.env.DEV && preview
+      ? import('./dashboardDemo').then(({ demoSales }) => demoSales(report.ticketsSold))
+      : getReport({ from: report.from, to: report.to, groupBy: 'MOVIE' }, controller.signal).then((data) => data.rows)
     request.then((rows) => {
       if (!controller.signal.aborted) setSales(rows.filter((row) => row.ticketsSold > 0)
         .sort((a, b) => b.ticketsSold - a.ticketsSold || b.revenue - a.revenue).slice(0, 5))
     }, () => { if (!controller.signal.aborted) setSales('error') })
     return () => controller.abort()
-  }, [report])
+  }, [preview, report])
 
   if (!report.ticketsSold) return <Message>Chưa có vé bán trong khoảng thời gian này.</Message>
   if (sales === 'error') return <Message>Chưa tải được số vé bán. Hãy bấm Làm mới.</Message>
@@ -72,7 +74,7 @@ function BestSellers({ report, movies }: { report: Report; movies: Map<string, F
   )
 }
 
-function Upcoming({ refresh, movies }: { refresh: number; movies: Map<string, Film> }) {
+function Upcoming({ preview, refresh, movies }: { preview: boolean; refresh: number; movies: Map<string, Film> }) {
   const [shows, setShows] = useState<Result<Screening[]>>(null)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -82,7 +84,9 @@ function Upcoming({ refresh, movies }: { refresh: number; movies: Map<string, Fi
       controller = new AbortController()
       const { signal } = controller
       // The public listing only returns future active screenings, earliest first.
-      const request = listShowtimesApi({ limit: 5 }, signal).then((page) => page.items)
+      const request = import.meta.env.DEV && preview
+        ? import('./dashboardDemo').then(({ demoShowtimes }) => demoShowtimes())
+        : listShowtimesApi({ limit: 5 }, signal).then((page) => page.items)
       request.then((items) => {
         if (!signal.aborted) {
           setNow(Date.now())
@@ -93,10 +97,10 @@ function Upcoming({ refresh, movies }: { refresh: number; movies: Map<string, Fi
     load()
     const timer = window.setInterval(() => {
       setNow(Date.now())
-      load()
+      if (!preview) load()
     }, 60_000)
     return () => { controller.abort(); window.clearInterval(timer) }
-  }, [refresh])
+  }, [preview, refresh])
 
   if (shows === 'error') return <Message>Chưa tải được lịch chiếu. Hãy bấm Làm mới.</Message>
   if (!shows) return <Message>Đang tải lịch chiếu…</Message>
@@ -126,19 +130,22 @@ function Upcoming({ refresh, movies }: { refresh: number; movies: Map<string, Fi
   )
 }
 
-export default function DashboardHighlights({ report, refresh }: {
+export default function DashboardHighlights({ report, preview, refresh }: {
   report: Report
+  preview: boolean
   refresh: number
 }) {
   const [movies, setMovies] = useState<Result<Map<string, Film>>>(null)
   useEffect(() => {
     const controller = new AbortController()
-    const request = collectPages((cursor) => listAdminMoviesApi({ cursor, limit: 100 }, controller.signal))
+    const request = import.meta.env.DEV && preview
+      ? import('./dashboardDemo').then(({ demoMovies }) => demoMovies)
+      : collectPages((cursor) => listAdminMoviesApi({ cursor, limit: 100 }, controller.signal))
     request.then((items) => {
       if (!controller.signal.aborted) setMovies(new Map(items.map((movie) => [movie.id, movie])))
     }, () => { if (!controller.signal.aborted) setMovies('error') })
     return () => controller.abort()
-  }, [refresh])
+  }, [preview, refresh])
 
   if (movies === 'error') return <Message>Chưa tải được danh mục phim. Hãy bấm Làm mới.</Message>
   if (!movies) return <Message>Đang tải danh mục phim…</Message>
@@ -149,14 +156,14 @@ export default function DashboardHighlights({ report, refresh }: {
           <h2 className="display-wide text-base font-bold">Phim bán chạy</h2>
           <Link to="/admin/reports" className="text-caption text-lamp hover:underline">Xem báo cáo →</Link>
         </div>
-        <BestSellers key={report.from} report={report} movies={movies} />
+        <BestSellers key={report.from} report={report} movies={movies} preview={preview} />
       </Panel>
       <Panel compact className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="display-wide text-base font-bold">Suất chiếu sắp tới</h2>
           <Link to="/admin/showtimes" className="text-caption text-lamp hover:underline">Xem lịch chiếu →</Link>
         </div>
-        <Upcoming refresh={refresh} movies={movies} />
+        <Upcoming preview={preview} refresh={refresh} movies={movies} />
       </Panel>
     </div>
   )

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { getDashboard } from '../../api/adminReports'
 import { ApiHttpError } from '../../api/client'
 import { Button, ErrorState, LinkButton, Notice, Panel } from '../../components/ui'
@@ -56,11 +56,17 @@ function errorMessage(error: unknown) {
 
 export default function DashboardPage() {
   usePageTitle('Tổng quan vận hành')
+  const [params] = useSearchParams()
+  const preview = import.meta.env.DEV && params.get('demo') === '1'
+  return <Dashboard key={preview ? 'demo' : 'live'} preview={preview} />
+}
+
+function Dashboard({ preview }: { preview: boolean }) {
   const [refresh, setRefresh] = useState(0)
-  const [period, setPeriod] = useState<PeriodId>('today')
+  const [period, setPeriod] = useState<PeriodId>(preview ? '7d' : 'today')
   // A fresh range object starts a load; "today" is recomputed each time so a page
   // left open past midnight moves on.
-  const [range, setRange] = useState(() => periodRange(1))
+  const [range, setRange] = useState(() => periodRange(preview ? 7 : 1))
   const [previous, setPrevious] = useState<Report | null>(null)
   const [state, setState] = useState<State>({ status: 'loading' })
   const days = PERIODS.find((p) => p.id === period)?.days ?? 1
@@ -81,7 +87,9 @@ export default function DashboardPage() {
     const controller = new AbortController()
     const { from, to } = range
     const start = new Date(2 * from.getTime() - to.getTime())
-    const read = (first: Date, end: Date) => getDashboard({ from: first.toISOString(), to: end.toISOString(), groupBy: 'DAY' }, controller.signal)
+    const read = (first: Date, end: Date) => import.meta.env.DEV && preview
+      ? import('./dashboardDemo').then(({ demoReport }) => demoReport(first, end))
+      : getDashboard({ from: first.toISOString(), to: end.toISOString(), groupBy: 'DAY' }, controller.signal)
     // Comparison failures must not prevent the main report from loading.
     read(start, from).then(
       (data) => { if (!controller.signal.aborted) setPrevious(data) },
@@ -101,7 +109,7 @@ export default function DashboardPage() {
       },
     )
     return () => controller.abort()
-  }, [range])
+  }, [range, preview])
 
   const displayedRange = state.status === 'ready' ? { from: new Date(state.report.from), to: new Date(state.report.to) } : range
   const displayedDays = Math.round((displayedRange.to.getTime() - displayedRange.from.getTime()) / DAY_MS)
@@ -112,6 +120,12 @@ export default function DashboardPage() {
 
   return (
     <section className="min-w-0 space-y-4">
+      {preview && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-lamp/10 px-4 py-2 text-sm">
+          <span>Chỉ trang Tổng quan đang dùng dữ liệu mẫu. Các thao tác quản trị vẫn dùng dữ liệu thật.</span>
+          <Link className="font-semibold text-lamp underline" to="/admin">Xem dữ liệu thật</Link>
+        </div>
+      )}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="display-wide text-step-1 font-bold sm:text-step-2">Tổng quan vận hành</h1>
@@ -163,7 +177,7 @@ export default function DashboardPage() {
       ) : state.status === 'loading' ? (
         <DashboardSkeleton />
       ) : (
-        <DashboardBody previous={previous?.to === state.report.from ? previous : null} refresh={refresh} report={state.report} days={displayedDays} from={displayedRange.from} refreshing={state.refreshing}
+        <DashboardBody previous={previous?.to === state.report.from ? previous : null} preview={preview} refresh={refresh} report={state.report} days={displayedDays} from={displayedRange.from} refreshing={state.refreshing}
           refreshError={state.refreshError} />
       )}
 
@@ -171,8 +185,9 @@ export default function DashboardPage() {
   )
 }
 
-function DashboardBody({ previous, refresh, report, days, from, refreshing, refreshError }: {
+function DashboardBody({ previous, preview, refresh, report, days, from, refreshing, refreshError }: {
   previous: Report | null
+  preview: boolean
   refresh: number
   report: Report
   days: number
@@ -218,7 +233,7 @@ function DashboardBody({ previous, refresh, report, days, from, refreshing, refr
             <CreateShowtime />
           </Panel>
         ) : (
-          <DashboardCharts key={report.from} report={report} days={days} from={from} />
+          <DashboardCharts key={report.from} preview={preview} report={report} days={days} from={from} />
         )}
         <Panel compact>
           <h2 className="display-wide text-base font-bold">Dòng tiền</h2>
@@ -238,7 +253,7 @@ function DashboardBody({ previous, refresh, report, days, from, refreshing, refr
         </Panel>
       </div>
 
-      <DashboardHighlights refresh={refresh} report={report} />
+      <DashboardHighlights preview={preview} refresh={refresh} report={report} />
     </div>
   )
 }
