@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { listAdminRoomsApi } from '../../api/adminRooms'
 import {
   confirmAdmissionApi,
@@ -14,7 +14,8 @@ import {
   AdmissionAlertModal,
   type AdmissionAlertScenario,
 } from '../../components/staff/AdmissionAlertModal'
-import { QrScannerView, type CameraStatus } from '../../components/staff/QrScannerView'
+import { CheckInDialog } from '../../components/staff/CheckInDialog'
+import { QrScannerView } from '../../components/staff/QrScannerView'
 import {
   getShowtimeRoomName,
   getShowtimeMovieTitle,
@@ -170,7 +171,6 @@ export default function CheckInPage() {
   const restorePickerTriggerRef = useRef(false)
 
   const [manualMode, setManualMode] = useState<ManualMode>('admission')
-  const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle')
   const [decodingFile, setDecodingFile] = useState(false)
 
   // UC12 preview & confirm state
@@ -219,7 +219,14 @@ export default function CheckInPage() {
   }, [showtimes, moviesById, ticketMovieTitles, roomsById, roomNamesByShowtimeId])
 
   const manualInputId = 'staff-manual-code'
-  const historyRegionId = useId()
+  const [compactScreen, setCompactScreen] = useState(() => window.matchMedia('(width < 64rem)').matches)
+  const [resultDismissed, setResultDismissed] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia('(width < 64rem)')
+    const update = () => setCompactScreen(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
   const manualHelpId = `${manualInputId}-help`
   const manualErrorId = `${manualInputId}-error`
 
@@ -415,6 +422,7 @@ export default function CheckInPage() {
       setAlertOpen(false)
       setAlertScenario(null)
       setBoundTarget({ showtimeId, ticketIdentifier: trimmed })
+      setResultDismissed(false)
       setPreviewLoading(true)
 
       try {
@@ -567,6 +575,7 @@ export default function CheckInPage() {
       setLookupFieldError(undefined)
       setLookupError(null)
       setLookupData(null)
+      setResultDismissed(false)
       setLookupLoading(true)
 
       try {
@@ -716,18 +725,6 @@ export default function CheckInPage() {
     ? new Date(new Date(selectedShowtime.startsAt).getTime() + WINDOW_AFTER_MS).toISOString()
     : null
 
-  const scannerPaused =
-    pickerOpen || alertOpen || manualMode !== 'admission' || previewLoading || Boolean(previewData)
-
-  const cameraStatusLabel =
-    cameraStatus === 'starting'
-      ? 'Đang khởi động'
-      : cameraStatus === 'active'
-        ? scannerPaused
-          ? 'Đang tạm dừng'
-          : 'Đang quét mã'
-        : 'Camera đang tắt'
-
   const resultStatusTag =
     manualMode === 'lookup'
       ? lookupLoading
@@ -822,22 +819,52 @@ export default function CheckInPage() {
     [],
   )
 
-  const latestHistory = sessionHistory[0] ?? null
+  const hasResult = manualMode === 'lookup' ? Boolean(lookupData || lookupError) : Boolean(previewData || previewError)
+  const showResultDialog = compactScreen && hasResult && !resultDismissed && !alertOpen && !pickerOpen &&
+    !historyExpanded && (manualMode === 'lookup' || (!alertScenario && !previewLoading))
+  const scannerPaused = historyExpanded || pickerOpen || alertOpen || showResultDialog || previewLoading || Boolean(previewData)
+  const resultPanel = (
+    manualMode === 'admission' ? (
+      <ValidationResultPanel
+        loading={previewLoading}
+        confirmationInDialog={alertScenario?.kind === 'confirm_error'}
+        error={previewError ? { message: previewError } : null}
+        onRetryRequest={
+          selectedShowtime && admissionInput.trim().length >= 3
+            ? () => void runPreview(selectedShowtime.id, admissionInput)
+            : undefined
+        }
+        data={admissionPanelData}
+      />
+    ) : (
+      <ValidationResultPanel
+        lookupMode
+        loading={lookupLoading}
+        error={lookupError}
+        onRetryRequest={
+          lookupInput.trim().length >= 3 ? () => void runLookup(lookupInput) : undefined
+        }
+        data={lookupPanelData}
+      />
+    )
+  )
 
   return (
-    <div className="grid min-w-0 gap-5">
-      {/* 1. Compact Header */}
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="display-wide text-step-3 font-bold text-screen">Soát vé vào rạp</h1>
-          <p className="mt-1 text-dust">Chọn suất chiếu, sau đó quét hoặc nhập mã vé của khách.</p>
+    <div className="grid min-w-0 gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="display-wide text-step-1 font-bold sm:text-step-2">Soát vé vào rạp</h1>
+        <div className="flex items-center gap-2">
+          <Button id="staff-history-toggle" variant="secondary" size="sm" aria-haspopup="dialog"
+            onClick={() => setHistoryExpanded(true)}>
+            Lịch sử ({sessionHistory.length})
+          </Button>
+          <Button variant="ghost" size="sm" aria-label="Làm mới suất chiếu" busy={showtimesLoading}
+            onClick={() => setShowtimesAttempt((n) => n + 1)}>
+            Làm mới
+          </Button>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => setShowtimesAttempt((n) => n + 1)}>
-          Làm mới suất chiếu
-        </Button>
       </header>
 
-      {/* 2. Selected Showtime Bar */}
       <section aria-label="Suất chiếu đang chọn" className="grid min-w-0 gap-3">
         {showtimesLoading && showtimes.length === 0 ? (
           <LoadingSkeleton rows={1} label="Đang tải danh sách suất chiếu soát vé" />
@@ -850,51 +877,33 @@ export default function CheckInPage() {
         ) : !selectedShowtime ? (
           <Panel compact className="flex min-w-0 flex-wrap items-center justify-between gap-4">
             <div className="min-w-0">
-              <p className="font-semibold text-screen">Chưa có suất chiếu phù hợp</p>
-              <p className="mt-0.5 text-caption text-dust">
-                {hasFilters
-                  ? 'Không tìm thấy suất chiếu khớp với bộ lọc hiện tại.'
-                  : 'Hôm nay chưa có suất chiếu nào. Bấm "Đổi bộ lọc" để xem ngày khác.'}
+              <p className="font-semibold">Chưa có suất chiếu phù hợp</p>
+              <p className="text-caption text-dust">
+                {hasFilters ? 'Thử đổi ngày hoặc định dạng chiếu.' : 'Hôm nay chưa có suất chiếu. Hãy chọn ngày khác.'}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm" onClick={handleOpenPickerFromHeader}>
-                Đổi bộ lọc
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setShowtimesAttempt((n) => n + 1)}>
-                Làm mới
-              </Button>
-            </div>
+            <Button id="staff-showtime-open" ref={pickerTriggerRef} size="sm" onClick={handleOpenPickerFromHeader}>
+              Chọn suất chiếu
+            </Button>
           </Panel>
         ) : (
-          <Panel compact className="flex min-w-0 flex-wrap items-center justify-between gap-4">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4">
-              {selectedRoomLabel && (
-                <div className="max-w-full wrap-anywhere rounded-control border border-seat-line bg-house px-3 py-2 text-step-0 font-bold text-screen">
-                  {selectedRoomLabel}
-                </div>
-              )}
-
-              <div className="min-w-0">
-                <p className="text-caption text-dust">Suất chiếu đang chọn</p>
-                <p
-                  className="truncate text-step-1 font-bold text-screen"
-                  title={`${selectedMovieTitle}, ${formatTime(selectedShowtime.startsAt)}, ${selectedShowtime.format}`}
-                >
-                  {selectedMovieTitle}, {formatTime(selectedShowtime.startsAt)}, {selectedShowtime.format}
-                </p>
-                {openWindowIso && closeWindowIso && (
-                  <p className="tabular text-caption text-dust">
-                    {formatWeekdayDay(selectedShowtime.startsAt)}, cổng nhận khách {formatTime(openWindowIso)} đến{' '}
-                    {formatTime(closeWindowIso)}
-                  </p>
-                )}
-              </div>
-
-              <WindowHintBadge showtime={selectedShowtime} nowMs={nowMs} />
+          <Panel compact className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+            <div className="flex flex-wrap items-center gap-2 font-bold text-lamp">
+              {selectedRoomLabel && <span className="wrap-anywhere">{selectedRoomLabel}</span>}
+              <span className="tabular rounded-control bg-house px-2 py-1">{formatTime(selectedShowtime.startsAt)}</span>
+              <span className="text-caption text-dust">{selectedShowtime.format}</span>
             </div>
-
-            <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm" onClick={handleOpenPickerFromHeader}>
+            <div className="col-span-full row-start-2 min-w-0 sm:col-auto sm:row-auto">
+              <p className="wrap-anywhere font-bold sm:text-step-1">{selectedMovieTitle}</p>
+              {openWindowIso && closeWindowIso && (
+                <p className="tabular text-caption text-dust">
+                  {formatWeekdayDay(selectedShowtime.startsAt)} · Nhận khách {formatTime(openWindowIso)}–{formatTime(closeWindowIso)}
+                </p>
+              )}
+            </div>
+            <div className="w-fit"><WindowHintBadge showtime={selectedShowtime} nowMs={nowMs} /></div>
+            <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm"
+              className="col-start-2 row-start-1 sm:col-auto sm:row-auto" onClick={handleOpenPickerFromHeader}>
               Đổi suất chiếu
             </Button>
           </Panel>
@@ -908,33 +917,12 @@ export default function CheckInPage() {
         )}
       </section>
 
-      {/* 3. Main 2-Column Workspace */}
-      <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-2">
-        {/* Left Panel: QR Scanner + Manual Input */}
-        <Panel className="flex min-w-0 flex-col gap-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="display-wide text-step-1 font-bold text-screen">Quét mã vé</h2>
-              <p className="mt-0.5 text-caption text-dust">Đưa mã QR của khách vào khung hình.</p>
-            </div>
-            <span className="shrink-0 text-caption text-dust">{cameraStatusLabel}</span>
-          </div>
-
-          <QrScannerView
-            onDetected={handleQrDetected}
-            paused={scannerPaused}
-            disabled={!selectedShowtime}
-            startButtonVariant={resultHasPrimaryAction ? 'secondary' : 'primary'}
-            onStatusChange={setCameraStatus}
-            onDecodingFileChange={setDecodingFile}
-            fileTriggerRef={qrFileTriggerRef}
-          />
-
-          {/* Manual Input Section */}
-          <div className="border-t border-aisle pt-4">
+      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-2">
+        <Panel compact className="flex min-w-0 flex-col gap-3">
+          <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor={manualInputId} className="font-semibold text-screen">
-                Nhập mã vé thủ công
+                Nhập mã vé
               </label>
 
               <div
@@ -988,19 +976,19 @@ export default function CheckInPage() {
                   aria-describedby={activeFieldError ? `${manualHelpId} ${manualErrorId}` : manualHelpId}
                   placeholder={
                     manualMode === 'admission'
-                      ? 'Nhập hoặc quét mã vé vào đây'
+                      ? 'Nhập mã vé'
                       : 'Nhập mã ghi trên vé'
                   }
                   autoComplete="off"
                   spellCheck={false}
-                  className={`h-11 min-w-0 flex-1 rounded-control border bg-house px-3.5 text-screen placeholder:text-dust/70 disabled:cursor-not-allowed disabled:bg-aisle/50 disabled:text-dust ${
+                  className={`h-11 min-w-0 flex-1 rounded-control border bg-house px-3.5 text-screen focus:border-lamp focus-visible:outline-hidden placeholder:text-dust/70 disabled:cursor-not-allowed disabled:bg-aisle/50 disabled:text-dust ${
                     activeFieldError ? 'border-velvet' : 'border-seat-line'
                   }`}
                 />
                 <Button
                   id="staff-manual-submit"
                   type="submit"
-                  variant="secondary"
+                  variant={resultHasPrimaryAction || (!activeInputValue && manualMode === 'admission') ? 'secondary' : 'primary'}
                   className="h-11 shrink-0"
                   disabled={manualMode === 'admission' && !selectedShowtime}
                   busy={activeLoading}
@@ -1021,15 +1009,6 @@ export default function CheckInPage() {
                     : 'Chỉ đọc dữ liệu, không đổi trạng thái vé.'}
                 </span>
                 <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    disabled={!selectedShowtime || decodingFile}
-                    id="staff-choose-qr-image"
-                    onClick={() => qrFileTriggerRef.current?.()}
-                    className="inline-flex min-h-6 items-center font-semibold text-screen hover:text-lamp disabled:cursor-not-allowed disabled:text-dust/60"
-                  >
-                    {decodingFile ? 'Đang đọc ảnh…' : 'Chọn ảnh mã QR'}
-                  </button>
                   {activeInputValue.length > 0 && (
                     <button
                       type="button"
@@ -1053,85 +1032,58 @@ export default function CheckInPage() {
               </div>
             </form>
           </div>
-        </Panel>
-
-        {/* Right Panel: Validation / Lookup Result */}
-        <Panel className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="display-wide text-step-1 font-bold text-screen">Kết quả kiểm tra</h2>
-              <p className="mt-0.5 text-caption text-dust">
-                Thông tin vé và thao tác xác nhận sẽ hiển thị tại đây.
-              </p>
+          {manualMode === 'admission' && (
+            <div className="grid gap-3 border-t border-aisle pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">Quét mã QR</h2>
+                <Button id="staff-choose-qr-image" variant="secondary" size="sm"
+                  disabled={!selectedShowtime || decodingFile || scannerPaused} onClick={() => qrFileTriggerRef.current?.()}>
+                  {decodingFile ? 'Đang đọc ảnh…' : 'Chọn ảnh mã QR'}
+                </Button>
+              </div>
+              <QrScannerView
+                onDetected={handleQrDetected}
+                paused={scannerPaused}
+                disabled={!selectedShowtime}
+                startButtonVariant={resultHasPrimaryAction || activeInputValue ? 'secondary' : 'primary'}
+                onDecodingFileChange={setDecodingFile}
+                fileTriggerRef={qrFileTriggerRef}
+              />
             </div>
-            <span className="shrink-0 text-caption text-dust">{resultStatusTag}</span>
-          </div>
-
-          {manualMode === 'admission' ? (
-            <ValidationResultPanel
-              loading={previewLoading}
-              confirmationInDialog={alertScenario?.kind === 'confirm_error'}
-              error={previewError ? { message: previewError } : null}
-              onRetryRequest={
-                selectedShowtime && admissionInput.trim().length >= 3
-                  ? () => void runPreview(selectedShowtime.id, admissionInput)
-                  : undefined
-              }
-              data={admissionPanelData}
-            />
-          ) : (
-            <ValidationResultPanel
-              loading={lookupLoading}
-              error={lookupError}
-              onRetryRequest={
-                lookupInput.trim().length >= 3 ? () => void runLookup(lookupInput) : undefined
-              }
-              data={lookupPanelData}
-            />
           )}
         </Panel>
+
+        {showResultDialog ? (
+          <CheckInDialog title="Kết quả kiểm tra" busy={confirmState?.busy} onClose={() => setResultDismissed(true)}>
+            {resultPanel}
+          </CheckInDialog>
+        ) : (
+          <Panel compact className={`min-w-0 flex-col gap-3 ${hasResult || activeLoading ? 'flex' : 'hidden lg:flex'}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="display-wide text-step-1 font-bold">Kết quả kiểm tra</h2>
+              {(hasResult || activeLoading) && <span className="text-caption text-dust">{resultStatusTag}</span>}
+            </div>
+            {resultPanel}
+          </Panel>
+        )}
       </div>
 
-      {/* 4. Compact Recent History Bar */}
-      <Panel compact className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h3 className="display-wide text-step-1 font-bold text-screen">Lịch sử gần đây</h3>
-            <p className="mt-0.5 text-caption text-dust">
-              {latestHistory
-                ? `Đã xác nhận ${sessionHistory.length} lượt trong phiên này. Gần nhất: ${latestHistory.movieTitle}, ghế ${latestHistory.seatLabel} lúc ${formatRecordedTime(latestHistory.recordedAt)}.`
-                : 'Chưa có lượt xác nhận trong phiên này.'}
+      {historyExpanded && (
+        <CheckInDialog title="Lịch sử soát vé trong phiên" onClose={() => setHistoryExpanded(false)}>
+          {sessionHistory.length === 0 ? (
+            <p className="text-caption text-dust">
+              Chưa có lượt xác nhận nào trong phiên làm việc hiện tại. Lịch sử chỉ lưu tạm trên trang và không lưu nội dung mã QR.
             </p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-expanded={historyExpanded}
-            aria-controls={historyExpanded ? historyRegionId : undefined}
-            id="staff-history-toggle"
-            onClick={() => setHistoryExpanded((v) => !v)}
-          >
-            {historyExpanded ? 'Thu gọn lịch sử' : 'Xem lịch sử phiên'}
-          </Button>
-        </div>
-
-        {historyExpanded && (
-          <div id={historyRegionId} className="mt-4 min-w-0 border-t border-aisle pt-4">
-            {sessionHistory.length === 0 ? (
-              <p className="text-caption text-dust">
-                Chưa có lượt xác nhận nào trong phiên làm việc hiện tại. Lịch sử chỉ lưu tạm trên trang và không lưu nội dung mã QR.
-              </p>
-            ) : (
-              <DataTable
-                columns={historyColumns}
-                rows={sessionHistory}
-                rowKey={(row) => row.admissionId}
-                caption="Danh sách vé đã xác nhận vào rạp trong phiên làm việc"
-              />
-            )}
-          </div>
-        )}
-      </Panel>
+          ) : (
+            <DataTable
+              columns={historyColumns}
+              rows={sessionHistory}
+              rowKey={(row) => row.admissionId}
+              caption="Danh sách vé đã xác nhận vào rạp trong phiên làm việc"
+            />
+          )}
+        </CheckInDialog>
+      )}
 
       {/* Modals: render AdmissionAlertModal first so its close() effect runs before ShowtimePickerModal.showModal() on transition */}
       <AdmissionAlertModal

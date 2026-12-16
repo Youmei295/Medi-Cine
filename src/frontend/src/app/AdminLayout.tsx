@@ -62,6 +62,7 @@ export default function AdminLayout() {
   const { pathname } = useLocation()
   const { mainRef, announcement } = useRouteAnnouncer(pathname)
   const role: Role = session?.user.role ?? 'STAFF'
+  const staffOnly = role === 'STAFF'
   const groups = NAV_GROUPS.filter((group) => group.roles.includes(role))
   const area = pathname.startsWith('/admin') ? 'Quản trị hệ thống' : 'Tác nghiệp tại rạp'
 
@@ -78,7 +79,7 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-house text-screen lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div className={`min-h-screen bg-house text-screen ${staffOnly ? '' : 'lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
       <a
         href="#admin-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-lamp focus:px-4 focus:py-2 focus:text-house"
@@ -86,7 +87,7 @@ export default function AdminLayout() {
         Bỏ qua điều hướng
       </a>
 
-      <aside className="border-b border-aisle bg-wall lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
+      {!staffOnly && <aside className="border-b border-aisle bg-wall lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="flex items-center gap-3 px-4 pt-3 lg:flex-col lg:items-start lg:gap-2 lg:px-5 lg:pb-2 lg:pt-6">
           <Link to={role === 'ADMIN' ? '/admin' : '/staff/check-in'} className="display-wide py-2 text-step-1 font-extrabold tracking-tight">
             MEDI-CINE
@@ -120,12 +121,15 @@ export default function AdminLayout() {
             </section>
           ))}
         </nav>
-      </aside>
+      </aside>}
 
       <div className="flex min-w-0 flex-col">
         <header className="border-b border-aisle bg-wall">
           <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-            <p className="text-dust">{area}</p>
+            {staffOnly ? (
+              <Link to="/" className="display-wide text-step-1 font-extrabold tracking-tight">MEDI-CINE</Link>
+            ) : <p className="text-dust">{area}</p>}
+            {staffOnly && <span className="hidden text-caption text-dust sm:inline">{ROLE_LABEL[role]}</span>}
             <span className="ml-auto" />
             <Link to="/" className="hidden text-dust underline decoration-seat-line underline-offset-4 hover:text-screen sm:inline">
               Trang khách hàng
@@ -149,7 +153,7 @@ export default function AdminLayout() {
         </header>
 
         {/* tabIndex -1: focus lands here after a page change; no ring on the whole area. */}
-        <main id="admin-main" ref={mainRef} tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:py-8">
+        <main id="admin-main" ref={mainRef} tabIndex={-1} className={`min-w-0 flex-1 px-4 focus:outline-none sm:px-6 ${pathname.startsWith('/staff') ? 'mx-auto w-full max-w-[90rem] py-4' : 'py-6 lg:py-8'}`}>
           <Suspense fallback={<div aria-busy="true" aria-label="Đang tải trang" className="min-h-[50vh]" />}>
             <Outlet />
           </Suspense>

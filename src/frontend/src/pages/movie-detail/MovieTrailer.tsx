@@ -14,18 +14,19 @@ function getYouTubeVideoId(url: URL) {
   return videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null
 }
 
-export default function MovieTrailer({ title, trailerUrl }: { title: string; trailerUrl: string }) {
+export default function MovieTrailer({ title, trailerUrl, preview }: { title: string; trailerUrl: string; preview?: boolean }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [showPlayer, setShowPlayer] = useState(false)
 
   const url = URL.canParse(trailerUrl) ? new URL(trailerUrl) : null
   if (url?.protocol !== 'https:') return null
 
+  const previewStyle = 'inline-flex min-h-11 items-center justify-center rounded-control border border-seat-line px-3 text-center font-semibold text-screen hover:border-lamp'
   const videoId = getYouTubeVideoId(url)
   if (!videoId) {
     return (
-      <a id="movie-trailer-open" href={url.href} target="_blank" rel="noreferrer" className={`mt-5 inline-block ${LINK_STYLE}`}>
-        Xem trailer (mở trang mới)
+      <a id="movie-trailer-open" href={url.href} target="_blank" rel="noreferrer" className={preview ? previewStyle : `mt-5 inline-block ${LINK_STYLE}`}>
+        {preview ? 'Xem thử trailer ↗' : 'Xem trailer (mở trang mới)'}
       </a>
     )
   }
@@ -40,14 +41,15 @@ export default function MovieTrailer({ title, trailerUrl }: { title: string; tra
           dialogRef.current?.showModal()
           setShowPlayer(true)
         }}
-        className={`mt-5 ${LINK_STYLE}`}
+        className={preview ? previewStyle : `mt-5 ${LINK_STYLE}`}
       >
-        Xem trailer
+        {preview ? '▶  Xem thử trailer' : 'Xem trailer'}
       </button>
 
       <dialog
         ref={dialogRef}
         aria-label={`Trailer ${title}`}
+        onCancel={(event) => event.stopPropagation()}
         onClose={() => setShowPlayer(false)}
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close()
