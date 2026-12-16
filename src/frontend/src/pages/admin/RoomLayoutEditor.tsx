@@ -36,6 +36,7 @@ import {
   StatusBadge,
   type Column,
 } from '../../components/ui'
+import { useCreateShortcut } from '../../hooks/useCreateShortcut'
 import { usePageTitle } from '../../lib/pageTitle'
 import type {
   AdminRoom,
@@ -211,6 +212,8 @@ export default function RoomLayoutEditor() {
     setCreateError(null)
     setShowCreate(true)
   }
+  useCreateShortcut(true, startCreate)
+
   const openRoom = useCallback(
     async (roomId: string) => {
       setFeedback(null)

@@ -1,3 +1,4 @@
+import { useCreateShortcut } from '../../hooks/useCreateShortcut'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   cancelShowtimeApi,
@@ -404,6 +405,8 @@ export default function ShowtimeSchedulerPage() {
     })
     setEditorMode('create')
   }
+
+  useCreateShortcut(canCreate, openCreate)
 
   const openEdit = useCallback(
     async (showtime: Showtime) => {

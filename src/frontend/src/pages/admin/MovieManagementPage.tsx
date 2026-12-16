@@ -1,3 +1,4 @@
+import { useCreateShortcut } from '../../hooks/useCreateShortcut'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   createMovieApi,
@@ -383,6 +384,8 @@ export default function MovieManagementPage() {
     setFormValues(emptyForm(defaultAgeRating))
     setEditorMode('create')
   }
+
+  useCreateShortcut(true, openCreate)
 
   const openEdit = useCallback(async (movie: Movie) => {
     setFeedback(null)

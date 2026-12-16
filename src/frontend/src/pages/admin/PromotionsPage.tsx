@@ -1,3 +1,4 @@
+import { useCreateShortcut } from '../../hooks/useCreateShortcut'
 import { useEffect, useState } from 'react'
 import { listAdminPromotions, updatePromotion } from '../../api/adminPromotions'
 import { ApiHttpError, generateIdempotencyKey } from '../../api/client'
@@ -26,6 +27,8 @@ export default function PromotionsPage() {
   const [stop, setStop] = useState<{ row: Promotion; key: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null)
+
+  useCreateShortcut(Boolean(rows), () => setEditor('new'))
 
   useEffect(() => {
     const controller = new AbortController()
