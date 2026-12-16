@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { CatalogueIcon, CatalogueToolbar } from './CatalogueControls'
 import { Link } from 'react-router'
 import AgeBadge from '../../components/movie/AgeBadge'
 import { Button, EmptyState, FormDialog, StatusBadge } from '../../components/ui'
@@ -6,25 +7,6 @@ import { formatReleaseDate } from '../../lib/format'
 import type { Movie, MovieDetails, MovieStatus } from '../../types/api'
 
 const PAGE_SIZE = 10
-const paths = {
-  edit: 'M14 5l5 5M4 20l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z',
-  more: 'M5 12h.1m6.9 0h.1m6.9 0h.1',
-  refresh: 'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
-  plus: 'M12 5v14M5 12h14',
-  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
-  film: 'M3 4h18v16H3zM7 4v16m10-16v16M3 9h4m10 0h4M3 15h4m10 0h4M7 12h10',
-  prev: 'm15 6-6 6 6 6',
-  next: 'm9 6 6 6-6 6',
-}
-
-export function CatalogueIcon({ name }: { name: keyof typeof paths }) {
-  return (
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth={name === 'more' ? 3.5 : 1.8} strokeLinecap="round" strokeLinejoin="round">
-      <path d={paths[name]} />
-    </svg>
-  )
-}
 
 function Poster({ src, large = false }: { src: string | null; large?: boolean }) {
   const [failed, setFailed] = useState(false)
@@ -153,39 +135,14 @@ export function MovieCatalogue({ movies, genres, statuses, ...actions }: Catalog
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-        <div id="admin-movies-status" role="group" aria-label="Trạng thái"
-          className="flex w-full flex-wrap justify-between gap-x-2 text-xs whitespace-nowrap min-[400px]:text-sm sm:w-auto sm:gap-x-5">
-          {controls.map(({ value, label }) => {
-            const total = value === 'ALL' ? matches.length : matches.filter((movie) => movie.status === value).length
-            return (
-              <button key={value} type="button" name="status" value={value} aria-pressed={status === value}
-                onClick={() => { setStatus(value); setPage(1) }}
-                className={`flex items-center gap-1 border-b-2 py-2.5 max-[360px]:flex-col sm:gap-1.5 font-semibold focus-visible:-outline-offset-2 ${status === value
-                  ? 'border-lamp text-lamp' : 'border-transparent text-dust hover:text-screen'}`}>
-                {value === 'INACTIVE' ? (
-                  <><span className="max-sm:sr-only">{label}</span><span aria-hidden="true" className="sm:hidden">Đã ngưng</span></>
-                ) : label}
-                <span className="text-xs tabular-nums">{total}</span>
-              </button>
-            )
-          })}
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
-          <label className="relative min-w-0 flex-1 max-[380px]:basis-full xl:w-60">
-            <span className="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-dust"><CatalogueIcon name="search" /></span>
-            <input aria-label="Tìm theo tên phim" type="search" placeholder="Tìm tên phim…" id="admin-movies-search" name="search"
-              className="h-10 w-full rounded-control border border-seat-line bg-house pr-3 pl-10 text-sm placeholder:text-dust"
-              value={query} onChange={(e) => { setQuery(e.target.value); setPage(1) }} />
-          </label>
-          <select id="admin-movies-genre" name="genre" aria-label="Thể loại"
-            className="h-10 w-full min-[380px]:w-44 rounded-control border border-seat-line bg-house px-3 text-sm"
-            value={genre} onChange={(e) => { setGenre(e.target.value); setPage(1) }}>
-            <option value="">Tất cả thể loại</option>
-            {genres.map((g) => <option key={g}>{g}</option>)}
-          </select>
-        </div>
-      </div>
+      <CatalogueToolbar prefix="admin-movies" status={status} onStatus={(value) => { setStatus(value); setPage(1) }}
+        statuses={controls.map((item) => ({
+          ...item,
+          total: item.value === 'ALL' ? matches.length : matches.filter((movie) => movie.status === item.value).length,
+        }))}
+        query={query} searchTerm="tên phim" onQuery={(value) => { setQuery(value); setPage(1) }}
+        filter={{ name: 'genre', label: 'Thể loại', options: genres, value: genre, onChange: (value) => { setGenre(value); setPage(1) } }}
+      />
 
       {!filtered.length ? (
         <EmptyState title="Không tìm thấy phim khớp bộ lọc" description="Thử tên phim, thể loại hoặc trạng thái khác."

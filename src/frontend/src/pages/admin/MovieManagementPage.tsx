@@ -10,7 +10,8 @@ import { ApiHttpError } from '../../api/client'
 import MovieTrailer from '../movie-detail/MovieTrailer'
 import { MovieArtwork, GenreInput } from './MovieFormFields'
 import { collectPages } from '../../api/adminPromotions'
-import { CatalogueIcon, MovieCatalogue, MovieSummary } from './MovieCatalogue'
+import { CatalogueHeader } from './CatalogueControls'
+import { MovieCatalogue, MovieSummary } from './MovieCatalogue'
 import { FormErrorSummary } from '../../components/ui/StateViews'
 import {
   Button,
@@ -504,26 +505,9 @@ export default function MovieManagementPage() {
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="display-wide text-base font-bold min-[360px]:text-step-1 sm:text-step-2">Quản lý phim</h1>
-          {currentList?.status === 'ready' && (
-            <span className="rounded-full bg-aisle px-2.5 py-1 text-caption font-semibold tabular-nums text-screen">
-              {items.length}<span className="sr-only"> phim trong danh mục</span>
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" aria-label="Làm mới" title="Làm mới" disabled={isLoading}
-            className="grid size-10 place-items-center rounded-control border border-seat-line text-dust hover:border-lamp hover:text-screen disabled:opacity-50"
-            onClick={() => setAttempt((n) => n + 1)}>
-            <CatalogueIcon name="refresh" />
-          </button>
-          <Button size="sm" className="min-h-10 max-sm:w-10 max-sm:px-0" id="admin-movie-create" title="Thêm phim mới" disabled={loadingMovieId !== null} onClick={openCreate}>
-            <CatalogueIcon name="plus" /><span className="max-sm:sr-only">Thêm phim mới</span>
-          </Button>
-        </div>
-      </header>
+      <CatalogueHeader title="Quản lý phim" count={currentList?.status === 'ready' ? items.length : undefined}
+        unit="phim" loading={isLoading} onRefresh={() => setAttempt((n) => n + 1)}
+        createId="admin-movie-create" createLabel="Thêm phim mới" onCreate={openCreate} createDisabled={loadingMovieId !== null} />
 
       {details && <MovieSummary movie={details} onClose={() => setDetails(null)} />}
 

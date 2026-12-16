@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   createRoomApi,
   getAdminRoomApi,
@@ -6,6 +6,9 @@ import {
   replaceRoomLayoutApi,
   updateRoomApi,
 } from '../../api/adminRooms'
+import { collectPages } from '../../api/adminPromotions'
+import { CatalogueHeader } from './CatalogueControls'
+import { RoomCatalogue } from './RoomCatalogue'
 import RoomLayoutGrid, { RoomLayoutLegend, RoomLayoutTools, type BrushTool } from '../../components/admin/room-layout/RoomLayoutGrid'
 import { cellKey, coveringSeat, coupleIssues, keepsFootprint, placementError, rowCode, seatPosition } from '../../components/admin/room-layout/roomLayoutGeometry'
 import {
@@ -22,8 +25,6 @@ import { FormErrorSummary } from '../../components/ui/StateViews'
 import { SEAT_TYPE_LABEL } from '../../components/seat-map/seatVisual'
 import {
   Button,
-  CursorPagination,
-  DataTable,
   EmptyState,
   ErrorState,
   Field,
@@ -33,8 +34,6 @@ import {
   FormDialog,
   Panel,
   Select,
-  StatusBadge,
-  type Column,
 } from '../../components/ui'
 import { useCreateShortcut } from '../../hooks/useCreateShortcut'
 import { usePageTitle } from '../../lib/pageTitle'
@@ -47,7 +46,6 @@ import type {
   SeatType,
 } from '../../types/api'
 
-const PAGE_SIZE = 20
 const FORMATS: ScreenFormat[] = ['2D', '3D', 'IMAX']
 
 function newSeatUuid(): string {
@@ -90,11 +88,8 @@ export default function RoomLayoutEditor() {
     attempt: number
     status: 'ready' | 'error'
     items: AdminRoom[]
-    nextCursor: string | null
     errorMessage?: string
   } | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [loadMoreError, setLoadMoreError] = useState<string>()
 
   // Create room form state
   const [showCreate, setShowCreate] = useState(false)
@@ -140,14 +135,13 @@ export default function RoomLayoutEditor() {
   useEffect(() => {
     let alive = true
     const controller = new AbortController()
-    listAdminRoomsApi({ limit: PAGE_SIZE }, controller.signal)
-      .then((page) => {
+    collectPages((cursor) => listAdminRoomsApi({ cursor, limit: 100 }, controller.signal))
+      .then((items) => {
         if (!alive) return
         setListState({
           attempt,
           status: 'ready',
-          items: page.items,
-          nextCursor: page.nextCursor,
+          items,
         })
       })
       .catch((err: unknown) => {
@@ -156,7 +150,6 @@ export default function RoomLayoutEditor() {
           attempt,
           status: 'error',
           items: [],
-          nextCursor: null,
           errorMessage: roomReadError(err, 'Danh sách phòng chiếu chưa sẵn sàng'),
         })
       })
@@ -170,7 +163,6 @@ export default function RoomLayoutEditor() {
   const isLoading = currentList === null
   const isError = currentList?.status === 'error'
   const rooms = useMemo(() => (currentList?.status === 'ready' ? currentList.items : []), [currentList])
-  const nextCursor = currentList?.status === 'ready' ? currentList.nextCursor : null
 
   const upsertRoom = useCallback((saved: AdminRoom) => {
     setListState((prev) => {
@@ -235,31 +227,17 @@ export default function RoomLayoutEditor() {
     [hydrateWorkspace, upsertRoom],
   )
 
-  const reloadList = () => {
-    setLoadMoreError(undefined)
-    setAttempt((n) => n + 1)
-  }
+  const reloadList = () => setAttempt((n) => n + 1)
+  const layoutHeading = useRef<HTMLHeadingElement>(null)
+  const activeId = activeRoom?.id
+  useEffect(() => {
+    if (activeId) layoutHeading.current?.focus()
+  }, [activeId])
 
-  const handleLoadMore = useCallback(() => {
-    if (!nextCursor || loadingMore) return
-    setLoadMoreError(undefined)
-    setLoadingMore(true)
-    listAdminRoomsApi({ limit: PAGE_SIZE, cursor: nextCursor })
-      .then((page) => {
-        setListState((prev) => {
-          if (!prev || prev.status !== 'ready') return prev
-          const seen = new Set(prev.items.map((r) => r.id))
-          const appended = page.items.filter((r) => !seen.has(r.id))
-          return {
-            ...prev,
-            items: [...prev.items, ...appended],
-            nextCursor: page.nextCursor,
-          }
-        })
-      })
-      .catch((err: unknown) => setLoadMoreError(roomReadError(err, 'Chưa nhận được các phòng tiếp theo')))
-      .finally(() => setLoadingMore(false))
-  }, [nextCursor, loadingMore])
+  function showLayout(id: string) {
+    if (id === activeId) layoutHeading.current?.focus()
+    else void openRoom(id)
+  }
 
   const handleCreateRoom = async (e: FormEvent) => {
     e.preventDefault()
@@ -562,80 +540,6 @@ export default function RoomLayoutEditor() {
     }
   }
 
-  const columns: Column<AdminRoom>[] = useMemo(
-    () => [
-      {
-        key: 'name',
-        header: 'Phòng chiếu',
-        render: (room) => (
-          <div>
-            <p className="wrap-anywhere font-semibold text-screen">{room.name}</p>
-            <p className="mt-0.5 text-caption text-dust">
-              {room.seats.filter((s) => s.operationalStatus === 'OUT_OF_SERVICE').length > 0
-                ? `${room.seats.filter((s) => s.operationalStatus === 'OUT_OF_SERVICE').length} ghế đang tạm ngưng`
-                : 'Tất cả ghế đang hoạt động'}
-            </p>
-          </div>
-        ),
-      },
-      {
-        key: 'format',
-        nowrap: true,
-        header: 'Định dạng',
-        render: (room) => <span>{room.format}</span>,
-      },
-      {
-        key: 'dimensions',
-        nowrap: true,
-        header: 'Lưới hàng × cột',
-        tabular: true,
-        render: (room) => (
-          <span>
-            {room.rows} × {room.columns}
-          </span>
-        ),
-      },
-      {
-        key: 'seats',
-        nowrap: true,
-        header: 'Tổng ghế',
-        align: 'right',
-        tabular: true,
-        render: (room) => <span>{room.seats.length}</span>,
-      },
-      {
-        key: 'status',
-        nowrap: true,
-        header: 'Trạng thái',
-        render: (room) => <StatusBadge status={room.operationalStatus} />,
-      },
-      {
-        key: 'actions',
-        nowrap: true,
-        header: 'Thao tác',
-        align: 'right',
-        render: (room) => (
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" size="sm" data-row-action="edit-info"
-              disabled={savingLayout || loadingRoomId !== null} onClick={() => editRoom(room)}>
-              Sửa thông tin
-            </Button>
-            <Button
-              variant={activeRoom?.id === room.id ? 'primary' : 'secondary'}
-              size="sm"
-              busy={loadingRoomId === room.id}
-              data-row-action="edit"
-              onClick={() => void openRoom(room.id)}
-            >
-              {activeRoom?.id === room.id ? 'Đang chỉnh sửa' : 'Sửa sơ đồ'}
-            </Button>
-          </div>
-        ),
-      },
-    ],
-    [activeRoom?.id, loadingRoomId, openRoom, editRoom, savingLayout],
-  )
-
   const createNameId = 'admin-room-create-name'
   const createFormatId = 'admin-room-create-format'
   const createRowsId = 'admin-room-create-rows'
@@ -665,21 +569,11 @@ export default function RoomLayoutEditor() {
   )
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="display-wide text-step-3 font-bold">Quản lý phòng chiếu và sơ đồ ghế</h1>
-          <p className="mt-1 text-dust">
-            Cấu hình phòng chiếu, thiết kế lưới ghế 2D, tạo lối đi, gán loại ghế và đánh dấu ghế tạm ngưng phục vụ.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={reloadList}>
-            Làm mới
-          </Button>
-          <Button id="admin-room-create" onClick={startCreate}>Thêm phòng chiếu mới</Button>
-        </div>
-      </div>
+    <div className="grid min-w-0 grid-cols-1 gap-4">
+      <CatalogueHeader title="Quản lý phòng chiếu" shortTitle="Phòng chiếu"
+        count={currentList?.status === 'ready' ? rooms.length : undefined} unit="phòng chiếu"
+        loading={isLoading} onRefresh={reloadList} createId="admin-room-create"
+        createLabel="Thêm phòng chiếu" onCreate={startCreate} createDisabled={savingLayout || loadingRoomId !== null} />
 
       {feedback && (
         <Notice tone={feedback.tone} title={feedback.title}>
@@ -760,24 +654,8 @@ export default function RoomLayoutEditor() {
           action={<Button id="admin-room-create-empty" onClick={startCreate}>Thêm phòng chiếu mới</Button>}
         />
       ) : (
-        <div>
-          <DataTable
-            columns={columns}
-            rows={rooms}
-            rowKey={(r) => r.id}
-            dataRowKey={(r) => r.name.trim()}
-            caption="Danh sách phòng chiếu của rạp"
-          />
-          <CursorPagination buttonId="admin-rooms-load-more" hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
-          {loadMoreError && (
-            <Notice
-              tone="error" title="Không tải được thêm phòng chiếu" className="mt-3"
-              action={<Button variant="secondary" size="sm" onClick={handleLoadMore}>Thử lại</Button>}
-            >
-              {loadMoreError}
-            </Notice>
-          )}
-        </div>
+        <RoomCatalogue key={rooms[0].id} rooms={rooms} formats={FORMATS} activeId={activeId}
+          saving={savingLayout} loadingId={loadingRoomId} onEdit={editRoom} onLayout={showLayout} />
       )}
 
       {editingRoom && (
@@ -842,7 +720,7 @@ export default function RoomLayoutEditor() {
       {activeRoom && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="display-wide wrap-anywhere text-step-2 font-bold">{activeRoom.name}</h2>
+            <h2 ref={layoutHeading} tabIndex={-1} className="display-wide scroll-mt-6 wrap-anywhere text-step-2 font-bold">{activeRoom.name}</h2>
             <Button variant="ghost" size="sm" onClick={() => setActiveRoom(null)}>
               Đóng trình chỉnh sửa
             </Button>

@@ -436,8 +436,12 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Thêm phòng chiếu mới | `id=admin-room-create` |  |
-| Sửa phòng và sơ đồ | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit']` | Use the room name in the table. |
+| Thêm phòng chiếu | `id=admin-room-create` |  |
+| Tìm theo tên phòng | `id=admin-rooms-search; name=search` |  |
+| Trạng thái | `xpath=//*[@id='admin-rooms-status']//button[@value='{status}']` | Use `ALL`, `ACTIVE` or `INACTIVE`. |
+| Định dạng | `id=admin-rooms-format; name=format` |  |
+| Sửa thông tin | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit-info']` | Opens the room information dialog. |
+| Sơ đồ ghế | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit']` | Use the room name in the table. |
 
 ### New room form
 
