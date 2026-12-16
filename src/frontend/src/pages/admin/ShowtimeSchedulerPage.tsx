@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router'
 import { useCreateShortcut } from '../../hooks/useCreateShortcut'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
@@ -173,9 +174,10 @@ export default function ShowtimeSchedulerPage() {
 
   // Server-side filters
   const [roomFilter, setRoomFilter] = useState('')
-  // Opens on today's schedule (Vietnam date), so past sessions do not come first. Clearing the date lists every day.
-  const [dateFilter, setDateFilter] = useState(() => dateKey(new Date()))
-  const [movieFilter, setMovieFilter] = useState('')
+  // Catalogue shortcuts show the selected movie across all dates, including upcoming releases.
+  const initialMovieId: string = useLocation().state?.movieId ?? ''
+  const [dateFilter, setDateFilter] = useState(() => initialMovieId ? '' : dateKey(new Date()))
+  const [movieFilter, setMovieFilter] = useState(initialMovieId)
   const [formatFilter, setFormatFilter] = useState<ScreenFormat | ''>('')
   const [statusFilter, setStatusFilter] = useState<ShowtimeStatus | ''>('')
   const [attempt, setAttempt] = useState(0)

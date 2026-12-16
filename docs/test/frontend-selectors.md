@@ -400,10 +400,13 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Tìm theo tên phim | `id=admin-movies-search; name=search` |  |
-| Trạng thái | `id=admin-movies-status; name=status` |  |
+| Trạng thái | `xpath=//*[@id='admin-movies-status']//button[@value='{status}']` | Use `ALL`, `NOW_SHOWING`, `COMING_SOON` or `INACTIVE`. The selected button has `aria-pressed="true"`. |
 | Thể loại | `id=admin-movies-genre; name=genre` |  |
 | Thêm phim mới | `id=admin-movie-create` |  |
 | Sửa (theo phim) | `xpath=//*[@data-row-key='{admin-movie}']//*[@data-row-action='edit']` | Use the title in the table. |
+| Thao tác khác | `xpath=//*[@data-row-key='{admin-movie}']//*[@data-row-action='more']` | Opens movie details, showtimes and deactivation options. Inactive movies omit deactivation. |
+| Trang sau | `xpath=//button[@aria-label='Trang sau']` | Shown when more than 10 movies match. |
+| Trang trước | `xpath=//button[@aria-label='Trang trước']` | Shown when more than 10 movies match. |
 
 ### Create or edit a movie
 
