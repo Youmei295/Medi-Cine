@@ -7,29 +7,34 @@ through `/api/v1`; there is no mock data in the app.
 
 ## Run
 
-Requires Node.js 22+ (team machine: Node 26 LTS).
+Use Node.js 24, which is also the version used in CI.
 
 ```bash
 cd src/frontend
 npm ci
 npm run dev           # http://localhost:5173, proxies /api, /health, /ready to the backend
-npm run build         # type-check (tsc -b) + production build to dist/
+npm run build         # type-check and build the cinema app plus the gateway checkout
+npm run build:gateway # build the gateway checkout into dist/gateway/
 npm run lint          # oxlint
 npm run test:e2e      # every Playwright spec in tests/ (API stubbed, no backend needed)
 npm run test:payment  # the payment spec only
 ```
 
-Screens other than static pages need PostgreSQL and the Rust backend:
-[Run the Full Stack](../../README.md#run-the-full-stack). Development
-accounts for each role are listed there.
+Screens that read cinema data need PostgreSQL and the Rust backend.
+The full-stack setup lists development accounts for each role.
+[Run the full stack](../../README.md#run-the-full-stack).
 
-| Variable (`.env`, copy from `.env.example`) | Use |
+Vite uses the defaults below without a frontend `.env`. Copy
+`.env.example` when you need to override a value.
+
+| Variable in `src/frontend/.env` | Use |
 |---|---|
 | `VITE_BACKEND_ORIGIN` | Where the dev proxy sends `/api` (default `http://127.0.0.1:3000`) |
 | `VITE_API_BASE_URL` | Base path in the browser; keep `/api/v1` in development |
 | `VITE_SEAT_REALTIME_ENABLED` | `false` refreshes the seat map over REST only |
 
-Every `VITE_*` value is readable in the browser: never put a secret there.
+Store the gateway secret in the backend's root `.env` and the gateway's
+secret configuration. The browser can read every `VITE_*` value.
 
 ## Routes
 
@@ -64,6 +69,7 @@ reports `aiEnabled`.
 | `src/types/api.ts` | Types matching `docs/api/openapi.yaml` |
 | `src/lib/` | Formatters (VND, Vietnam time), session, capabilities, API error copy, realtime seats, page titles |
 | `src/hooks/` | `useCountdown`, `useRouteAnnouncer` |
+| `gateway/` and `src/gateway/` | HTML entry point, React checkout and checkout browser smoke test |
 | `tests/` | Playwright specs and `tests/support/api.ts` (API stub) |
 
 ## Session and access
@@ -83,10 +89,11 @@ The page never decides a price, a seat state or a ticket (D4). Checkout
 asks for a fresh server quote and confirms before it uses a changed one. An
 uncertain booking response is recovered by reading the hold, and a retry
 reuses the same `Idempotency-Key`. A booking stays **Chờ thanh toán** until
-the backend verifies payment. **Thanh toán giả lập** opens the Cloudflare
-Worker QR checkout, which reports back through ngrok:
-[Worker + ngrok runbook](../../docs/test/payment-worker-ngrok.md),
-[payment simulation checklist](../../docs/test/payment-simulation-checklist.md).
+the backend verifies payment. **Thanh toán giả lập** opens the signed QR
+checkout URL from the backend. The project Worker serves the React bundle
+produced by `npm run build:gateway`. Set `MOCK_GATEWAY_BASE_URL`
+in the backend's root `.env`. See the [gateway setup](../../mock-payment-gateway/README.md#use-the-deployed-worker)
+and the [payment simulation checklist](../../docs/test/payment-simulation-checklist.md).
 
 ## Design rules (read before changing the UI)
 
@@ -141,7 +148,9 @@ spec has its own mock gateway and returns HTTP 500 for unexpected calls.
 `@playwright/test` expects its own Chromium build. If it is not installed,
 run the specs with the installed Chrome: `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.
 
-To check the real stack by hand, see "Verify states" below.
+`npm run test:gateway` runs a browser smoke test against the deployed Cloudflare
+checkout using the gateway URL and secret from the root `.env`.
+See the [gateway verification commands](../../mock-payment-gateway/README.md#verification).
 
 ## Verify states
 

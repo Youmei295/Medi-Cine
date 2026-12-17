@@ -3,7 +3,7 @@ info:
   title: MEDI-CINE TARGET HTTP API
   version: 0.1.0
   description: MEDI-CINE target API. UC17 and UC20 are optional. DECISIONS.md records team-approved policy and the
-    public Worker deployment evidence still required. See STATE_AND_EVENTS.md for WSS.
+    gateway acceptance evidence still required. See STATE_AND_EVENTS.md for WSS.
 servers:
 - url: https://api.example.invalid/api/v1
   description: Placeholder HTTPS origin. Deployment is pending.

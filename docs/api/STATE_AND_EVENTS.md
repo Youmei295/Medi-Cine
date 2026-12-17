@@ -1,9 +1,8 @@
 # MEDI-CINE - States, recovery, and events
 
-Current demo transport: Cloudflare Worker QR checkout → HTTPS ngrok → local Rust
-webhook handler. Backend state transitions below remain authoritative; opening QR
-or showing gateway success does not issue tickets. See the
-[Worker + ngrok runbook](../test/payment-worker-ngrok.md). The phone page offers
+The Rust gateway sends signed results from QR checkout to the backend webhook
+handler. The backend controls state transitions and ticket issuance. See the
+[gateway runbook](../test/payment-worker-ngrok.md). The phone page offers
 7 simulation presets. The late preset schedules success after the stored expiry
 plus at least 5 seconds; it must be submitted before expiry and does not bypass
 backend confirmation fences. Scenario selection alone has no domain effect. See

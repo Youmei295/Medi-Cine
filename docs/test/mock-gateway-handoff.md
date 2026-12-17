@@ -1,5 +1,8 @@
 # Bàn giao Mock Payment Gateway — UC04
 
+Tài liệu này ghi lại lần triển khai Cloudflare Worker trước khi chuyển sang Rust.
+Xem [hướng dẫn gateway hiện tại](../../mock-payment-gateway/README.md).
+
 Bổ sung giao diện mô phỏng 07/12/2026: sau khi quét QR hoặc tiếp tục trên cùng
 thiết bị, mở **Kịch bản mô phỏng** để chọn 1 trong 7 kết quả rồi bấm xác nhận.
 Trang máy tính vẫn chỉ QR; mỗi kịch bản dùng booking mới. Xem
@@ -128,13 +131,13 @@ Tổng cộng 59 tệp thay đổi/thêm/xóa. Không gồm dependency, runtime 
 | [docs/test/mock-gateway-handoff.md](<../../docs/test/mock-gateway-handoff.md>) | Phạm vi, env, nâng cấp, bằng chứng, danh mục file và bước deploy. |
 | [mock-payment-gateway/.gitignore](<../../mock-payment-gateway/.gitignore>) | Loại dependency, runtime state và secret local khỏi Git. |
 | [mock-payment-gateway/README.md](<../../mock-payment-gateway/README.md>) | Deploy, local setup, protocol, scenario và manual replay. |
-| [mock-payment-gateway/package-lock.json](<../../mock-payment-gateway/package-lock.json>) | Khóa dependency Worker, gồm Wrangler 4.171.0. |
-| [mock-payment-gateway/package.json](<../../mock-payment-gateway/package.json>) | Lệnh test/dev/deploy và dependency Wrangler. |
-| [mock-payment-gateway/scripts/runtime-smoke.js](<../../mock-payment-gateway/scripts/runtime-smoke.js>) | Smoke test runtime wrangler local với Durable Object thật. |
-| [mock-payment-gateway/src/protocol.js](<../../mock-payment-gateway/src/protocol.js>) | Canonical signing HMAC-SHA256, ordered query/refund fields và scenario plan. |
-| [mock-payment-gateway/src/worker.js](<../../mock-payment-gateway/src/worker.js>) | Worker và Durable Object: checkout, state, callback/alarm/replay, query và refund. |
-| [mock-payment-gateway/test/gateway.test.js](<../../mock-payment-gateway/test/gateway.test.js>) | 10 test protocol/scenario/retry/refund độc lập với mạng. |
-| [mock-payment-gateway/wrangler.jsonc](<../../mock-payment-gateway/wrangler.jsonc>) | Binding Durable Object SQLite và biến backend webhook URL. |
+| `mock-payment-gateway/package-lock.json` | Khóa dependency Worker, gồm Wrangler 4.171.0. |
+| `mock-payment-gateway/package.json` | Lệnh test/dev/deploy và dependency Wrangler. |
+| `mock-payment-gateway/scripts/runtime-smoke.js` | Smoke test runtime Wrangler local với Durable Object thật. |
+| `mock-payment-gateway/src/protocol.js` | Canonical signing HMAC-SHA256, ordered query/refund fields và scenario plan. |
+| `mock-payment-gateway/src/worker.js` | Worker và Durable Object cho checkout, callback, replay, truy vấn và refund. |
+| `mock-payment-gateway/test/gateway.test.js` | 10 test protocol/scenario/retry/refund độc lập với mạng. |
+| `mock-payment-gateway/wrangler.jsonc` | Binding Durable Object SQLite và biến backend webhook URL. |
 | [scripts/test_upgrade_v6.sh](<../../scripts/test_upgrade_v6.sh>) | Chuyển fixture nâng cấp sang tên gateway trung lập. |
 | [scripts/test_verify_mock_gateway.py](<../../scripts/test_verify_mock_gateway.py>) | Ba test canonical encoding, VND và signature tampering. |
 | `scripts/test_verify_vnpay_sandbox.py` (đã xóa) | Xóa công cụ/fixture provider cũ; thay bằng công cụ mock. |
