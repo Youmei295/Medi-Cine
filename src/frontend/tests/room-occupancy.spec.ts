@@ -36,7 +36,7 @@ async function openEditor(page: Page, schedule: (query: URLSearchParams) => {
     })
   })
   await page.goto('/admin/rooms')
-  await page.getByRole('button', { name: 'Sửa phòng và sơ đồ' }).click()
+  await page.getByRole('button', { name: 'Sửa sơ đồ', exact: true }).click()
   await expect(page.locator('#admin-room-grid')).toBeVisible()
   return api
 }
@@ -46,11 +46,17 @@ test('unfinished sessions across pages lock structure, preserve seat identity an
     ? { items: [show(10), show(120)] }
     : { items: [show(-10), show(0)], nextCursor: 'more' })
   await expect(page.getByText('Phòng có 2 suất chiếu chưa kết thúc')).toBeVisible()
-  for (const id of ['format', 'status', 'layout-rows', 'layout-columns', 'layout-apply-size', 'layout-fill', 'layout-relabel',
+  for (const id of ['layout-rows', 'layout-columns', 'layout-apply-size', 'layout-fill', 'layout-relabel',
     'tool-regular', 'tool-vip', 'tool-sweetbox', 'tool-aisle', 'tool-select']) {
     await expect(page.locator('#admin-room-' + id)).toBeDisabled()
   }
+  // Room information lives in its own dialog, which counts the sessions again and locks the same fields.
+  await page.locator('[data-row-action="edit-info"]:visible').first().click()
+  await expect(page.getByRole('dialog').getByText('Phòng có 2 suất chiếu chưa kết thúc')).toBeVisible()
+  for (const id of ['format', 'status']) await expect(page.locator('#admin-room-' + id)).toBeDisabled()
   await expect(page.locator('#admin-room-name')).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('#admin-room-tool-out-of-service')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('[data-seat-position="A2"]').click()
   const seat = page.locator('[data-seat-position="A1"]')
@@ -83,6 +89,8 @@ test('a failed schedule read locks the room until a retry confirms the last sess
 test('an invalid server clock never falls back to the browser clock', async ({ page }) => {
   await openEditor(page, () => ({ items: [show(-1)], date: 'invalid' }))
   await expect(page.getByText('Chưa kiểm tra được lịch chiếu')).toBeVisible()
+  await expect(page.locator('#admin-room-layout-rows')).toBeDisabled()
+  await page.locator('[data-row-action="edit-info"]:visible').first().click()
   await expect(page.locator('#admin-room-format')).toBeDisabled()
 })
 

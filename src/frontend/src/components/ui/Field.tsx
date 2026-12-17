@@ -23,7 +23,8 @@ export interface FieldProps {
 }
 
 const CONTROL_BASE =
-  'mt-1.5 w-full rounded-control border bg-house px-3.5 text-screen placeholder:text-dust/70 disabled:bg-aisle/50 disabled:text-dust disabled:cursor-not-allowed'
+  'mt-1.5 w-full rounded-control border bg-house px-3.5 text-screen placeholder:text-dust/70 disabled:bg-aisle/50 disabled:text-dust disabled:cursor-not-allowed ' +
+  '[#admin-main_&]:focus-within:border-lamp [#admin-main_&]:open:border-lamp [#admin-main_&]:focus-visible:outline-hidden'
 
 /** Label above, hint and `velvet` error below, wired with aria-invalid + aria-describedby. */
 export function Field({ id: fieldId, label, hint, error, required, children }: FieldProps) {

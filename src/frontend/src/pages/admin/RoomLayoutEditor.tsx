@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   createRoomApi,
   getAdminRoomApi,
@@ -31,11 +31,13 @@ import {
   Input,
   LoadingSkeleton,
   Notice,
+  FormDialog,
   Panel,
   Select,
   StatusBadge,
   type Column,
 } from '../../components/ui'
+import { useCreateShortcut } from '../../hooks/useCreateShortcut'
 import { usePageTitle } from '../../lib/pageTitle'
 import type {
   AdminRoom,
@@ -114,6 +116,11 @@ export default function RoomLayoutEditor() {
   const structureLocked = unfinished !== 0
 
   // Metadata edit state
+  const [editingRoom, setEditingRoom] = useState<AdminRoom | null>(null)
+  // Unfinished showtimes of the room in the info dialog; undefined while counting, null when the count failed.
+  const [editingUnfinished, setEditingUnfinished] = useState<number | null | undefined>(undefined)
+  const editingIdRef = useRef<string | null>(null)
+  const metaLocked = editingUnfinished !== 0
   const [metaName, setMetaName] = useState('')
   const [metaFormat, setMetaFormat] = useState<ScreenFormat>('2D')
   const [metaStatus, setMetaStatus] = useState<RoomOperationalStatus>('ACTIVE')
@@ -186,10 +193,6 @@ export default function RoomLayoutEditor() {
 
   const hydrateWorkspace = useCallback((room: AdminRoom) => {
     setActiveRoom(room)
-    setMetaName(room.name)
-    setMetaFormat(room.format)
-    setMetaStatus(room.operationalStatus)
-    setMetaError(null)
     setDraftRows(room.rows)
     setDraftCols(room.columns)
     setRowsInput(String(room.rows))
@@ -200,6 +203,29 @@ export default function RoomLayoutEditor() {
     setGridFeedback(null)
     setSeatTypeError(undefined)
   }, [])
+
+  const editRoom = useCallback((room: AdminRoom) => {
+    setEditingRoom(room)
+    editingIdRef.current = room.id
+    setEditingUnfinished(undefined)
+    countUnfinishedShowtimes(room.id)
+      .catch(() => null)
+      .then((count) => { if (editingIdRef.current === room.id) setEditingUnfinished(count) })
+    setMetaName(room.name)
+    setMetaFormat(room.format)
+    setMetaStatus(room.operationalStatus)
+    setMetaError(null)
+  }, [])
+
+  function startCreate() {
+    setCreateName('')
+    setCreateFormat('2D')
+    setCreateRows('6')
+    setCreateCols('10')
+    setCreateError(null)
+    setShowCreate(true)
+  }
+  useCreateShortcut(true, startCreate)
 
   const openRoom = useCallback(
     async (roomId: string) => {
@@ -292,7 +318,7 @@ export default function RoomLayoutEditor() {
 
   const handleSaveMeta = async (e: FormEvent) => {
     e.preventDefault()
-    if (!activeRoom) return
+    if (!editingRoom) return
     const name = metaName.trim()
     if (!name || name.length > 100) {
       setMetaError(invalidRoomFields([roomFieldIssue(metaNameId, 'name')]))
@@ -302,13 +328,15 @@ export default function RoomLayoutEditor() {
     setSavingMeta(true)
     setMetaError(null)
     try {
-      const updated = await updateRoomApi(activeRoom.id, {
-        expectedVersion: activeRoom.version,
+      const updated = await updateRoomApi(editingRoom.id, {
+        expectedVersion: editingRoom.version,
         name,
-        ...(!structureLocked && { format: metaFormat, operationalStatus: metaStatus }),
+        ...(!metaLocked && { format: metaFormat, operationalStatus: metaStatus }),
       })
       upsertRoom(updated)
-      hydrateWorkspace(updated)
+      // Keep the seat draft and its version guard intact when editing metadata.
+      if (activeRoom?.id === updated.id && activeRoom.version === editingRoom.version) setActiveRoom(updated)
+      setEditingRoom(null)
       setFeedback({
         tone: 'success',
         title: `Đã cập nhật phòng “${updated.name}”`,
@@ -611,21 +639,25 @@ export default function RoomLayoutEditor() {
         header: 'Thao tác',
         align: 'right',
         render: (room) => (
-          <Button
-            variant={activeRoom?.id === room.id ? 'primary' : 'secondary'}
-            size="sm"
-            busy={loadingRoomId === room.id}
-            disabled={loadingRoomId !== null || savingMeta || savingLayout || creating}
-            busyLabel="Đang mở…"
-            data-row-action="edit"
-            onClick={() => void openRoom(room.id)}
-          >
-            {activeRoom?.id === room.id ? 'Đang chỉnh sửa' : 'Sửa phòng và sơ đồ'}
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" size="sm" data-row-action="edit-info"
+              disabled={savingLayout || loadingRoomId !== null} onClick={() => editRoom(room)}>
+              Sửa thông tin
+            </Button>
+            <Button
+              variant={activeRoom?.id === room.id ? 'primary' : 'secondary'}
+              size="sm"
+              busy={loadingRoomId === room.id}
+              data-row-action="edit"
+              onClick={() => void openRoom(room.id)}
+            >
+              {activeRoom?.id === room.id ? 'Đang chỉnh sửa' : 'Sửa sơ đồ'}
+            </Button>
+          </div>
         ),
       },
     ],
-    [activeRoom?.id, loadingRoomId, savingMeta, savingLayout, creating, openRoom],
+    [activeRoom?.id, loadingRoomId, openRoom, editRoom, savingLayout],
   )
 
   const createNameId = 'admin-room-create-name'
@@ -670,15 +702,7 @@ export default function RoomLayoutEditor() {
           <Button variant="secondary" onClick={reloadList}>
             Làm mới
           </Button>
-          <Button
-            id="admin-room-create"
-            onClick={() => {
-              setCreateError(null)
-              setShowCreate((v) => !v)
-            }}
-          >
-            {showCreate ? 'Đóng biểu mẫu tạo phòng' : 'Thêm phòng chiếu mới'}
-          </Button>
+          <Button id="admin-room-create" onClick={startCreate}>Thêm phòng chiếu mới</Button>
         </div>
       </div>
 
@@ -689,16 +713,17 @@ export default function RoomLayoutEditor() {
       )}
 
       {showCreate && (
-        <Panel>
-          <h2 className="display-wide text-step-2 font-bold">Thêm phòng chiếu mới</h2>
+        <FormDialog title="Thêm phòng chiếu mới" busy={creating} onClose={() => setShowCreate(false)}
+          cancelId="admin-room-create-cancel" submitId="admin-room-create-save"
+          submitLabel="Tạo phòng chiếu" onSubmit={handleCreateRoom}>
           <p className="mt-1 text-caption text-dust">
             Phòng mới sẽ khởi tạo lưới ghế thường mặc định; sau khi tạo bạn có thể tuỳ chỉnh lối đi và loại ghế.
           </p>
 
-          <form onSubmit={handleCreateRoom} noValidate className="mt-5 grid gap-5">
+          <div className="grid gap-5">
             {createError && <FormErrorSummary errors={createError.links} message={createError.message} />}
-            <div className="grid gap-5 md:grid-cols-4">
-              <div className="md:col-span-2">
+            <div className="grid gap-5 md:grid-cols-2">
+              <div>
                 <Field id={createNameId} label="Tên phòng chiếu" required error={createError?.fieldErrors[createNameId]}>
                   <Input name="name"
                     value={createName}
@@ -720,7 +745,7 @@ export default function RoomLayoutEditor() {
                   ))}
                 </Select>
               </Field>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 md:col-span-2">
                 <Field id={createRowsId} label="Số hàng" required error={createError?.fieldErrors[createRowsId]}>
                   <Input name="rowCount"
                     type="number"
@@ -741,16 +766,8 @@ export default function RoomLayoutEditor() {
                 </Field>
               </div>
             </div>
-            <div className="flex justify-end gap-3 border-t border-aisle pt-4">
-              <Button id="admin-room-create-cancel" variant="secondary" disabled={creating} onClick={() => setShowCreate(false)}>
-                Huỷ
-              </Button>
-              <Button id="admin-room-create-save" type="submit" disabled={loadingRoomId !== null} busy={creating} busyLabel="Đang tạo…">
-                Tạo phòng chiếu
-              </Button>
-            </div>
-          </form>
-        </Panel>
+          </div>
+        </FormDialog>
       )}
 
       {isLoading ? (
@@ -766,7 +783,7 @@ export default function RoomLayoutEditor() {
           illustration="seats"
           title="Chưa có phòng chiếu nào"
           description="Tạo phòng chiếu đầu tiên để bắt đầu thiết kế sơ đồ ghế và xếp lịch chiếu."
-          action={<Button id="admin-room-create-empty" onClick={() => setShowCreate(true)}>Thêm phòng chiếu mới</Button>}
+          action={<Button id="admin-room-create-empty" onClick={startCreate}>Thêm phòng chiếu mới</Button>}
         />
       ) : (
         <div>
@@ -789,78 +806,92 @@ export default function RoomLayoutEditor() {
         </div>
       )}
 
+      {editingRoom && (
+        <FormDialog title={`Thông tin phòng ${editingRoom.name}`} busy={savingMeta || loadingRoomId !== null}
+          onClose={() => setEditingRoom(null)} onSubmit={handleSaveMeta}
+          submitId="admin-room-save" submitLabel="Lưu thông tin phòng">
+          {metaError && (
+            <div className="space-y-3">
+              <FormErrorSummary errors={metaError.links} message={metaError.message} />
+              {metaError.code === 'VERSION_CONFLICT' && (
+                <Button variant="secondary" size="sm" busy={loadingRoomId === editingRoom.id}
+                  onClick={async () => {
+                    setLoadingRoomId(editingRoom.id)
+                    try {
+                      const fresh = await getAdminRoomApi(editingRoom.id)
+                      upsertRoom(fresh)
+                      editRoom(fresh)
+                    } catch (err) {
+                      setMetaError({ ...metaError, message: roomReadError(err, 'Không tải được thông tin phòng') })
+                    } finally {
+                      setLoadingRoomId(null)
+                    }
+                  }}>
+                  Tải lại phòng mới nhất
+                </Button>
+              )}
+            </div>
+          )}
+          {metaLocked && (
+            <Notice tone="warning" title={editingUnfinished === undefined ? 'Đang kiểm tra lịch chiếu…'
+              : editingUnfinished === null ? 'Chưa kiểm tra được lịch chiếu' : `Phòng có ${editingUnfinished} suất chiếu chưa kết thúc`}>
+              Định dạng và trạng thái vận hành bị khoá khi phòng còn suất chiếu chưa kết thúc. Bạn vẫn đổi được tên phòng.
+            </Notice>
+          )}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field id={metaNameId} label="Tên phòng chiếu" required error={metaError?.fieldErrors[metaNameId]}>
+              <Input name="name"
+                value={metaName}
+                maxLength={100}
+                onChange={(e) => setMetaName(e.target.value)}
+              />
+            </Field>
+            <Field id={metaFormatId} label="Định dạng chiếu" required error={metaError?.fieldErrors[metaFormatId]}>
+              <Select name="format"
+                disabled={metaLocked}
+                value={metaFormat}
+                onChange={(e) => setMetaFormat(e.target.value as ScreenFormat)}
+              >
+                {FORMATS.map((fmt) => (
+                  <option key={fmt} value={fmt}>
+                    {fmt}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field id={metaStatusId} label="Trạng thái vận hành" required error={metaError?.fieldErrors[metaStatusId]}>
+              <Select name="operationalStatus"
+                disabled={metaLocked}
+                value={metaStatus}
+                onChange={(e) => setMetaStatus(e.target.value as RoomOperationalStatus)}
+              >
+                <option value="ACTIVE">Đang hoạt động</option>
+                <option value="INACTIVE">Tạm ngưng hoạt động</option>
+              </Select>
+            </Field>
+          </div>
+        </FormDialog>
+      )}
+
       {activeRoom && (
         <>
-          <Panel>
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-aisle pb-4">
-              <h2 className="display-wide min-w-0 wrap-anywhere text-step-2 font-bold">
-                Thông tin phòng {activeRoom.name}
-              </h2>
-              <Button variant="ghost" size="sm" onClick={() => setActiveRoom(null)}>
-                Đóng trình chỉnh sửa
-              </Button>
-            </div>
-
-            {structureLocked && (
-              <Notice
-                tone="warning"
-                className="mt-4"
-                title={unfinished === null ? 'Chưa kiểm tra được lịch chiếu' : `Phòng có ${unfinished} suất chiếu chưa kết thúc`}
-                action={unfinished === null ? reloadRoom : undefined}
-              >
-                {unfinished === null
-                  ? 'Cấu trúc phòng tạm khoá. Tải lại phòng để kiểm tra lịch chiếu.'
-                  : 'Cấu trúc phòng bị khoá cho đến khi các suất này kết thúc hoặc bị huỷ.'}
-              </Notice>
-            )}
-
-            <form onSubmit={handleSaveMeta} noValidate className="mt-5 grid gap-5">
-              {metaError && (
-                <div className="space-y-3">
-                  <FormErrorSummary errors={metaError.links} message={metaError.message} />
-                  {metaError.code === 'VERSION_CONFLICT' && reloadRoom}
-                </div>
-              )}
-              <div className="grid gap-5 md:grid-cols-3">
-                <Field id={metaNameId} label="Tên phòng chiếu" required error={metaError?.fieldErrors[metaNameId]}>
-                  <Input name="name"
-                    value={metaName}
-                    maxLength={100}
-                    onChange={(e) => setMetaName(e.target.value)}
-                  />
-                </Field>
-                <Field id={metaFormatId} label="Định dạng chiếu" required error={metaError?.fieldErrors[metaFormatId]}>
-                  <Select name="format"
-                    disabled={structureLocked}
-                    value={metaFormat}
-                    onChange={(e) => setMetaFormat(e.target.value as ScreenFormat)}
-                  >
-                    {FORMATS.map((fmt) => (
-                      <option key={fmt} value={fmt}>
-                        {fmt}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field id={metaStatusId} label="Trạng thái vận hành" required error={metaError?.fieldErrors[metaStatusId]}>
-                  <Select name="operationalStatus"
-                    disabled={structureLocked}
-                    value={metaStatus}
-                    onChange={(e) => setMetaStatus(e.target.value as RoomOperationalStatus)}
-                  >
-                    <option value="ACTIVE">Đang hoạt động</option>
-                    <option value="INACTIVE">Tạm ngưng hoạt động</option>
-                  </Select>
-                </Field>
-              </div>
-              <div className="flex justify-end">
-                <Button id="admin-room-save" type="submit" disabled={loadingRoomId !== null} busy={savingMeta} busyLabel="Đang lưu…">
-                  Lưu thông tin phòng
-                </Button>
-              </div>
-            </form>
-          </Panel>
-
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="display-wide wrap-anywhere text-step-2 font-bold">{activeRoom.name}</h2>
+            <Button variant="ghost" size="sm" onClick={() => setActiveRoom(null)}>
+              Đóng trình chỉnh sửa
+            </Button>
+          </div>
+          {structureLocked && (
+            <Notice
+              tone="warning"
+              title={unfinished === null ? 'Chưa kiểm tra được lịch chiếu' : `Phòng có ${unfinished} suất chiếu chưa kết thúc`}
+              action={unfinished === null ? reloadRoom : undefined}
+            >
+              {unfinished === null
+                ? 'Cấu trúc phòng tạm khoá. Tải lại phòng để kiểm tra lịch chiếu.'
+                : 'Cấu trúc phòng bị khoá cho đến khi các suất này kết thúc hoặc bị huỷ.'}
+            </Notice>
+          )}
           <Panel>
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-aisle pb-4">
               <div>

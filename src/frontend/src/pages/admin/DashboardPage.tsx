@@ -1,16 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { getDashboard } from '../../api/adminReports'
 import { ApiHttpError } from '../../api/client'
-import { ColumnChart } from '../../components/admin/ColumnChart'
-import { columnDayLabel, revenueSummary } from '../../components/admin/columnChartData'
-import { Link } from 'react-router'
-import { Button, ErrorState, Icon, Notice, Panel, type IconName } from '../../components/ui'
+import { Button, ErrorState, LinkButton, Notice, Panel } from '../../components/ui'
 import { dateKey, formatTime, formatVnd } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import type { Report } from '../../types/api'
+import DashboardHighlights from './DashboardHighlights'
+import DashboardCharts from './DashboardCharts'
 
 // UC13 overview (UCS §13.2): revenue, tickets sold, active showtimes and occupancy
-// for a showtime cohort. The backend computes every figure (D4); this page only formats.
+// for a showtime cohort. Comparisons use the preceding calendar period in Vietnam.
 
 type PeriodId = 'today' | '7d' | '30d'
 
@@ -22,13 +22,6 @@ const PERIODS: { id: PeriodId; label: string; days: number }[] = [
 
 const DAY_MS = 86_400_000
 
-const SHORTCUTS: { to: string; label: string; hint: string; icon: IconName }[] = [
-  { to: '/admin/reports', label: 'Xem báo cáo chi tiết', hint: 'Theo ngày, phim, phòng hoặc suất chiếu.', icon: 'report' },
-  { to: '/admin/showtimes', label: 'Quản lý lịch chiếu', hint: 'Xếp suất theo phòng và ngày, huỷ suất.', icon: 'calendar' },
-  { to: '/admin/pricing', label: 'Quản lý giá vé', hint: 'Giá theo loại ghế, ngày thường và cuối tuần.', icon: 'price' },
-  { to: '/admin/promotions', label: 'Quản lý khuyến mãi', hint: 'Mã giảm giá, mức giảm và thời hạn.', icon: 'promotion' },
-]
-
 /** Vietnam-day range ending at the end of today: [start of day N-1 ago, start of tomorrow). */
 function periodRange(days: number, now = new Date()) {
   const todayStart = new Date(`${dateKey(now)}T00:00:00+07:00`).getTime()
@@ -38,12 +31,6 @@ function periodRange(days: number, now = new Date()) {
   }
 }
 
-const shortDay = new Intl.DateTimeFormat('vi-VN', {
-  weekday: 'short',
-  day: '2-digit',
-  month: '2-digit',
-  timeZone: 'Asia/Ho_Chi_Minh',
-})
 const fullDay = new Intl.DateTimeFormat('vi-VN', {
   day: '2-digit',
   month: '2-digit',
@@ -69,10 +56,18 @@ function errorMessage(error: unknown) {
 
 export default function DashboardPage() {
   usePageTitle('Tổng quan vận hành')
-  const [period, setPeriod] = useState<PeriodId>('today')
+  const [params] = useSearchParams()
+  const preview = import.meta.env.DEV && params.get('demo') === '1'
+  return <Dashboard key={preview ? 'demo' : 'live'} preview={preview} />
+}
+
+function Dashboard({ preview }: { preview: boolean }) {
+  const [refresh, setRefresh] = useState(0)
+  const [period, setPeriod] = useState<PeriodId>(preview ? '7d' : 'today')
   // A fresh range object starts a load; "today" is recomputed each time so a page
   // left open past midnight moves on.
-  const [range, setRange] = useState(() => periodRange(1))
+  const [range, setRange] = useState(() => periodRange(preview ? 7 : 1))
+  const [previous, setPrevious] = useState<Report | null>(null)
   const [state, setState] = useState<State>({ status: 'loading' })
   const days = PERIODS.find((p) => p.id === period)?.days ?? 1
 
@@ -90,10 +85,17 @@ export default function DashboardPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    getDashboard(
-      { from: range.from.toISOString(), to: range.to.toISOString(), groupBy: 'DAY' },
-      controller.signal,
-    ).then(
+    const { from, to } = range
+    const start = new Date(2 * from.getTime() - to.getTime())
+    const read = (first: Date, end: Date) => import.meta.env.DEV && preview
+      ? import('./dashboardDemo').then(({ demoReport }) => demoReport(first, end))
+      : getDashboard({ from: first.toISOString(), to: end.toISOString(), groupBy: 'DAY' }, controller.signal)
+    // Comparison failures must not prevent the main report from loading.
+    read(start, from).then(
+      (data) => { if (!controller.signal.aborted) setPrevious(data) },
+      () => { if (!controller.signal.aborted) setPrevious(null) },
+    )
+    read(from, to).then(
       (report) => {
         if (!controller.signal.aborted) setState({ status: 'ready', report, refreshing: false, refreshError: '' })
       },
@@ -107,7 +109,7 @@ export default function DashboardPage() {
       },
     )
     return () => controller.abort()
-  }, [range])
+  }, [range, preview])
 
   const displayedRange = state.status === 'ready' ? { from: new Date(state.report.from), to: new Date(state.report.to) } : range
   const displayedDays = Math.round((displayedRange.to.getTime() - displayedRange.from.getTime()) / DAY_MS)
@@ -117,14 +119,25 @@ export default function DashboardPage() {
       : `${fullDay.format(displayedRange.from)} đến ${fullDay.format(new Date(displayedRange.to.getTime() - DAY_MS))}`
 
   return (
-    <section className="min-w-0 space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="display-wide text-step-3 font-bold">Tổng quan vận hành</h1>
-          <p className="mt-1 text-dust">Số liệu của các suất chiếu bắt đầu trong {rangeLabel} (giờ Việt Nam).</p>
+    <section className="min-w-0 space-y-4">
+      {preview && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-lamp/10 px-4 py-2 text-sm">
+          <span>Chỉ trang Tổng quan đang dùng dữ liệu mẫu. Các thao tác quản trị vẫn dùng dữ liệu thật.</span>
+          <Link className="font-semibold text-lamp underline" to="/admin">Xem dữ liệu thật</Link>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="Khoảng thời gian" className="flex gap-1 rounded-control border border-seat-line p-1">
+      )}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="display-wide text-step-1 font-bold sm:text-step-2">Tổng quan vận hành</h1>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-caption text-dust">
+            <p>Suất chiếu {rangeLabel} (giờ VN)</p>
+            {state.status === 'ready' && (
+              <p>Cập nhật {formatTime(state.report.asOf)}</p>
+            )}
+          </div>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div role="group" aria-label="Khoảng thời gian" className="flex gap-1 max-sm:flex-1 rounded-control border border-seat-line p-1">
             {PERIODS.map((p) => (
               <button
                 key={p.id}
@@ -132,7 +145,7 @@ export default function DashboardPage() {
                 type="button"
                 aria-pressed={period === p.id}
                 onClick={() => choosePeriod(p)}
-                className={`rounded-control px-3.5 py-2 text-caption font-semibold ${
+                className={`flex-1 whitespace-nowrap rounded-control px-2 sm:px-3.5 py-2 text-caption font-semibold ${
                   period === p.id ? 'bg-lamp text-house' : 'text-dust hover:text-screen'
                 }`}
               >
@@ -144,13 +157,14 @@ export default function DashboardPage() {
             variant="secondary"
             size="sm"
             busy={state.status === 'ready' && state.refreshing}
-            busyLabel="Đang cập nhật…"
+            aria-label="Làm mới" title="Làm mới"
             disabled={state.status === 'loading'}
             id="dashboard-refresh"
-            onClick={() => load(days)}
+            onClick={() => { setRefresh((value) => value + 1); load(days) }}
           >
-            Cập nhật số liệu
+            <Icon name="refresh" />
           </Button>
+          <CreateMenu />
         </div>
       </header>
 
@@ -163,36 +177,18 @@ export default function DashboardPage() {
       ) : state.status === 'loading' ? (
         <DashboardSkeleton />
       ) : (
-        <DashboardBody report={state.report} days={displayedDays} from={displayedRange.from} refreshing={state.refreshing}
+        <DashboardBody previous={previous?.to === state.report.from ? previous : null} preview={preview} refresh={refresh} report={state.report} days={displayedDays} from={displayedRange.from} refreshing={state.refreshing}
           refreshError={state.refreshError} />
       )}
 
-      <nav aria-labelledby="dashboard-shortcuts-h">
-        <h2 id="dashboard-shortcuts-h" className="display-wide text-step-1 font-bold">Lối tắt quản trị</h2>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {SHORTCUTS.map((s) => (
-            <li key={s.to}>
-              <Link
-                to={s.to}
-                className="group flex h-full items-start gap-3 rounded-panel border border-aisle bg-wall p-4 inset-shadow-edge transition-colors duration-150 hover:border-seat-line hover:bg-raised"
-              >
-                <span className="grid size-9 shrink-0 place-items-center rounded-control bg-raised text-screen group-hover:bg-wall">
-                  <Icon name={s.icon} className="size-[1.125rem]" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block font-semibold">{s.label}</span>
-                  <span className="mt-0.5 block text-caption text-dust">{s.hint}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
     </section>
   )
 }
 
-function DashboardBody({ report, days, from, refreshing, refreshError }: {
+function DashboardBody({ previous, preview, refresh, report, days, from, refreshing, refreshError }: {
+  previous: Report | null
+  preview: boolean
+  refresh: number
   report: Report
   days: number
   from: Date
@@ -200,158 +196,185 @@ function DashboardBody({ report, days, from, refreshing, refreshError }: {
   refreshError: string
 }) {
   const empty = report.rows.length === 0
+  const comparison = days === 1 ? 'hôm qua' : 'kỳ trước'
 
   return (
-    <div aria-busy={refreshing} className={`space-y-6 ${refreshing ? 'opacity-70' : ''}`}>
+    <div aria-busy={refreshing} className={`space-y-4 ${refreshing ? 'opacity-70' : ''}`}>
       {refreshError && (
         <Notice tone="error" title="Chưa cập nhật được số liệu">
           {refreshError} Số liệu bên dưới là lần tải trước, lúc {formatTime(report.asOf)}.
         </Notice>
       )}
-      {empty && (
-        <Notice tone="info" title="Chưa có suất chiếu hay vé bán trong khoảng này">
-          Các chỉ số đang là 0. Chọn khoảng thời gian khác hoặc kiểm tra lịch chiếu.
-        </Notice>
-      )}
-
-      <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi icon="money" label="Doanh thu đặt vé" value={formatVnd(report.revenue)}
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:gap-4">
+        <Kpi icon="wallet" comparison={comparison} current={report.revenue}
+          baseline={previous?.revenue} label="Doanh thu đặt vé" value={formatVnd(report.revenue)}
           note={`Đã thu ${formatVnd(report.collectedAmount)}`} />
-        <Kpi icon="ticket" label="Vé đã bán" value={count.format(report.ticketsSold)}
-          note={`Đã vào rạp ${count.format(report.admissions)} vé (${formatPercent(report.admissionPercent)})`} />
-        <Kpi icon="calendar" label="Suất đang hoạt động" value={count.format(report.activeShowtimes)}
-          note="Suất ở trạng thái mở bán" />
-        <Kpi icon="seat" label="Tỉ lệ lấp đầy" value={formatPercent(report.occupancyPercent)}
-          note={`${count.format(report.soldSeats)} / ${count.format(report.capacity)} ghế đã bán`} />
+        <Kpi icon="ticket" comparison={comparison} current={report.ticketsSold}
+          baseline={previous?.ticketsSold} label="Vé đã bán" value={count.format(report.ticketsSold)}
+          note={`Đã vào rạp ${count.format(report.admissions)} vé` +
+            (report.ticketsSold ? ` (${formatPercent(report.admissionPercent)})` : '')} />
+        <Kpi icon="calendar" comparison={comparison} current={report.activeShowtimes}
+          baseline={previous?.activeShowtimes} label="Suất đang mở bán" value={count.format(report.activeShowtimes)}
+          note={`${count.format(report.capacity)} ghế trong kỳ`} />
+        <Kpi icon="seats" comparison={comparison} current={report.occupancyPercent}
+          baseline={report.capacity && previous?.capacity ? previous.occupancyPercent : undefined}
+          label="Tỉ lệ lấp đầy" value={report.capacity ? formatPercent(report.occupancyPercent) : '—'}
+          note={report.capacity ? `${count.format(report.soldSeats)} / ${count.format(report.capacity)} ghế đã bán` : 'Chưa có ghế'} />
       </dl>
 
-      {days > 1 && <RevenueChart report={report} days={days} from={from} />}
-
-      <div className={days > 1 ? 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : ''}>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(19rem,1fr)]">
+        {empty ? (
+          <Panel compact className="flex flex-col items-center justify-center gap-3 text-center">
+            <span className="rounded-full bg-aisle p-3 text-lamp"><Icon name="calendar" size={28} /></span>
+            <div>
+              <h2 className="text-step-1 font-bold">Chưa có suất chiếu</h2>
+              <p className="mt-1 text-sm text-dust">Chọn khoảng thời gian khác hoặc thêm suất chiếu mới.</p>
+            </div>
+            <CreateShowtime />
+          </Panel>
+        ) : (
+          <DashboardCharts key={report.from} preview={preview} report={report} days={days} from={from} />
+        )}
         <Panel compact>
-          <h2 className="display-wide text-step-1 font-bold">Dòng tiền</h2>
-          {/* One day: no table beside it, so the four amounts sit in a row instead of a column. */}
-          <dl className={days > 1 ? 'mt-4 divide-y divide-aisle' : 'mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-4'}>
-            <MoneyRow stacked={days === 1} label="Đã thu" value={report.collectedAmount} />
-            <MoneyRow stacked={days === 1} label="Đang chờ thu" value={report.pendingAmount} />
-            <MoneyRow stacked={days === 1} label="Đã hoàn tiền" value={report.refundedAmount} />
-            <MoneyRow stacked={days === 1} label="Chờ hoàn tiền" value={report.pendingRefundAmount}
-              hint="Nằm trong số đã thu cho tới khi hoàn xong, không cộng thêm." />
+          <h2 className="display-wide text-base font-bold">Dòng tiền</h2>
+          <dl className="mt-2 divide-y divide-aisle">
+            <MoneyRow color="bg-moss" label="Đã thu" value={report.collectedAmount} />
+            <MoneyRow color="bg-lamp" label="Chờ thu" value={report.pendingAmount} />
+            <MoneyRow color="bg-dust" label="Đã hoàn tiền" value={report.refundedAmount} />
+            <MoneyRow color={report.pendingRefundAmount ? 'bg-velvet' : 'bg-dust'} label="Chờ hoàn tiền" value={report.pendingRefundAmount} />
           </dl>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-seat-line pt-3 font-semibold"
+            title="Đã thu trừ số tiền đã hoàn thành công">
+            Thực thu <strong className="text-step-1 tabular-nums">{formatVnd(report.collectedAmount - report.refundedAmount)}</strong>
+          </div>
+          {report.pendingRefundAmount > 0 && (
+            <p className="mt-1 text-caption text-lamp">Còn tiền chờ hoàn trong số đã thu.</p>
+          )}
         </Panel>
-        {days > 1 && <DailyTable report={report} days={days} from={from} />}
       </div>
 
-      <p className="text-caption text-dust">Số liệu lúc {formatTime(report.asOf)}, {fullDay.format(new Date(report.asOf))}.</p>
+      <DashboardHighlights preview={preview} refresh={refresh} report={report} />
     </div>
   )
 }
 
-function Kpi({ icon, label, value, note }: { icon: IconName; label: string; value: string; note: string }) {
-  return (
-    <Panel compact>
-      <dt className="flex items-center gap-3 text-dust">
-        <span className="grid size-9 place-items-center rounded-control bg-raised text-screen">
-          <Icon name={icon} className="size-[1.125rem]" />
-        </span>
-        {label}
-      </dt>
-      <dd className="mt-2 text-step-3 font-bold tabular-nums">{value}</dd>
-      <dd className="mt-1 text-pretty text-caption text-dust tabular-nums">{note}</dd>
-    </Panel>
-  )
-}
+function CreateMenu() {
+  const [open, setOpen] = useState(false)
+  const menu = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    function closeOutside(event: PointerEvent) {
+      if (!menu.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [open])
 
-function MoneyRow({ label, value, hint, stacked }: { label: string; value: number; hint?: string; stacked: boolean }) {
-  if (stacked) {
-    // Label, amount, then the hint, so the amounts line up across the row.
-    return (
-      <div>
-        <dt>{label}</dt>
-        <dd className="mt-1 text-step-1 font-semibold tabular-nums">{formatVnd(value)}</dd>
-        {hint && <dd className="mt-1 text-caption text-dust">{hint}</dd>}
-      </div>
-    )
-  }
   return (
-    <div className="flex items-start justify-between gap-4 py-3">
-      <dt className="min-w-0">
-        {label}
-        {hint && <span className="block text-caption text-dust">{hint}</span>}
-      </dt>
-      <dd className="shrink-0 font-semibold tabular-nums">{formatVnd(value)}</dd>
+    <div ref={menu} className="relative ml-auto"
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          setOpen(false)
+          trigger.current?.focus()
+        }
+      }}>
+      <Button ref={trigger} size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="plus" /><span className="max-sm:sr-only">Tạo mới</span><span className="hidden sm:block"><Icon name="chevron" size={14} /></span>
+      </Button>
+      {open && (
+        <nav aria-label="Tạo mới" className="absolute right-0 z-20 mt-2 w-52 rounded-control border border-seat-line bg-wall p-1 shadow-lg">
+          {[
+            ['movies', 'Thêm phim'], ['showtimes', 'Thêm suất chiếu'],
+            ['rooms', 'Thêm phòng chiếu'], ['promotions', 'Tạo mã khuyến mãi'],
+          ].map(([route, label]) => (
+            <Link key={route} to={`/admin/${route}`} state={{ openCreate: true }}
+              className="block rounded-control px-3 py-2.5 text-sm hover:bg-aisle focus-visible:bg-aisle">
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
     </div>
   )
 }
 
-function RevenueChart({ report, days, from }: { report: Report; days: number; from: Date }) {
-  // Oldest day on the left, so the columns read like a timeline; empty days stay at 0.
-  const byDay = new Map(report.rows.map((row) => [row.groupId, row.revenue]))
-  const data = Array.from({ length: days }, (_, i) => {
-    const day = new Date(from.getTime() + i * DAY_MS)
-    const key = dateKey(day)
-    return { key, label: columnDayLabel(day), value: byDay.get(key) ?? 0 }
-  })
+function CreateShowtime() {
   return (
-    <Panel compact>
-      <h2 className="display-wide text-step-1 font-bold">Doanh thu theo ngày</h2>
-      <div className="mt-4">
-        <ColumnChart data={data} summary={revenueSummary(data)} />
-      </div>
-    </Panel>
+    <LinkButton to="/admin/showtimes" state={{ openCreate: true }} size="sm">
+      <Icon name="plus" /> Thêm suất chiếu
+    </LinkButton>
   )
 }
 
-function DailyTable({ report, days, from }: { report: Report; days: number; from: Date }) {
-  // The API only returns days that have showtimes; show every day of the range, newest first.
-  const byDay = new Map(report.rows.map((row) => [row.groupId, row]))
-  const rows = Array.from({ length: days }, (_, i) => {
-    const day = new Date(from.getTime() + (days - 1 - i) * DAY_MS)
-    return { day, row: byDay.get(dateKey(day)) }
-  })
-  const maxRevenue = Math.max(1, ...report.rows.map((row) => row.revenue))
+const paths = {
+  wallet: 'M20 8H5a2 2 0 0 1 0-4h13v4M3 6v12a2 2 0 0 0 2 2h15V8m0 4h-5v4h5',
+  ticket: 'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v2m0 4v2m0 4v2',
+  calendar: 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M8 15h2m4 0h2',
+  seats: 'M5 11V6q0-3 3-3h8q3 0 3 3v5M3 11h3l1 4h10l1-4h3v6q0 2-2 2H5q-2 0-2-2zM6 19v2m12-2v2',
+  refresh: 'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
+  plus: 'M12 5v14M5 12h14',
+  chevron: 'm5 9 7 7 7-7',
+}
 
+function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {
   return (
-    <Panel compact className="min-w-0">
-      <h2 className="display-wide text-step-1 font-bold">Theo ngày chiếu</h2>
-      <div role="region" aria-label="Bảng số liệu theo ngày" tabIndex={0} className="mt-4 max-h-96 overflow-auto">
-        <table className="w-full min-w-[32rem] border-collapse">
-          <caption className="sr-only">Doanh thu, vé bán và tỉ lệ lấp đầy theo ngày chiếu</caption>
-          <thead className="sticky top-0 bg-wall text-caption text-dust">
-            <tr>
-              <th scope="col" className="py-2 pr-3 text-left font-medium">Ngày</th>
-              <th scope="col" className="px-3 py-2 text-left font-medium">Doanh thu</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">Vé</th>
-              <th scope="col" className="py-2 pl-3 text-right font-medium">Lấp đầy</th>
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {rows.map(({ day, row }) => (
-              <tr key={day.getTime()} className="border-t border-aisle">
-                <th scope="row" className="py-2.5 pr-3 text-left font-normal">{shortDay.format(day)}</th>
-                <td className="px-3 py-2.5">
-                  <div className="flex items-center gap-3">
-                    <span className="w-28 shrink-0">{formatVnd(row?.revenue ?? 0)}</span>
-                    <span aria-hidden="true" className="h-2 min-w-0 flex-1 rounded-full bg-aisle">
-                      <span className="block h-2 rounded-full bg-sky/75"
-                        style={{ width: `${((row?.revenue ?? 0) / maxRevenue) * 100}%` }} />
-                    </span>
-                  </div>
-                </td>
-                <td className="px-3 py-2.5 text-right">{count.format(row?.ticketsSold ?? 0)}</td>
-                <td className="py-2.5 pl-3 text-right">{formatPercent(row?.occupancyPercent ?? 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={paths[name]} />
+    </svg>
+  )
+}
+
+function Kpi({ icon, label, value, note, current, baseline, comparison }: {
+  icon: keyof typeof paths
+  label: string
+  value: string
+  note: string
+  current: number
+  baseline?: number
+  comparison: string
+}) {
+  const delta = baseline === undefined ? 0 : Math.round((current - baseline) * 100) / 100
+  const change = icon === 'seats' ? `${percent.format(Math.abs(delta))} điểm %`
+    : icon === 'calendar' ? `${Math.abs(delta)} suất`
+    : baseline ? formatPercent(Math.abs(delta) / baseline * 100)
+    : icon === 'wallet' ? formatVnd(current) : `${count.format(current)} vé`
+  return (
+    <div title={note} className="min-w-0 rounded-panel border border-aisle bg-wall p-3 sm:px-4">
+      <dt className="flex items-center justify-between gap-1 text-sm font-medium text-dust">
+        {label}
+        <span className="hidden text-lamp sm:block"><Icon name={icon} /></span>
+      </dt>
+      <dd className={`my-1 font-bold tabular-nums [overflow-wrap:anywhere] ${icon === 'wallet' ? 'text-base sm:text-step-1 xl:text-step-2' : 'text-step-1 sm:text-step-2'}`}>
+        {value}
+      </dd>
+      <dd className="text-caption text-dust tabular-nums">
+        {baseline === undefined ? note : (
+          <>
+            <span className={delta > 0 ? 'text-moss' : delta < 0 ? 'text-velvet' : ''}>
+              {delta ? `${delta > 0 ? '↑' : '↓'} ${change}` : 'Không đổi'}
+            </span> so với {comparison}
+          </>
+        )}
+      </dd>
+    </div>
+  )
+}
+
+function MoneyRow({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <dt className="flex items-center gap-3 text-sm"><span className={`size-2 rounded-full ${color}`} />{label}</dt>
+      <dd className="font-semibold tabular-nums">{formatVnd(value)}</dd>
+    </div>
   )
 }
 
 function DashboardSkeleton() {
   return (
-    <div role="status" aria-label="Đang tải số liệu tổng quan" className="space-y-6">
+    <div role="status" aria-label="Đang tải số liệu tổng quan" className="space-y-4">
       <span className="sr-only">Đang tải số liệu tổng quan</span>
       <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (

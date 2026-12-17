@@ -197,6 +197,7 @@ function DayChart({ report }: { report: Report }) {
 }
 
 export default function ReportsPage() {
+  const [lookupOpen, setLookupOpen] = useState(false)
   usePageTitle('Báo cáo doanh thu và vận hành')
   const [filters, setFilters] = useState<Filters>(() => {
     const today = dateKey(new Date())
@@ -299,7 +300,10 @@ export default function ReportsPage() {
 
   return (
     <section className="min-w-0 space-y-5">
-      <h1 className="display-wide text-step-3 font-bold">Báo cáo doanh thu và vận hành</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="display-wide text-step-3 font-bold">Báo cáo doanh thu và vận hành</h1>
+        <Button id="payment-lookup-open" variant="secondary" onClick={() => setLookupOpen(true)}>Tra cứu giao dịch</Button>
+      </div>
 
       <Panel>
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -399,7 +403,7 @@ export default function ReportsPage() {
       )}
       {report ? <Results report={report} catalog={catalog} /> : busy && <LoadingSkeleton label="Đang tải báo cáo" />}
 
-      <PaymentLookup />
+      {lookupOpen && <PaymentLookup onClose={() => setLookupOpen(false)} />}
     </section>
   )
 }

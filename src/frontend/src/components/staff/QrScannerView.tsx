@@ -167,6 +167,7 @@ export function QrScannerView({
 
   useEffect(() => {
     return () => {
+      pausedRef.current = true
       startSessionRef.current += 1
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
       if (streamRef.current) {
@@ -179,6 +180,7 @@ export function QrScannerView({
   }, [])
 
   const emitDetection = useCallback((rawText: string) => {
+    if (pausedRef.current || disabledRef.current) return
     const cleaned = rawText.trim()
     if (!cleaned) return
     const now = Date.now()
@@ -375,7 +377,7 @@ export function QrScannerView({
         className={
           cameraStatus === 'active'
             ? 'relative overflow-hidden rounded-panel border border-seat-line bg-house'
-            : 'flex min-h-56 flex-col items-center justify-center gap-2.5 rounded-panel border border-dashed border-seat-line bg-house px-5 py-6 text-center'
+            : 'flex flex-col items-center justify-center gap-2 rounded-panel border border-dashed border-seat-line bg-house px-4 py-4 text-center sm:py-5'
         }
       >
         <div className={cameraStatus === 'active' ? 'relative w-full' : 'hidden'}>
@@ -384,13 +386,13 @@ export function QrScannerView({
             playsInline
             muted
             aria-label="Khung hình camera quét mã QR"
-            className="aspect-video w-full object-cover"
+            className="aspect-video lg:max-h-[clamp(12rem,calc(100dvh-35rem),28rem)] w-full object-contain"
           />
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
           >
-            <div className={`relative aspect-square h-full max-h-44 w-auto max-w-full ${paused || disabled ? 'text-seat-line' : 'text-lamp/80'}`}>
+            <div className={`relative aspect-square h-full max-h-64 w-auto max-w-full ${paused || disabled ? 'text-seat-line' : 'text-lamp/80'}`}>
               <span className="absolute left-0 top-0 size-5 rounded-tl-sm border-l-2 border-t-2 border-current" />
               <span className="absolute right-0 top-0 size-5 rounded-tr-sm border-r-2 border-t-2 border-current" />
               <span className="absolute bottom-0 left-0 size-5 rounded-bl-sm border-b-2 border-l-2 border-current" />
@@ -416,11 +418,9 @@ export function QrScannerView({
                     ? 'Hãy chọn suất chiếu trước'
                     : 'Sẵn sàng để quét'}
             </p>
-            <p className="max-w-xs text-caption text-dust">
-              {cameraStatus === 'starting'
-                ? 'Nếu trình duyệt hỏi quyền truy cập camera, chọn Cho phép.'
-                : 'Bật camera để bắt đầu. Bạn cũng có thể chọn ảnh mã QR hoặc nhập mã bên dưới.'}
-            </p>
+            {cameraStatus === 'starting' && (
+              <p className="max-w-xs text-caption text-dust">Cho phép truy cập camera khi trình duyệt hỏi.</p>
+            )}
             <div className="mt-1">
               {cameraStatus === 'starting' ? (
                 <Button id="staff-stop-camera" variant="secondary" size="sm" onClick={stopCamera}>

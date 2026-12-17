@@ -1,6 +1,7 @@
 export { AmbientGlow } from './AmbientGlow'
 export { Button, LinkButton, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button'
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog'
+export { FormDialog } from './FormDialog'
 export { CursorPagination, DataTable, type Column, type DataTableProps } from './DataTable'
 export { Field, Input, Select, Textarea, type FieldProps } from './Field'
 export { Notice, type NoticeProps, type NoticeTone } from './Notice'

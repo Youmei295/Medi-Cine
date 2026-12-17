@@ -9,10 +9,10 @@ import MoviePoster from './MoviePoster'
  * Hover: poster zooms 1.03 inside its frame, 2 px amber ring, tile lifts 2 px.
  * Now showing shows duration; coming soon shows the release date or its announcement status.
  */
-export default function PosterTile({ movie, comingSoon = false }: { movie: MovieDetails; comingSoon?: boolean }) {
+export default function PosterTile({ movie, comingSoon = false, detailsSearch = '' }: { movie: MovieDetails; comingSoon?: boolean; detailsSearch?: string }) {
   return (
     <Link
-      to={`/movies/${movie.id}`}
+      to={{ pathname: `/movies/${movie.id}`, search: detailsSearch }}
       data-movie-title={movie.title}
       className="group block rounded-poster outline-offset-2 transition-transform duration-[180ms] ease-out hover:-translate-y-0.5"
     >

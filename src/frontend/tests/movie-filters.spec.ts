@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test'
+import type { MovieDetails } from '../src/types/api'
+import { apiError, mockApi } from './support/api'
+
+const movie = (id: string, overrides: Partial<MovieDetails> = {}): MovieDetails => ({
+  id, version: 1, title: id, genres: ['Hành động'], ageRating: 'T13', supportedFormats: ['2D'],
+  averageRating: null, reviewCount: 0, durationMinutes: 100, posterUrl: null, trailerUrl: null,
+  status: 'NOW_SHOWING', releaseDate: '2026-12-01', ...overrides,
+})
+const movies = [
+  movie('Alpha', { averageRating: 4.5, reviewCount: 5, supportedFormats: ['2D', 'IMAX'] }),
+  movie('Bravo', { genres: ['Hài'], ageRating: 'P', averageRating: 3, releaseDate: '2026-12-02' }),
+  movie('Đường về', { genres: ['Hài', 'Tình cảm'], ageRating: 'T16', supportedFormats: ['3D'] }),
+  movie('Delta', { genres: ['Tình cảm'], ageRating: 'T16', averageRating: 4, releaseDate: null }),
+]
+
+test('multi-select OR, cross-group AND, contextual counts, URL reload and clear', async ({ page }) => {
+  const api = await mockApi(page, null, (call) => {
+    if (call.path.startsWith('/movies?')) {
+      const url = new URL(call.path, 'http://test')
+      // Match on a later cursor page to catch first-page-only filtering/counting.
+      return { json: url.searchParams.has('cursor') ? { items: movies.slice(2), nextCursor: null } : { items: movies.slice(0, 2), nextCursor: 'page2' } }
+    }
+  })
+  await page.goto('/movies')
+  await expect(page.locator('#result-h')).toContainText('4 phim')
+  await page.locator('summary').filter({ hasText: 'Thể loại' }).click()
+  await page.getByRole('checkbox', { name: 'Hài (2)', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: 'Hài (2)', exact: true })).toBeChecked()
+  await page.getByRole('checkbox', { name: 'Hành động (1)', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: 'Hành động (1)', exact: true })).toBeChecked()
+  await expect(page.locator('[data-movie-title]')).toHaveCount(3)
+  await page.locator('summary').filter({ hasText: 'Phân loại tuổi' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Hài (2)', exact: true })).not.toBeVisible()
+  await page.getByRole('checkbox', { name: 'T16 (1)', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: 'T16 (1)', exact: true })).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('checkbox', { name: 'T16 (1)', exact: true })).not.toBeVisible()
+  await expect(page.locator('summary').filter({ hasText: 'Phân loại tuổi' })).toBeFocused()
+  await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Đường về')
+  await page.reload()
+  await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Đường về')
+  await page.getByLabel('Đánh giá nội bộ').selectOption('4')
+  await expect(page.getByText('Không tìm thấy phim khớp bộ lọc.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
+  await expect(page.locator('[data-movie-title]')).toHaveCount(4)
+  await expect(page).not.toHaveURL(/genre=|age=|rating=/)
+  await page.getByLabel('Tên phim', { exact: true }).fill('duong')
+  await expect(page.locator('[data-movie-title]')).toHaveCount(1)
+  await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Đường về')
+  api.expectNoUnexpectedCalls()
+})
+
+test('rating excludes unrated, format multi-select, sorting and mobile layout', async ({ page }) => {
+  await mockApi(page, null, (call) => call.path.startsWith('/movies?') ? { json: { items: movies, nextCursor: null } } : undefined)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/movies?format=IMAX&format=3D')
+  await expect(page.locator('[data-movie-title]')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Bỏ lọc IMAX', exact: true }).click()
+  await expect(page.locator('[data-movie-title]')).toHaveCount(1)
+  await page.locator('summary').filter({ hasText: 'Định dạng' }).click()
+  await page.getByRole('checkbox', { name: 'IMAX (1)', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: 'IMAX (1)', exact: true })).toBeChecked()
+  await page.locator('h1').click()
+  await expect(page.getByRole('checkbox', { name: 'IMAX (1)', exact: true })).not.toBeVisible()
+  await page.getByLabel('Đánh giá nội bộ').selectOption('4')
+  await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Alpha')
+  await page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
+  await page.getByLabel('Sắp xếp', { exact: true }).selectOption('az')
+  expect(await page.locator('[data-movie-title]').evaluateAll((els) => els.map((el) => el.getAttribute('data-movie-title')))).toEqual(['Alpha', 'Bravo', 'Delta', 'Đường về'])
+  await page.getByLabel('Sắp xếp', { exact: true }).selectOption('rating')
+  expect(await page.locator('[data-movie-title]').evaluateAll((els) => els.map((el) => el.getAttribute('data-movie-title')))).toEqual(['Alpha', 'Delta', 'Bravo', 'Đường về'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: 'test-results/movie-filters-mobile.png', fullPage: true })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.screenshot({ path: 'test-results/movie-filters-desktop.png', fullPage: true })
+})
+
+test('retry, tab change and local pagination', async ({ page }) => {
+  let fail = true
+  await mockApi(page, null, (call) => {
+    if (!call.path.startsWith('/movies?')) return undefined
+    if (fail) return apiError(503, 'SERVICE_UNAVAILABLE', 'Unavailable')
+    const coming = call.path.includes('COMING_SOON')
+    return { json: { items: coming ? [movie('Soon', { status: 'COMING_SOON' })] : Array.from({ length: 30 }, (_, i) => movie(`Phim ${i}`)), nextCursor: null } }
+  })
+  await page.goto('/movies')
+  await expect(page.getByRole('alert')).toBeVisible()
+  fail = false
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await expect(page.locator('[data-movie-title]')).toHaveCount(24)
+  await page.locator('#movies-load-more').click()
+  await expect(page.locator('[data-movie-title]')).toHaveCount(30)
+  await page.locator('#movies-tab-coming-soon').click()
+  await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Soon')
+  await page.locator('#movies-tab-now-showing').click()
+  await expect(page.locator('[data-movie-title]')).toHaveCount(24)
+})

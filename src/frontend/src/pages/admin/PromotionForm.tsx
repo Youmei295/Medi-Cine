@@ -4,7 +4,7 @@ import { listAdminMoviesApi } from '../../api/adminMovies'
 import { listAdminRoomsApi } from '../../api/adminRooms'
 import { listAdminShowtimesApi } from '../../api/adminShowtimes'
 import { ApiHttpError, generateIdempotencyKey } from '../../api/client'
-import { Button, ConfirmDialog, ErrorState, Field, Input, LoadingSkeleton, Notice, Panel, Select } from '../../components/ui'
+import { ConfirmDialog, ErrorState, Field, FormDialog, Input, LoadingSkeleton, Notice, Select } from '../../components/ui'
 import { SEAT_TYPE_LABEL } from '../../components/seat-map/seatVisual'
 import { formatDate, formatTime } from '../../lib/format'
 import type { AdminRoom, DiscountType, Movie, Promotion, SeatType, Showtime } from '../../types/api'
@@ -43,10 +43,12 @@ export default function PromotionForm(props: Props) {
     return () => controller.abort()
   }, [id, attempt])
 
-  if (failed) return <ErrorState title="Chưa tải được biểu mẫu" description="Kiểm tra kết nối rồi tải lại."
-    onRetry={() => { setFailed(false); setAttempt((n) => n + 1) }}
-    secondaryAction={<Button variant="secondary" onClick={props.onCancel}>Quay lại</Button>} />
-  return data ? <Editor {...props} data={data} /> : <LoadingSkeleton label="Đang tải biểu mẫu" />
+  if (data) return <Editor {...props} data={data} />
+  return <FormDialog width="wide" title={id ? 'Sửa khuyến mãi' : 'Tạo khuyến mãi'} onClose={props.onCancel}>
+    {failed ? <ErrorState title="Chưa tải được biểu mẫu" description="Kiểm tra kết nối rồi tải lại."
+      onRetry={() => { setFailed(false); setAttempt((n) => n + 1) }} /> :
+      <LoadingSkeleton label="Đang tải biểu mẫu" />}
+  </FormDialog>
 }
 
 const maxMoney = 9_000_000_000_000
@@ -86,8 +88,6 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
   const [busy, setBusy] = useState(false)
   const last = useRef({ payload: '', key: '' })
   const summary = useRef<HTMLDivElement>(null)
-  const title = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { title.current?.focus() }, [])
 
   function report(text: string, fields: Errors = {}) {
     setErrors(fields)
@@ -170,9 +170,10 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
   const showtimes = data.showtimes.map((s) => ({ id: s.id, label:
     `${movieNames.get(s.movieId) ?? 'Phim không rõ'}, ${formatTime(s.startsAt)} ${formatDate(s.startsAt)}, ${roomNames.get(s.roomId) ?? 'phòng không rõ'} (${s.format})`,
   }))
-  return <Panel>
-    <h2 ref={title} tabIndex={-1} className="display-wide text-step-2 font-bold">{original ? 'Sửa khuyến mãi' : 'Tạo khuyến mãi'}</h2>
-    <form noValidate onSubmit={submit} className="mt-5 space-y-5">
+  return <>
+    <FormDialog width="wide" title={original ? 'Sửa khuyến mãi' : 'Tạo khuyến mãi'} busy={busy}
+      onSubmit={submit} onClose={onCancel} cancelId="promo-cancel"
+      submitId="promo-save" submitLabel="Lưu khuyến mãi">
       {message && <div ref={summary} tabIndex={-1}><Notice title={message} /></div>}
       <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
         <Field id="promo-code" label="Mã khuyến mãi" required error={errors.code}><Input name="code" defaultValue={original?.code} required /></Field>
@@ -201,12 +202,8 @@ function Editor({ data, onCancel, onSaved, onConflict }: Props & { data: Referen
         <Choices title="Loại ghế" name="seatTypes" options={seats.map((id) => ({ id, label: SEAT_TYPE_LABEL[id] }))}
           selected={original?.conditions.seatTypes ?? []} error={errors['conditions.seatTypes']} />
       </fieldset>
-      <div className="flex flex-wrap gap-3">
-        <Button id="promo-save" type="submit" busy={busy} busyLabel="Đang lưu…">Lưu khuyến mãi</Button>
-        <Button id="promo-cancel" variant="secondary" disabled={busy} onClick={onCancel}>Huỷ</Button>
-      </div>
-    </form>
+    </FormDialog>
     <ConfirmDialog confirmId="promotion-edit-confirm" cancelId="promotion-edit-cancel" open={!!pending} title="Lưu thay đổi khuyến mãi?" description="Các đơn đã dùng mã giữ nguyên. Điều kiện mới áp dụng cho lần sử dụng sau."
       confirmLabel="Xác nhận lưu" onCancel={() => setPending(null)} onConfirm={() => { if (pending) void save(pending) }} />
-  </Panel>
+  </>
 }
