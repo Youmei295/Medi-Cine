@@ -84,6 +84,9 @@ jobs:
       - name: Typecheck and production build (tsc + Vite)
         run: npm run build
 
+      - name: Typecheck the Cloudflare Worker smoke test
+        run: npx tsc --project ../../mock-payment-gateway/cloudflare/tsconfig.json
+
   backend:
     name: Backend Format, Clippy, Compile & Tests
     runs-on: ubuntu-latest

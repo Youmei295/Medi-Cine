@@ -93,7 +93,7 @@ try {
   assert.deepEqual(statuses.map(result => result.reused ?? false).sort(), [false, true])
   const fields = signed({ accountId: payment.accountId, providerRef: payment.providerRef, action: 'scenario' })
   if (local) {
-    let events = []
+    let events: { delivered: boolean; lastAck?: string }[] = []
     for (let i = 0; i < 35; i += 1) {
       events = await (await post('/events', fields)).json()
       if (events.length === 2 && events.every(event => event.delivered)) break

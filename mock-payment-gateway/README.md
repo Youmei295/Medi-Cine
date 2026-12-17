@@ -69,6 +69,8 @@ the Worker persists signed callbacks for later delivery and answers signed
 status queries.
 
 Verify the deployed Worker with its `/health` endpoint and [smoke test](cloudflare/smoke.ts).
+The smoke test's TypeScript project uses the Node.js types installed by
+`npm --prefix src/frontend ci` from the repository root.
 The smoke test reads the shared secret from the process environment. Against
 the public Worker it uses a fresh synthetic reference and the timeout scenario.
 
