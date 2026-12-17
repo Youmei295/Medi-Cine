@@ -148,7 +148,7 @@ function Showtimes({ movie, options, today }: { movie: MovieDetails; options: Sh
 
   return (
     <section aria-labelledby="showtimes-h" className={`${WRAP} pb-16 pt-14 sm:pt-20`}>
-      <h2 id="showtimes-h" className="display-wide text-step-3 font-bold sm:text-step-4">
+      <h2 id="showtimes-h" className="display-wide heading-rule text-step-3 font-bold sm:text-step-4">
         Lịch chiếu
       </h2>
 

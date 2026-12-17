@@ -83,7 +83,7 @@ components:
 
 # Design System: MEDI-CINE Customer Web App
 
-> Status: v0.3, 15/12/2026 (Phase 8 UI refresh, D36). Written from the shipped code in
+> Status: v0.4, 17/12/2026 (Phase 8 UI refresh, D36; section-heading rule). Written from the shipped code in
 > `src/frontend/` (tokens: `src/index.css` `@theme`), not from intentions.
 > Rules and their sources: `docs/analysis and design/UI_Design_Brief.md`.
 > Product context: `PRODUCT.md`. Home = the Taste Skill variant with the
@@ -205,6 +205,13 @@ drop the top two steps.
 
 - **Sentence case everywhere.** No all-caps labels, no tracked-out eyebrows,
   no one-word colour accent in a headline.
+- **Section headings may carry a short rule** (`heading-rule`, D36 rule 4,
+  option B chosen 17/12/2026): a 40 × 3 px bar under the heading, coloured by
+  the section's meaning. `sky` by default (information, coming soon, charts);
+  `heading-rule-moss` only for a now-showing or success section (D34). Never
+  `lamp`, never on page titles (`h1`), dialogs or item titles. The bar is
+  decoration; the heading text carries the meaning. Ratios: sky 8.60:1 on
+  house, 6.90:1 on wall; moss 8.52:1 and 6.83:1.
 - **Titles are never cut on the details page;** in grids they wrap to 2
   lines then ellipsis, full title in `title`.
 

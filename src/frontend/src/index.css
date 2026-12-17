@@ -143,6 +143,25 @@
   }
 }
 
+/* Section-heading rule (D36 item 4, option B): a short bar under a section heading, coloured by the
+   section's meaning. Sky by default (information, coming soon, charts); moss only where the section is
+   a success/now-showing state (D34). Never lamp: amber stays for actions. Decorative, so text carries
+   the meaning. Sky is 8.60:1 on house and 6.90:1 on wall, moss 8.52:1 and 6.83:1, all above the 3:1 for graphics. */
+@utility heading-rule {
+  &::after {
+    content: '';
+    display: block;
+    width: 2.5rem;
+    height: 3px;
+    margin-top: 0.5rem;
+    border-radius: 2px;
+    background: var(--heading-rule, var(--color-sky));
+  }
+}
+
+@utility heading-rule-moss {
+  --heading-rule: var(--color-moss);
+}
 
 @layer base {
   html {

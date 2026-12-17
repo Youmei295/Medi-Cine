@@ -115,7 +115,7 @@ function Results({ report, catalog }: { report: Report; catalog: Catalog }) {
 
   return (
     <Panel compact>
-      <h2 className="display-wide text-step-2 font-bold">
+      <h2 className="display-wide heading-rule text-step-2 font-bold">
         Kết quả theo {GROUP_LABELS[report.groupBy].toLowerCase()}
       </h2>
       <p className="my-3 text-dust">

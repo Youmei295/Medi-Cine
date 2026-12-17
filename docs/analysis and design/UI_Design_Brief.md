@@ -23,6 +23,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.13 | §3.2 adds the section-heading rule (D36 rule 4, option B): a short sky bar, moss for now showing. |
 | 0.12 | Phase 8 UI refresh (D36): §3.1 lighter `wall`, new `raised` and `sky` tokens with ratios, page-top glow; §3.2 display face Be Vietnam Pro; §3.3 depth for floating layers; §9 short "·" meta lines allowed. |
 | 0.11 | §3.2 restores natural title width. §5 keeps scrolling row labels clear of seats. |
 | 0.10 | §3.1 adds moss for confirmed, valid or successful states (D34) and clarifies neutral warnings and badges. |
@@ -144,6 +145,7 @@ steps.
 
 Type rules:
 - Sentence case everywhere. No all-caps labels, no tracked-out eyebrows.
+- Section headings (`h2`) may carry a 40 × 3 px rule under the text (`heading-rule`): `sky` by default, `moss` only for now-showing or success sections (D34), never `lamp`. Not on page titles, dialogs or item titles. Ratios: sky 8.60:1 on house, 6.90:1 on wall; moss 8.52:1 and 6.83:1.
 - No single-word colour/italic accent in headlines.
 - Movie titles are never truncated on the details page; in grids they wrap
   to 2 lines then ellipsis, with the full title in `title`/`aria-label`.

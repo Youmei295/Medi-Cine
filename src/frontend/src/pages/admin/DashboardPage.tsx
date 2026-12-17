@@ -236,7 +236,7 @@ function DashboardBody({ previous, preview, refresh, report, days, from, refresh
           <DashboardCharts key={report.from} preview={preview} report={report} days={days} from={from} />
         )}
         <Panel compact>
-          <h2 className="display-wide text-base font-bold">Dòng tiền</h2>
+          <h2 className="display-wide heading-rule text-base font-bold">Dòng tiền</h2>
           <dl className="mt-2 divide-y divide-aisle">
             <MoneyRow color="bg-moss" label="Đã thu" value={report.collectedAmount} />
             <MoneyRow color="bg-sky" label="Chờ thu" value={report.pendingAmount} />

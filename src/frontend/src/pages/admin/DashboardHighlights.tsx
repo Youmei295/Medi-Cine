@@ -152,15 +152,15 @@ export default function DashboardHighlights({ report, preview, refresh }: {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel compact className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="display-wide text-base font-bold">Phim bán chạy</h2>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h2 className="display-wide heading-rule text-base font-bold">Phim bán chạy</h2>
           <Link to="/admin/reports" className="text-caption text-lamp hover:underline">Xem báo cáo</Link>
         </div>
         <BestSellers key={report.from} report={report} movies={movies} preview={preview} />
       </Panel>
       <Panel compact className="min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="display-wide text-base font-bold">Suất chiếu sắp tới</h2>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h2 className="display-wide heading-rule text-base font-bold">Suất chiếu sắp tới</h2>
           <Link to="/admin/showtimes" className="text-caption text-lamp hover:underline">Xem lịch chiếu</Link>
         </div>
         <Upcoming preview={preview} refresh={refresh} movies={movies} />

@@ -38,7 +38,7 @@ export default function DashboardCharts({ report, days, from, preview }: {
   return (
     <Panel compact className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="display-wide text-base font-bold">Thống kê</h2>
+        <h2 className="display-wide heading-rule text-base font-bold">Thống kê</h2>
         <select aria-label="Loại biểu đồ" value={chart} onChange={(event) => setChart(event.target.value as Chart)}
           className="h-9 max-w-full rounded-control border border-seat-line bg-house px-3 text-sm">
           {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
