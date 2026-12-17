@@ -171,6 +171,7 @@ export type ValidationPanelData =
     }
 
 export interface ValidationResultPanelProps {
+  lookupMode?: boolean
   loading?: boolean
   confirmationInDialog?: boolean
   error?: { title?: string; message: string } | null
@@ -210,7 +211,10 @@ export function ValidationResultPanel(props: ValidationResultPanelProps) {
   )
 }
 
+const resultActions = 'sticky bottom-0 mt-auto flex flex-wrap items-center gap-2.5 bg-wall py-2 lg:static'
+
 function ValidationResultContent({
+  lookupMode,
   loading = false,
   error = null,
   onRetryRequest,
@@ -257,14 +261,13 @@ function ValidationResultContent({
           >
             <MarkIcon kind="lookup" />
           </span>
-          <strong className="mt-3 display-wide text-step-1 font-bold text-screen">Chờ quét mã vé</strong>
+          <strong className="mt-3 display-wide text-step-1 font-bold text-screen">{lookupMode ? 'Chờ tra cứu vé' : 'Chờ quét mã vé'}</strong>
           <p className="mt-1.5 max-w-xs text-caption text-dust">
-            Sau khi quét, kiểm tra trạng thái vé, phòng và ghế trước khi xác nhận khách vào rạp.
+            {lookupMode
+              ? 'Nhập mã vé để xem thông tin và trạng thái sử dụng.'
+              : 'Kiểm tra phòng và ghế trước khi xác nhận khách vào rạp.'}
           </p>
         </div>
-        <p className="border-t border-aisle pt-3.5 text-caption text-dust">
-          Vé hợp lệ sẽ có nút xác nhận. Vé sai suất hoặc đã sử dụng sẽ hiển thị lý do rõ ràng.
-        </p>
       </div>
     )
   }
@@ -320,7 +323,7 @@ function ValidationResultContent({
           </p>
         )}
 
-        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+        <div className={resultActions}>
           <Button
             variant="primary"
             disabled={!hasSelectedShowtime}
@@ -394,7 +397,7 @@ function ValidationResultContent({
           </div>
         </dl>
 
-        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+        <div className={resultActions}>
           <Button variant="primary" onClick={onReset}>
             Quét vé tiếp theo
           </Button>
@@ -443,7 +446,7 @@ function ValidationResultContent({
           <ResultError title={confirmError.title} message={confirmError.message} />
         )}
 
-        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+        <div className={resultActions}>
           {!confirmError && (
             <Button
               variant="primary"
@@ -517,7 +520,7 @@ function ValidationResultContent({
 
         <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
-        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+        <div className={resultActions}>
           <Button variant="secondary" onClick={onReset}>
             Quét vé khác
           </Button>
@@ -564,7 +567,7 @@ function ValidationResultContent({
 
         <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
-        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+        <div className={resultActions}>
           <Button variant="secondary" onClick={onOpenShowtimePicker}>
             Đổi suất chiếu
           </Button>
@@ -631,7 +634,7 @@ function ValidationResultContent({
 
         <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
-        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+        <div className={resultActions}>
           <Button variant="secondary" onClick={onReset}>
             Quét vé khác
           </Button>
@@ -669,7 +672,7 @@ function ValidationResultContent({
           </div>
         </dl>
 
-        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+        <div className={resultActions}>
           <Button variant="secondary" onClick={onReset}>
             Thử quét lại
           </Button>
@@ -732,7 +735,7 @@ function ValidationResultContent({
 
       <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
-      <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+      <div className={resultActions}>
         <Button variant="secondary" onClick={onReset}>
           Quét vé khác
         </Button>
