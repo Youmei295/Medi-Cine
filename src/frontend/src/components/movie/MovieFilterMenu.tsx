@@ -31,10 +31,10 @@ export default function MovieFilterMenu({ label, count, alignEnd = false, hint =
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute('open')
       }}>
       <summary className={`flex h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-control border px-3 text-caption transition-colors hover:border-dust [&::-webkit-details-marker]:hidden ${count ? 'border-lamp/60 bg-lamp/5 text-lamp' : 'border-seat-line bg-house text-screen'}`}>
-        <span className="flex items-center gap-2">{label}{count > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-lamp px-1 text-[11px] font-bold text-house">{count}</span>}</span>
+        <span className="flex items-center gap-2">{label}{count > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-lamp px-1 text-caption font-bold text-house">{count}</span>}</span>
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="shrink-0 transition-transform group-open:rotate-180"><path d="m6 9 6 6 6-6" /></svg>
       </summary>
-      <div className={`absolute top-full z-20 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-panel border border-seat-line bg-wall p-3 shadow-[0_16px_48px_#0008] ${alignEnd ? 'right-0 sm:left-0 sm:right-auto' : 'left-0'}`}>
+      <div className={`absolute top-full z-20 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-panel border border-seat-line bg-wall p-3 shadow-float inset-shadow-edge ${alignEnd ? 'right-0 sm:left-0 sm:right-auto' : 'left-0'}`}>
         <p className="mb-2 px-2 text-caption text-dust">{label} · {hint}</p>
         {children}
       </div>

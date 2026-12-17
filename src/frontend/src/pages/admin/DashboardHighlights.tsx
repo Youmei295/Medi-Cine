@@ -59,7 +59,7 @@ function BestSellers({ report, movies, preview }: { report: Report; movies: Map<
         const movie = movies.get(groupId)
         return (
           <li key={groupId} className="flex min-h-12 items-center gap-2 py-1.5 sm:gap-3">
-            <span className="w-4 text-center font-bold text-lamp">{i + 1}</span>
+            <span className="w-4 text-center font-bold text-dust">{i + 1}</span>
             <Poster key={movie?.posterUrl} movie={movie} />
             <span className="min-w-0 flex-1 truncate text-sm font-medium" title={movie?.title}>
               {movie?.title ?? 'Phim chưa xác định'}
@@ -154,14 +154,14 @@ export default function DashboardHighlights({ report, preview, refresh }: {
       <Panel compact className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="display-wide text-base font-bold">Phim bán chạy</h2>
-          <Link to="/admin/reports" className="text-caption text-lamp hover:underline">Xem báo cáo →</Link>
+          <Link to="/admin/reports" className="text-caption text-lamp hover:underline">Xem báo cáo</Link>
         </div>
         <BestSellers key={report.from} report={report} movies={movies} preview={preview} />
       </Panel>
       <Panel compact className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="display-wide text-base font-bold">Suất chiếu sắp tới</h2>
-          <Link to="/admin/showtimes" className="text-caption text-lamp hover:underline">Xem lịch chiếu →</Link>
+          <Link to="/admin/showtimes" className="text-caption text-lamp hover:underline">Xem lịch chiếu</Link>
         </div>
         <Upcoming preview={preview} refresh={refresh} movies={movies} />
       </Panel>

@@ -113,7 +113,7 @@ export function GenreInput({ options, value, onUpdate, className, ...input }: Ge
       </div>
       {expanded && (
         <div id={listId} role="listbox" aria-label="Thể loại có sẵn"
-          className="absolute inset-x-0 top-full z-10 mt-1.5 max-h-[calc(14.25rem+2px)] overflow-y-auto overscroll-contain rounded-control border border-seat-line bg-wall p-1 shadow-xl"
+          className="absolute inset-x-0 top-full z-10 mt-1.5 max-h-[calc(14.25rem+2px)] overflow-y-auto overscroll-contain rounded-control border border-seat-line bg-wall p-1 shadow-float"
           onMouseDown={(event) => event.preventDefault()}>
           {matches.map((genre, index) => (
             <button type="button" role="option" key={genre} data-form-change tabIndex={-1}

@@ -143,6 +143,7 @@
   }
 }
 
+
 @layer base {
   html {
     background-color: var(--color-house);
@@ -227,7 +228,7 @@
     #admin-main select::picker(select) {
       width: anchor-size(width);
       margin-block: 0.375rem;
-      @apply max-h-[calc(14.25rem+2px)] overflow-y-auto overscroll-contain rounded-control border border-seat-line bg-wall p-1 shadow-xl;
+      @apply max-h-[calc(14.25rem+2px)] overflow-y-auto overscroll-contain rounded-control border border-seat-line bg-wall p-1 shadow-float;
     }
 
     #admin-main select option {

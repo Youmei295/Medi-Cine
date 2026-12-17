@@ -140,8 +140,7 @@ export default function MovieListPage() {
     <div className="mx-auto w-full max-w-content px-4 py-8 sm:px-6 sm:py-12">
       <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div>
-                    <p className="mb-3 text-caption font-semibold tracking-[.18em] text-lamp uppercase">Khám phá điện ảnh</p>
-          <h1 className="display-wide text-step-4 font-extrabold sm:text-step-5">Chọn phim cho bạn.</h1>
+                    <h1 className="display-wide text-step-4 font-extrabold sm:text-step-5">Chọn phim cho bạn.</h1>
           <p className="mt-3 text-caption text-dust sm:text-step-0">Một câu chuyện hay đang chờ trên màn ảnh lớn.</p>
         </div>
         <form role="search" onSubmit={(e) => e.preventDefault()} className="w-full sm:max-w-72">
