@@ -48,17 +48,3 @@ export function Icon({ name, className = 'size-5' }: { name: IconName; className
     </svg>
   )
 }
-
-/**
- * MEDI-CINE mark: a silver screen arc over an armchair, the two things the
- * brand is about. Silver (`screen`), never amber: amber is kept for actions.
- */
-export function BrandMark({ className = 'size-7' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 28 28" className={`shrink-0 ${className}`} fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="1" y="1" width="26" height="26" rx="7" className="fill-raised stroke-seat-line" strokeWidth="1" />
-      <path d="M6.5 8.5c5-2 10-2 15 0" className="stroke-screen" strokeWidth="1.75" />
-      <path d="M9.5 18v-3.5a1.5 1.5 0 0 1 1.5-1.5h6a1.5 1.5 0 0 1 1.5 1.5V18M8 18h12v2.5H8z" className="stroke-dust" strokeWidth="1.5" />
-    </svg>
-  )
-}

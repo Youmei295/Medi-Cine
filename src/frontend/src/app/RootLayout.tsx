@@ -2,7 +2,7 @@ import { Suspense, useCallback, useState, type FormEvent } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import AssistantChatWidget from '../components/assistant/AssistantChatWidget'
 import { NotificationBell } from '../components/notifications/NotificationBell'
-import { AmbientGlow, BrandMark } from '../components/ui'
+import { AmbientGlow, Logo } from '../components/ui'
 import { useSession } from '../lib/session'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 
@@ -31,10 +31,9 @@ export default function RootLayout() {
       <header className="border-b border-aisle">
         <nav aria-label="Điều hướng chính" className="mx-auto flex min-h-18 max-w-content flex-wrap items-center gap-x-2 whitespace-nowrap px-4 sm:h-18 sm:flex-nowrap sm:gap-8 sm:px-6">
           {/* py-3: the wordmark is 18 px tall; the padding gives it a 42 px tap target. */}
-          <Link to="/" className="display-wide inline-flex shrink-0 items-center gap-2.5 py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
+          <Link to="/" className="display-wide inline-flex shrink-0 items-center py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
             {/* The mark only from 640 px: the phone header has no room to spare. */}
-            <BrandMark className="hidden size-7 sm:block" />
-            MEDI-CINE
+            <Logo markClassName="hidden h-7 sm:block" />
           </Link>
           <Link id="header-movies" to="/movies" aria-current={onCatalogue ? 'page' : undefined} className={`sm:hidden ${link(onCatalogue)}`}>
             Phim

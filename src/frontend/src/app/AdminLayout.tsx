@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { AmbientGlow, BrandMark, Button, Icon, type IconName } from '../components/ui'
+import { AmbientGlow, Button, Icon, Logo, type IconName } from '../components/ui'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 import { useSession } from '../lib/session'
 import type { Role } from '../types/api'
@@ -90,9 +90,8 @@ export default function AdminLayout() {
 
       {!staffOnly && <aside className="border-b border-aisle bg-wall lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="flex items-center gap-3 px-4 pt-3 lg:flex-col lg:items-start lg:gap-2 lg:px-5 lg:pb-2 lg:pt-6">
-          <Link to={role === 'ADMIN' ? '/admin' : '/staff/check-in'} className="display-wide inline-flex items-center gap-2.5 py-2 text-step-1 font-extrabold tracking-tight">
-            <BrandMark />
-            MEDI-CINE
+          <Link to={role === 'ADMIN' ? '/admin' : '/staff/check-in'} className="display-wide inline-flex items-center py-2 text-step-1 font-extrabold tracking-tight">
+            <Logo markClassName="h-6 [--logo-back:var(--color-wall)]" />
           </Link>
           <span className="rounded-control border border-seat-line px-2.5 py-0.5 text-caption text-screen">{ROLE_LABEL[role]}</span>
         </div>
@@ -134,7 +133,7 @@ export default function AdminLayout() {
         <header className="border-b border-aisle bg-wall">
           <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
             {staffOnly ? (
-              <Link to="/" className="display-wide text-step-1 font-extrabold tracking-tight">MEDI-CINE</Link>
+              <Link to="/" className="display-wide text-step-1 font-extrabold tracking-tight"><Logo markClassName="h-6 [--logo-back:var(--color-wall)]" /></Link>
             ) : <p className="text-dust">{area}</p>}
             {staffOnly && <span className="hidden text-caption text-dust sm:inline">{ROLE_LABEL[role]}</span>}
             <span className="ml-auto" />

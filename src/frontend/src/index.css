@@ -18,6 +18,12 @@
   --color-moss: #6ec49c; /* confirmed, valid or successful states only (8.52:1 on house, 6.83:1 on wall) */
   --color-sky: #86b9ea; /* information and waiting states: pending, coming soon, info notices (8.60:1 on house, 7.42:1 on wall) */
 
+  /* Season and logo (D37, D38). Fills and drawings, never text on the dark surfaces. */
+  --color-berry: #d8364c; /* logo ribbon, seasonal red (white text on it 4.61:1; 3.86:1 on house, 3.10:1 on wall) */
+  --color-berry-deep: #8f1429; /* shade side of a berry shape */
+  --color-pine: #134a42; /* seasonal green surface (screen text on it 8.50:1) */
+  --color-snow: #f4f8f8; /* snow, fur trim, film holes */
+
   /* Type — Be Vietnam Pro (display, D36) + Commissioner (text/UI) */
   --font-display: 'Be Vietnam Pro', 'Commissioner', system-ui, sans-serif;
   --font-sans: 'Commissioner', system-ui, sans-serif;
@@ -87,6 +93,14 @@
      cousin of the page-load entrance, never the 0.7–1.1 s original. */
   --animate-backdrop-in: backdrop-in 250ms var(--ease-enter) both; /* new still crossfades over the old */
   --animate-hero-swap: hero-swap 200ms var(--ease-enter) both; /* the movie's text fades up */
+  /* Logo reel: one turn when the pointer is on the logo (D38). */
+  --animate-reel-turn: reel-turn 900ms var(--ease-enter);
+
+  @keyframes reel-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
   @keyframes seat-mark {
     from {
