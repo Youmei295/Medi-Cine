@@ -142,21 +142,21 @@ export function LoginScene({ children }: { children: ReactNode }) {
           </div>
           <div className="login-projector">
             <img src="/art/login-projector.webp" alt="" width={680} height={736} className="size-full" />
-            <div className="login-reel left-[57.9%] top-[5.2%] h-[49.5%] -translate-1/2 scale-x-[.769]">
+            <div className="login-reel left-[55.2%] top-[5.3%] h-[49.5%] -translate-1/2 scale-x-[.769]">
               <img src="/art/login-reel-big.webp" alt="" width={360} height={360} />
             </div>
-            <div className="login-reel left-[30.7%] top-[33.5%] h-[46%] -translate-1/2 scale-x-[.769]">
+            <div className="login-reel left-[32.7%] top-[33.2%] h-[46%] -translate-1/2 scale-x-[.769]">
               <img src="/art/login-reel-small.webp" alt="" width={340} height={340} />
             </div>
-            <span ref={lens} className="absolute left-[86.1%] top-[31.9%]" />
-            <div key={flicker} className={`login-lens left-[86.1%] top-[31.9%] w-[74%] ${catching}`} />
+            <span ref={lens} className="absolute left-[83.3%] top-[33.9%]" />
+            <div key={flicker} className={`login-lens left-[83.3%] top-[33.9%] w-[74%] ${catching}`} />
           </div>
         </div>
         <div key={flicker} aria-hidden="true" className={`login-ray pointer-events-none max-lg:hidden ${catching}`} />
         <StirredSnow beam={beam} />
         <div ref={air} aria-hidden="true" className="pointer-events-none absolute inset-0" />
         <div className="login-projector pointer-events-none motion-reduce:hidden">
-          <div className="pointer-events-auto absolute left-[84.4%] top-[49%]">
+          <div className="pointer-events-auto absolute left-[82.6%] top-[50%]">
             <PullCord
               onDark={() => setLit(false)}
               onCancel={() => setLit(true)}
@@ -166,7 +166,7 @@ export function LoginScene({ children }: { children: ReactNode }) {
               }}
             />
             {!pulled && (
-              <span aria-hidden="true" className="login-tip pointer-events-none absolute left-9 top-5 w-36 text-balance rounded-control bg-house/90 px-3 py-1.5 text-caption text-screen lg:top-20 lg:w-48">
+              <span aria-hidden="true" className="login-tip pointer-events-none absolute left-9 top-5 w-36 text-balance rounded-control bg-house/90 px-3 py-1.5 text-caption text-screen lg:top-20 lg:w-40">
                 Kéo ngôi sao để gọi xe tuần lộc
               </span>
             )}
