@@ -174,7 +174,7 @@ export default function PromotionsPage() {
     <CatalogueHeader title="Quản lý khuyến mãi" shortTitle="Khuyến mãi" count={rows?.length} unit="mã"
       loading={!rows && !failed} onRefresh={reload} createId="promo-create" createLabel="Tạo mã" createDisabled={!rows}
       onCreate={() => { setFeedback(null); setEditor('new') }} />
-    {!!rows?.length && <div className="max-sm:[&_#promo-status]:flex-nowrap max-sm:[&_#promo-status]:gap-2 max-sm:[&_#promo-status_button]:flex-col max-sm:[&_#promo-status]:overflow-x-auto">
+    {!!rows?.length && <div className="max-sm:[&_#promo-status]:grid max-sm:[&_#promo-status]:grid-cols-5 max-sm:[&_#promo-status]:gap-x-1 max-sm:[&_#promo-status_button]:flex-col max-sm:[&_#promo-status_button]:justify-between max-sm:[&_#promo-status_button]:whitespace-normal max-sm:[&_#promo-status_button]:leading-tight">
       <CatalogueToolbar prefix="promo" statuses={statuses} status={status} onStatus={setStatus}
       searchTerm="mã hoặc tên" query={query} onQuery={setQuery}
       filter={{ name: 'kind', label: 'hình thức', options: Object.values(kinds), value: kind, onChange: setKind }} />

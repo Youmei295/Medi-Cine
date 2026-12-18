@@ -36,10 +36,11 @@ async function open(page: Page, selectedShows: string[] = []) {
   return writes
 }
 
-for (const width of [390, 1366]) {
+for (const width of [320, 390, 1366]) {
   test('promotion filters and layout at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 820 })
     await open(page)
+    await expect(page.locator('#promo-status button').last()).toBeInViewport({ ratio: 1 })
     await expect(page.locator('[data-row-key]')).toContainText(['Đang áp dụng', 'Sắp diễn ra', 'Đã hết hạn', 'Đã ngừng'])
     expect(await page.locator('table').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy()
     await page.locator('#promo-kind').selectOption({ label: 'Số tiền cố định' })

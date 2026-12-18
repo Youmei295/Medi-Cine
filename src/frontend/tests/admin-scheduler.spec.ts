@@ -160,3 +160,13 @@ test('a filter preselects the film and room and a draft stays out of the on-sale
   expect(api.to('POST', '/admin/showtimes')[0].body).toMatchObject({ status: 'DRAFT', startsAt: timestamp('21:00') })
   api.expectNoUnexpectedCalls()
 })
+
+test('narrow screens keep room and format labels readable with filters applied', async ({ page }) => {
+  await open(page, true)
+  await page.setViewportSize({ width: 320, height: 780 })
+  const room = page.locator('#admin-showtimes-room')
+  await page.locator('#admin-showtimes-format').selectOption('2D')
+  await expect(room).toBeVisible()
+  expect((await room.boundingBox())!.width).toBeGreaterThanOrEqual(150)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})

@@ -155,65 +155,67 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
 
   return (
     <>
-      <dialog ref={dialog} aria-labelledby="price-editor-title" aria-describedby="price-cell"
+      <dialog ref={dialog} data-unsaved={draft !== (rule?.amount.toString() ?? '') || undefined} aria-labelledby="price-editor-title" aria-describedby="price-cell"
         onCancel={(event) => {
           event.preventDefault()
           if (!busy) onClose()
         }}
-        className="m-auto w-[min(100%-1rem,30rem)] max-h-[92dvh] overflow-y-auto rounded-panel border border-aisle bg-wall shadow-float inset-shadow-edge p-4 sm:p-6 text-screen backdrop:bg-house/80"
+        className="m-auto w-[min(100%-1rem,30rem)] max-h-[92dvh] flex-col overflow-hidden open:flex rounded-panel border border-aisle bg-wall shadow-float inset-shadow-edge text-screen backdrop:bg-house/80"
       >
-        <header className="flex items-center justify-between gap-2 border-b border-aisle pb-3">
+        <header className="flex items-center justify-between gap-2 border-b border-aisle shrink-0 px-4 py-3 sm:px-6">
           <h2 id="price-editor-title" className="display-wide text-step-1 font-bold">{rule ? 'Sửa giá vé' : 'Thêm giá vé'}</h2>
           <button aria-label="Đóng" disabled={busy} onClick={onClose}
             className="size-9 rounded-control text-2xl text-dust hover:bg-aisle hover:text-screen">×</button>
         </header>
-        <div id="price-cell" className="mt-4 flex flex-wrap items-center gap-3">
-          <SeatTypeIcon seatType={seatType} size={32} />
-          <div>
-            <p className="font-semibold">{SEAT_TYPE_LABEL[seatType]}</p>
-            <p className="text-caption text-dust">{categoryLabel} · {seatType === 'SWEETBOX' ? '2 chỗ / 1 vé' : '1 chỗ ngồi'}</p>
+        <form className="flex min-h-0 flex-col" onSubmit={submit} noValidate>
+          <div className="min-h-0 space-y-4 overflow-y-auto px-4 py-3 sm:px-6">
+            <div id="price-cell" className="flex flex-wrap items-center gap-3">
+              <SeatTypeIcon seatType={seatType} size={32} />
+              <div>
+                <p className="font-semibold">{SEAT_TYPE_LABEL[seatType]}</p>
+                <p className="text-caption text-dust">{categoryLabel} · {seatType === 'SWEETBOX' ? '2 chỗ / 1 vé' : '1 chỗ ngồi'}</p>
+              </div>
+              {rule && <div className="ml-auto text-right">
+                <p className="text-caption text-dust">Giá hiện tại</p>
+                <strong className="tabular-nums">{formatVnd(rule.amount)}</strong>
+              </div>}
+            </div>
+            {message && <Notice title={message} tone={refreshed ? 'info' : 'error'} />}
+            <Field id="price-amount" label={rule ? 'Giá mới (₫)' : 'Giá vé (₫)'} required error={fieldError}>
+              <Input type="text" inputMode="numeric" name="amount" autoComplete="off" required
+                className="text-lg font-semibold tabular-nums"
+                disabled={busy || !!recovery} value={displayed}
+                onChange={(event) => editAmount(event.currentTarget, event.nativeEvent as InputEvent)}
+                onKeyDown={(event) => {
+                  const input = event.currentTarget
+                  const pos = input.selectionStart
+                  if (pos === null || pos !== input.selectionEnd) return
+                  if (event.key === 'Backspace' && input.value[pos - 1] === '.') input.setSelectionRange(pos - 1, pos - 1)
+                  if (event.key === 'Delete' && input.value[pos] === '.') input.setSelectionRange(pos + 1, pos + 1)
+                }} />
+            </Field>
+            {rule && <div role="status" className="flex flex-wrap justify-between gap-1 text-caption text-dust">
+              <span>Chênh lệch</span>
+              <strong className="tabular-nums text-screen">
+                {!valid ? '—' : delta === 0 ? 'Không đổi' : (
+                  <>{delta > 0 ? '+' : '−'}{formatVnd(Math.abs(delta))} ({percentage.format(delta / rule.amount)})</>
+                )}
+              </strong>
+            </div>}
+            <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-4">
+              {[-10000, -5000, 5000, 10000].map((step) => {
+                const next = (draft ? amount : 0) + step
+                return (
+                  <button key={step} type="button" disabled={busy || !!recovery || !Number.isSafeInteger(next) || next < 1 || next > maxAmount}
+                    className="min-h-10 rounded-control border border-seat-line text-caption font-semibold tabular-nums enabled:hover:border-lamp enabled:hover:text-lamp disabled:opacity-40"
+                    onClick={() => changeAmount(String(next))}>
+                    {step > 0 ? '+' : '−'}{money.format(Math.abs(step))}
+                  </button>
+                )
+              })}
+            </div>
           </div>
-          {rule && <div className="ml-auto text-right">
-            <p className="text-caption text-dust">Giá hiện tại</p>
-            <strong className="tabular-nums">{formatVnd(rule.amount)}</strong>
-          </div>}
-        </div>
-        <form className="mt-5 space-y-4" onSubmit={submit} noValidate>
-          {message && <Notice title={message} tone={refreshed ? 'info' : 'error'} />}
-          <Field id="price-amount" label={rule ? 'Giá mới (₫)' : 'Giá vé (₫)'} required error={fieldError}>
-            <Input type="text" inputMode="numeric" name="amount" autoComplete="off" required
-              className="text-lg font-semibold tabular-nums"
-              disabled={busy || !!recovery} value={displayed}
-              onChange={(event) => editAmount(event.currentTarget, event.nativeEvent as InputEvent)}
-              onKeyDown={(event) => {
-                const input = event.currentTarget
-                const pos = input.selectionStart
-                if (pos === null || pos !== input.selectionEnd) return
-                if (event.key === 'Backspace' && input.value[pos - 1] === '.') input.setSelectionRange(pos - 1, pos - 1)
-                if (event.key === 'Delete' && input.value[pos] === '.') input.setSelectionRange(pos + 1, pos + 1)
-              }} />
-          </Field>
-          {rule && <div role="status" className="flex flex-wrap justify-between gap-1 text-caption text-dust">
-            <span>Chênh lệch</span>
-            <strong className="tabular-nums text-screen">
-              {!valid ? '—' : delta === 0 ? 'Không đổi' : (
-                <>{delta > 0 ? '+' : '−'}{formatVnd(Math.abs(delta))} ({percentage.format(delta / rule.amount)})</>
-              )}
-            </strong>
-          </div>}
-          <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-4">
-            {[-10000, -5000, 5000, 10000].map((step) => {
-              const next = (draft ? amount : 0) + step
-              return (
-                <button key={step} type="button" disabled={busy || !!recovery || !Number.isSafeInteger(next) || next < 1 || next > maxAmount}
-                  className="min-h-10 rounded-control border border-seat-line text-caption font-semibold tabular-nums enabled:hover:border-lamp enabled:hover:text-lamp disabled:opacity-40"
-                  onClick={() => changeAmount(String(next))}>
-                  {step > 0 ? '+' : '−'}{money.format(Math.abs(step))}
-                </button>
-              )
-            })}
-          </div>
-          <div className="flex flex-wrap justify-end gap-3 border-t border-aisle pt-4">
+          <div className="flex flex-wrap justify-end gap-3 border-t border-aisle shrink-0 px-4 py-3 sm:px-6">
             <Button id="price-cancel" variant="secondary" disabled={busy} onClick={onClose}>Huỷ</Button>
             {recovery ? (
               <Button id="price-recover" busy={busy} onClick={loadCurrent}>{recovery === 'duplicate' ? 'Sửa giá hiện có' : 'Thử lại'}</Button>

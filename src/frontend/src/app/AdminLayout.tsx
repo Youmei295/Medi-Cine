@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { AmbientGlow, BrandMark, Button, Icon, type IconName } from '../components/ui'
+import { Link, NavLink, Outlet, useBlocker, useLocation, useNavigate } from 'react-router'
+import { AmbientGlow, BrandMark, Button, ConfirmDialog, Icon, type IconName } from '../components/ui'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 import { useSession } from '../lib/session'
 
@@ -122,7 +122,22 @@ function Navigation({ pinned, onToggle, onClose }: { pinned?: boolean; onToggle?
   )
 }
 
+function hasUnsavedChanges() {
+  return !!document.querySelector('dialog[open][data-unsaved]')
+}
+
 export default function AdminLayout() {
+  const blocker = useBlocker(hasUnsavedChanges)
+  useEffect(() => {
+    function beforeUnload(event: BeforeUnloadEvent) {
+      if (!hasUnsavedChanges()) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => window.removeEventListener('beforeunload', beforeUnload)
+  }, [])
+
   const { session } = useSession()
   const { pathname } = useLocation()
   const { mainRef, announcement } = useRouteAnnouncer(pathname)
@@ -142,6 +157,12 @@ export default function AdminLayout() {
 
   return (
     <div className={`min-h-screen bg-house text-screen ${staff || !wide ? '' : 'admin-shell'}`} data-pinned={pinned}>
+      {blocker.state === 'blocked' && (
+        <ConfirmDialog open title="Bỏ thay đổi chưa lưu?"
+          description="Các thay đổi sẽ bị mất nếu bạn rời trang."
+          cancelLabel="Ở lại" confirmLabel="Bỏ thay đổi" confirmVariant="danger"
+          onCancel={blocker.reset} onConfirm={blocker.proceed} />
+      )}
       <a href="#admin-main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-lamp focus:px-4 focus:py-2 focus:text-house">
         Bỏ qua điều hướng
       </a>

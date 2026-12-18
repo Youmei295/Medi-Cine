@@ -149,3 +149,12 @@ test('quick adjustments show the difference and unchanged prices cannot be submi
   expect(api.to('PATCH', /^\/admin\/price-rules/)).toHaveLength(0)
   api.expectNoUnexpectedCalls()
 })
+
+test('landscape price editor keeps actions visible while scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 360 })
+  await openPricing(page)
+  await page.locator('#pricing-regular-weekday').click()
+  await expect(page.locator('#price-save')).toBeInViewport({ ratio: 1 })
+  await page.locator('#price-amount').scrollIntoViewIfNeeded()
+  await expect(page.locator('#price-cancel')).toBeInViewport({ ratio: 1 })
+})
