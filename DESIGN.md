@@ -108,7 +108,7 @@ icons and small drawings mark navigation and empty states. References measured
 (three surface tiers, a lit top edge, quiet multi-colour accents).
 
 Anti-references: CGV, Lotte, Galaxy, BHD, Moveek, Cinestar looks (brief §9,
-§13); promo carousels and pop-ups; any "AI-made" default (cream + terracotta,
+§13); promo carousels; any "AI-made" default (cream + terracotta,
 near-black + one neon accent, card kits with grey shadows, ALL-CAPS eyebrows,
 long middle-dot meta strings, "→" in buttons).
 

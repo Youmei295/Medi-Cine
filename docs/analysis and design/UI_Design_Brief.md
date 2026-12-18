@@ -22,6 +22,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.14 | §13 no longer rejects pop-ups (user, 18/12/2026). |
 | 0.13 | §3.2 adds the section-heading rule (D36 rule 4, option B): a short sky bar, moss for now showing. |
 | 0.12 | Phase 8 UI refresh (D36): §3.1 lighter `wall`, new `raised` and `sky` tokens with ratios, page-top glow; §3.2 display face Be Vietnam Pro; §3.3 depth for floating layers; §9 short "·" meta lines allowed. |
 | 0.11 | §3.2 restores natural title width. §5 keeps scrolling row labels clear of seats. |
@@ -522,8 +523,8 @@ format explanation; "Hôm nay" in the date strip; available seats most
 visible; zoom control on small screens; "Đổi suất" link on the seat screen.
 
 **Patterns rejected:**
-- Promo carousels and pop-ups on Home (Galaxy, Cinestar, CGV, BHD): no
-  promotions exist in our data and pop-ups block the main task.
+- Promo carousels on Home (Galaxy, Cinestar, CGV, BHD): no promotions
+  existed in our data at the time. Pop-ups were rejected here too until v0.14.
 - Cinema/location picker (Galaxy, BHD): MEDI-CINE is one venue (D23).
 - Seat map on the same page as showtimes (Alamo): UCS keeps UC01 and UC02
   as separate steps.
