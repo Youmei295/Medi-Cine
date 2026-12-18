@@ -22,6 +22,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
 | 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |
 | 0.16 | Phase 9 (D37): §5 seat types also have a colour, with ratios in §3.1; SOLD is dark with a light ✕; aisles come from empty columns. |
 | 0.15 | Phase 9 (D37, D38): §3.1 adds `berry`, `pine`, `snow` with ratios and two exceptions to the amber rule; §8 allows a self-changing Home hero with a pause button; §9 real promotion codes. Christmas layer and logo: `DESIGN.md`. |
@@ -224,6 +225,12 @@ visitor switch between several movies):
 - Backdrops use Moveek's 1600 px size (`large_2x`); the 800 px size looked
   soft when stretched across the hero.
 
+**Revised again in Phase 9 (D37, v0.18):** the hero now changes by itself every
+7 s with a pause button and shows the month's films, single films, the cinema's
+event and the current offer; each film keeps at most five showtimes, the full day
+is on its own page. Rails can be dragged and drift slowly. An offers section and a
+page `/offers` follow. As built: `DESIGN.md`, "Home hero", "Offers".
+
 ### 1. Movie catalogue (UC01)
 
 ```
@@ -301,6 +308,9 @@ visitor switch between several movies):
   follows `RegisterInput` (name, email, password 12–128) and then logs in.
   The seats picked as a guest are restored on the seat page and the saved
   copy is dropped at once.
+- **Phase 9 (D37, v0.18):** a projector scene replaces the film's still. The card,
+  its fields, messages and ids are unchanged; the film and seats being booked are
+  still named at the top of the card.
 
 ### 4. Seat selection (UC02) — the signature screen
 
@@ -452,7 +462,8 @@ flow.
   the text fades up, never the longer page-load entrance. 150–250 ms,
   `transform` and `opacity` only.
 - Home and sign-in only (v0.15, D37): a hero that changes by itself every 7 s
-  with a visible pause button, slowly drifting rails, one opening scene.
+  with a visible pause button, slowly drifting rails, Santa's ride (about 6 s, once
+  per page load, sound can be switched off), the projector's lamp and cord.
 - Not allowed: fade-up on every section, any other auto-playing carousel,
   auto-play trailers with sound.
 - `prefers-reduced-motion`: no movement, state changes still visible.

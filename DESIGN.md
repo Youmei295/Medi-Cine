@@ -90,7 +90,7 @@ components:
 
 # Design System: MEDI-CINE Customer Web App
 
-> Status: v0.5, 18/12/2026 (Phase 9 Christmas layer and logo, D37, D38; built step by step, see "Christmas layer"). Written from the shipped code in
+> Status: v0.6, 18/12/2026 (Phase 9: Christmas layer, self-changing hero, offers, projector sign-in, D37, D38). Written from the shipped code in
 > `src/frontend/` (tokens: `src/index.css` `@theme`), not from intentions.
 > Rules and their sources: `docs/analysis and design/UI_Design_Brief.md`.
 > Product context: `PRODUCT.md`. Home = the Taste Skill variant with the
@@ -341,10 +341,10 @@ field. Built on the login / register screen (`pages/LoginPage.tsx`).
 - **Segmented tabs** (catalogue Đang chiếu | Sắp chiếu): links in a 1 px
   `seat-line` box, current one `lamp` filled, `aria-current="page"`; each tab
   has its own URL.
-- **Underline tabs** (login Đăng nhập | Đăng ký): used **inside a panel**,
-  where a boxed control would be a card in a card (Impeccable flagged it).
-  `aisle` baseline, current tab 2 px `lamp` underline + `screen` text,
-  `aria-pressed`.
+- **Sign-in switch** (login Đăng nhập | Đăng ký): two halves of a sunken
+  `house` strip on the card, current half `lamp` filled, `aria-pressed`; under a
+  hovered half the ribbon red slides in (320 ms). Inside other panels tabs stay
+  underlined (a boxed control there reads as a card in a card).
 
 ### Dialog
 
@@ -456,9 +456,13 @@ row of posters under a display heading: 5 per view at ≥ 1024 px, 4 at
 768, 3 at 640, a swipe row with a peek on phones. Two square 44 px buttons
 (< / >, `seat-line` border, `lamp` border on hover) page one view and are
 disabled at either end (`aisle` border); invisible (space kept) when the whole
-row fits; hidden on phones, where the row is swiped. No auto-scroll, no visible scrollbar; touch, trackpad and keyboard
-scrolling still work. Used for now showing and coming soon (release date in
-place of duration).
+row fits; hidden on phones, where the row is swiped. No visible scrollbar; touch, trackpad, keyboard
+and dragging with the mouse all scroll it (`hooks/useDragScroll.ts`), and a drag never
+opens a film. On Home a rail moves on by one poster every 5.2 s until the visitor
+takes it over; it waits on hover, focus and off screen, and the hero's "Dừng tự
+chuyển" stops it too. Hovering or focusing a poster softens it and shows what a
+click does ("Đặt vé" or "Chi tiết"). Used for now showing and coming soon
+(release date in place of duration).
 
 ### Logo (D38)
 
@@ -482,14 +486,23 @@ film reel (`lamp`), a ribbon of film (`berry`) and a play sign (`screen`) inside
 Phase 9 builds this in steps (`lib/season.ts` is the one on/off switch). It covers
 the customer, admin and staff apps; after the last day the app looks as before.
 
-- **One night sky** behind the whole page (a single Milky Way band over teal
-  `house`), no per-section velvet or snow slabs. Text keeps a dark layer behind it
-  (Scrim Rule), and panels, tables and forms stay opaque `wall`.
+- **One night sky** behind the whole page (`layout/SkyBackdrop.tsx`: a single Milky
+  Way band over teal `house`), no per-section velvet or snow slabs. Its brightest
+  1 % is toned down in the picture itself, so `dust` text on bare sky measures
+  4.1:1 at the very worst 12 px spot and above 4.5:1 on 99.8 % of the area. Panels,
+  tables and forms stay opaque `wall`. Sections on Home get one soft light each
+  (`hero.css` `band-*`), never an edge.
 - **Garland, hung ornaments and lights** along the top of the header; falling snow
   on every page, drawn **behind** panels, seats, tables, QR codes and the scanner.
   Fewer flakes on seat selection, payment, admin and staff.
-- **Customer only:** the sleigh, bells, the campaign pop-up (once per session, from
-  Home) and the opening scene of the sign-in page. Admin and staff get the sky,
+- **Sleigh** (`components/season/sleigh.ts`): reindeer and sleigh run on one track, one
+  full loop, dropping gifts, then stand on the snow at the foot of the hero. It
+  flies once per page load; a click on Santa sends it round again.
+- **Bells** (`season/bells.ts`): a real recording, downloaded only for the first ride.
+  A button beside the hero's pause button switches them off and the choice is kept.
+- **Pop-up** (`components/offers/OfferPopup.tsx`): the current offer as a paper coupon,
+  once per session on Home, only after Santa has landed. `?popup=off` for tests.
+- **Customer only:** the sleigh, the bells, the pop-up and the sign-in scene. Admin and staff get the sky,
   garland, lights, snow and logo, nothing that flies over a table or makes a sound.
 - Promotions shown anywhere use codes that exist in the system (D4). Snacks are
   information only ("mua tại quầy").
@@ -497,20 +510,39 @@ the customer, admin and staff apps; after the last day the app looks as before.
 
 ### Home hero (screen 0)
 
-Fills the first screen alone. The selected movie's still (1600 px) sits
-behind a `house` scrim (left-to-right and bottom-up); the text column holds:
-a context line, the title (display, `step-6`), age badge + duration +
-genres + release date, a 2-line synopsis, the showtime chips of that day and
-a link to the details page. On desktop a column at the right lists **every
-movie showing today** (poster thumb, title, number of showtimes, earliest
-time); a pressed button (`aria-pressed`, `wall` box, round `lamp` tick badge on the poster corner, `house` tick, `wall` ring; no side bar, no extra row width) marks the
-one shown. Phones get the list as a swipe row under the chips. When nothing
-is left today, the nearest day is named instead. The hero enters once per
-page load (title rises from a mask 700 ms, the rest fades up 12 px, the still
-settles from 1.05). Switching movies plays a short version instead (brief §8
-v0.9): the new still is decoded first, then crossfades over the old one from
-`scale(1.02)` in 250 ms; the movie's text fades up 6 px in 200 ms; no title
-rise. A newer pick made while waiting wins.
+`pages/home/HomeHero.tsx`, slides chosen in `pages/home/heroSlides.ts`. Fills the first
+screen alone at one fixed height, so nothing below moves when a slide changes. In
+season the order is: **Phim hot tháng 12** (neon title and up to eight posters as
+stamps; only films on sale released this month), a film, the cinema's **event**, two
+more films, the current **offer**. Out of season only films. The list at the right
+(thumbnails, a progress line on the current one) picks a slide; on phones it is a row
+of bars, and the hero can be swiped.
+
+- A slide lasts 7 s. The clock is a CSS animation, so hover, focus, a hidden tab
+  and the button "Dừng tự chuyển" stop it without losing its place. With reduced
+  motion there is no clock at all, and the list still works (also ↑ ↓ ← →).
+- A film slide shows the still under a scrim, title, badges and at most five
+  showtimes of that day, with "5 trong 13 suất" when there are more. When nothing
+  is left today the nearest day is named instead.
+- The new still is decoded before the change (at most 1.5 s), then wiped in from
+  the side; a newer pick made while waiting wins.
+
+### Sign-in scene (screen 3)
+
+`components/season/LoginScene.tsx`, Christmas all year (D37). An old film projector in
+the snow throws its light on the card with the form. Pulling (or tapping, or Enter
+on) the brass star puts the lamp out, then it flickers back on and Santa flies out
+of the lens, round the moon and away. Snow near the pointer is stirred and glows
+gold; showing the password switches a torch on in the field (`house` on `#ffe9b8`).
+The scene lies behind the card and never takes a key press or click from the form.
+Below 1024 px the projector stands on the card. Pictures by Codex (`public/art/login-*`).
+
+### Offers (D37)
+
+One file, `content/campaigns.ts`, feeds the hero, the pop-up, Home and `/offers`.
+Every code exists in the database (`sql/seed/009_december_offers.sql`) and the
+server alone decides whether it applies (D4). A card says what the code gives, its
+dates and its conditions; an offer disappears by itself after its last day.
 
 ### Admin and staff workspace (Phases 2–5)
 
@@ -603,7 +635,8 @@ which goes out and back:
 
 Phase 9 (D37) adds longer motion on Home and the sign-in page only: a hero that
 changes by itself every 7 s with a visible pause button (it also pauses on hover,
-focus and a hidden tab), slowly drifting rails, one opening scene. Booking, admin
+focus and a hidden tab), slowly drifting rails, Santa's ride, the projector's
+flicker and pull cord. Booking, admin
 and staff keep the 150–250 ms rule; there only snow and lights move.
 
 Not animated on purpose: countdown digits, arrow-key moves on the seat map,
