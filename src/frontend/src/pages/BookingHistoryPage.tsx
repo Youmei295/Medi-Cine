@@ -168,6 +168,7 @@ function History() {
         ) : state.items.length === 0 ? (
           filter ? (
             <EmptyState
+              illustration="search"
               title="Không có đơn nào ở trạng thái này"
               description={`Bạn chưa có đơn nào ở trạng thái "${activeLabel}".`}
               action={
@@ -178,6 +179,7 @@ function History() {
             />
           ) : (
             <EmptyState
+              illustration="tickets"
               title="Bạn chưa có đơn đặt vé nào"
               description="Chọn một phim đang chiếu để đặt vé. Đơn của bạn sẽ hiện ở đây."
               action={<LinkButton to="/movies">Xem phim đang chiếu</LinkButton>}

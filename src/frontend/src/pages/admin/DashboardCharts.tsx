@@ -38,7 +38,7 @@ export default function DashboardCharts({ report, days, from, preview }: {
   return (
     <Panel compact className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="display-wide text-base font-bold">Thống kê</h2>
+        <h2 className="display-wide heading-rule text-base font-bold">Thống kê</h2>
         <select aria-label="Loại biểu đồ" value={chart} onChange={(event) => setChart(event.target.value as Chart)}
           className="h-9 max-w-full rounded-control border border-seat-line bg-house px-3 text-sm">
           {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -130,7 +130,7 @@ function Breakdown({ rooms, report, preview }: { rooms: boolean; report: Report;
         <div key={i} className="grid grid-cols-[minmax(5rem,1fr)_2fr_4rem] items-center gap-3 text-sm" title={detail}>
           <span className="truncate" title={label}>{label}</span>
           <span className="h-2 overflow-hidden rounded-full bg-aisle">
-            <span className="block h-full rounded-full bg-lamp" style={{ width: `${value}%` }} />
+            <span className="block h-full rounded-full bg-sky/75" style={{ width: `${value}%` }} />
           </span>
           <span className="text-right tabular-nums">{formatPercent(value)}</span>
         </div>
@@ -160,7 +160,7 @@ function Plot({ points, chart }: { points: Point[]; chart: 'tickets' | 'revenue'
   return (
     <>
       <div className="mt-2 min-h-9 text-caption text-dust sm:min-h-7">
-        {selected ? <span role="tooltip">{selected.label} · <strong className="text-lamp">{description(selected)}</strong></span> : name}
+        {selected ? <span role="tooltip">{selected.label} · <strong className="text-sky">{description(selected)}</strong></span> : name}
       </div>
       <div className="mt-1 flex gap-2 text-caption tabular-nums text-dust">
         <div aria-hidden="true" className="flex h-36 flex-col justify-between text-right">
@@ -175,7 +175,7 @@ function Plot({ points, chart }: { points: Point[]; chart: 'tickets' | 'revenue'
               {[4, 3, 2, 1, 0].map((n) => <span key={n} className="border-t border-aisle" />)}
             </div>
             {line && (
-              <svg aria-hidden="true" className="pointer-events-none absolute h-36 w-full text-lamp"
+              <svg aria-hidden="true" className="pointer-events-none absolute h-36 w-full text-sky"
                 viewBox="0 0 100 100" preserveAspectRatio="none">
                 <polyline fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"
                   points={points.map((p, i) => `${(i + 0.5) * 100 / points.length},${100 - height(p.value)}`).join(' ')} />
@@ -189,12 +189,12 @@ function Plot({ points, chart }: { points: Point[]; chart: 'tickets' | 'revenue'
                   onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}
                   onBlur={() => setActive(null)} onKeyDown={(event) => { if (event.key === 'Escape') setActive(null) }}
                   className="relative min-w-0 flex-1 cursor-pointer focus-visible:-outline-offset-2">
-                  <span className={`relative flex h-36 items-end justify-center ${active === i ? 'bg-lamp/10' : ''}`}>
+                  <span className={`relative flex h-36 items-end justify-center ${active === i ? 'bg-sky/10' : ''}`}>
                     {line ? (
-                      <span className="absolute size-2 translate-y-1/2 rounded-full bg-lamp"
+                      <span className="absolute size-2 translate-y-1/2 rounded-full bg-sky"
                         style={{ bottom: `${height(point.value)}%` }} />
                     ) : point.value > 0 && (
-                      <span className="w-3/5 max-w-10 rounded-t-sm bg-lamp" style={{ height: `${height(point.value)}%` }} />
+                      <span className="w-3/5 max-w-10 rounded-t-sm bg-sky/75" style={{ height: `${height(point.value)}%` }} />
                     )}
                   </span>
                   <span aria-hidden="true" className="relative block h-8 pt-2 text-xs">

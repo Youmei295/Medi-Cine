@@ -326,7 +326,7 @@ export function AdmissionAlertModal({
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose()
       }}
-      className="m-auto w-[min(100%-2rem,27.5rem)] rounded-panel border border-seat-line bg-wall p-6 text-screen backdrop:bg-house/80"
+      className="m-auto w-[min(100%-2rem,27.5rem)] rounded-panel border border-seat-line bg-wall shadow-float inset-shadow-edge p-6 text-screen backdrop:bg-house/80"
     >
       {content && (
         <div className="animate-panel-in">

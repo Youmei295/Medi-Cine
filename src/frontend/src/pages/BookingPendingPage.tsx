@@ -299,7 +299,7 @@ function PendingBooking() {
           <>
             <h1 className="display-wide text-step-4 font-bold sm:text-step-5">
               Đơn{' '}
-              {/* The text face: in the wide display face O and 0 look alike in a code people read out. */}
+              {/* The text face: in the display face O and 0 look alike in a code people read out. */}
               <span className="tabular font-sans font-semibold tracking-wide">{bookingCode(b.id)}</span>
             </h1>
             <p className="mt-1 text-dust">{b.status === 'SUCCESS' ? 'Thanh toán thành công.' : 'Đơn đặt vé đã được tạo.'}</p>
@@ -307,7 +307,7 @@ function PendingBooking() {
             {/* Status in words plus an icon, never colour alone. */}
             <dl className="mt-6 grid gap-4 sm:grid-cols-3">
               <Fact label="Trạng thái">
-                <span className="inline-flex items-center gap-2">
+                <span className={`inline-flex items-center gap-2 ${pending ? 'text-sky' : b.status === 'SUCCESS' ? 'text-moss' : ''}`}>
                   {pending && <ClockIcon />}
                   {statusLabel}
                 </span>

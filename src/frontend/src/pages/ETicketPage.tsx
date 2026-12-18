@@ -7,6 +7,7 @@ import { getTicketApi, listBookingTicketsApi } from '../api/tickets'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { ETicketCard } from '../components/tickets/ETicketCard'
 import {
+  AmbientGlow,
   Button,
   EmptyState,
   ErrorState,
@@ -434,7 +435,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
   const hero = resolveHeroCopy(tickets, nowMs)
 
   return (
-    <Shell statusMessage={tickets.length > 0 ? 'Vé điện tử đã sẵn sàng để xem.' : undefined}>
+    <Shell statusMessage={tickets.length > 0 ? 'Vé điện tử đã sẵn sàng để xem.' : undefined} backdrop={movie?.backdropUrl}>
       <div className="space-y-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
@@ -468,6 +469,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
 
         {tickets.length === 0 ? (
           <EmptyState
+            illustration="tickets"
             title="Chưa có vé nào được hiển thị"
             description="Đơn đặt vé chưa có vé điện tử nào trong danh sách. Bạn có thể làm mới lại để kiểm tra."
             action={<Button onClick={reload}>Làm mới</Button>}
@@ -696,7 +698,7 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
   const hero = resolveHeroCopy([ticket], nowMs)
 
   return (
-    <Shell>
+    <Shell backdrop={movie?.backdropUrl}>
       <div className="space-y-7">
         <div className="min-w-0 space-y-2">
           <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-caption text-dust">
@@ -1004,11 +1006,14 @@ function BeforeArrivalChecklist() {
   )
 }
 
-function Shell({ children, statusMessage }: { children: ReactNode; statusMessage?: string }) {
+function Shell({ children, statusMessage, backdrop }: { children: ReactNode; statusMessage?: string; backdrop?: string | null }) {
   return (
-    <div className="mx-auto max-w-content px-4 py-8 sm:px-6">
+    <div className="relative isolate">
+      <AmbientGlow src={backdrop} />
+      <div className="mx-auto max-w-content px-4 py-8 sm:px-6">
       <p role="status" aria-atomic="true" className="sr-only">{statusMessage}</p>
       {children}
+      </div>
     </div>
   )
 }

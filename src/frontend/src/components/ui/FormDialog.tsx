@@ -57,7 +57,7 @@ export function FormDialog({
         ref={dialog}
         aria-labelledby={titleId}
         onCancel={(event) => { event.preventDefault(); close() }}
-        className={`m-auto max-h-[94dvh] w-[calc(100%-1rem)] overflow-hidden rounded-panel border border-aisle bg-wall text-screen shadow-2xl backdrop:bg-house/80 sm:max-h-[90dvh] sm:w-[calc(100%-3rem)] ${width === 'large' ? 'max-w-[62rem]' : width === 'wide' ? 'max-w-[56rem]' : 'max-w-[40rem]'}`}
+        className={`m-auto max-h-[94dvh] w-[calc(100%-1rem)] overflow-hidden rounded-panel border border-aisle bg-wall text-screen shadow-float inset-shadow-edge backdrop:bg-house/80 sm:max-h-[90dvh] sm:w-[calc(100%-3rem)] ${width === 'large' ? 'max-w-[62rem]' : width === 'wide' ? 'max-w-[56rem]' : 'max-w-[40rem]'}`}
       >
         <form
           noValidate

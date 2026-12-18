@@ -5,7 +5,7 @@ import { listMoviesApi } from '../api/discovery'
 import PosterTile from '../components/movie/PosterTile'
 import MovieFilterMenu from '../components/movie/MovieFilterMenu'
 import MovieScheduleFilter from '../components/movie/MovieScheduleFilter'
-import { CursorPagination } from '../components/ui'
+import { CursorPagination, EmptyIllustration } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 import { filterMovies, sortMovies, type MovieFilters, type MovieSort } from '../lib/movieFilters'
 import { dateKey, formatReleaseDate } from '../lib/format'
@@ -140,8 +140,7 @@ export default function MovieListPage() {
     <div className="mx-auto w-full max-w-content px-4 py-8 sm:px-6 sm:py-12">
       <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
         <div>
-          <p className="mb-3 text-caption font-semibold tracking-[.18em] text-lamp uppercase">Khám phá điện ảnh</p>
-          <h1 className="display-wide text-step-4 font-extrabold sm:text-step-5">Chọn phim cho bạn.</h1>
+                    <h1 className="display-wide text-step-4 font-extrabold sm:text-step-5">Chọn phim cho bạn.</h1>
           <p className="mt-3 text-caption text-dust sm:text-step-0">Một câu chuyện hay đang chờ trên màn ảnh lớn.</p>
         </div>
         <form role="search" onSubmit={(e) => e.preventDefault()} className="w-full sm:max-w-72">
@@ -220,9 +219,12 @@ export default function MovieListPage() {
             `${matches.length} phim ${tab.label.toLowerCase()}${filtered ? ' khớp bộ lọc' : ''} · Đang hiện ${movies.length}`}
         </span></h2>
         {failed ? <LoadError onRetry={() => setAttempt((n) => n + 1)} /> : loading ? <GridSkeleton /> : movies.length === 0 ? (
-          <div className="mt-6 rounded-panel border border-aisle bg-wall p-6">
-            <p className="text-step-1 font-semibold">{filtered ? 'Không tìm thấy phim khớp bộ lọc.' : `Hiện chưa có phim ${tab.label.toLowerCase()}.`}</p>
-            {filtered && <p className="mt-2 text-dust">Thử từ khóa khác, bỏ bớt điều kiện hoặc bấm Xóa lọc.</p>}
+          <div className="mt-6 flex max-w-2xl flex-col gap-5 rounded-panel border border-aisle bg-wall p-6 inset-shadow-edge sm:flex-row sm:items-center sm:gap-7">
+            <EmptyIllustration kind={filtered ? 'search' : 'film'} />
+            <div className="min-w-0">
+              <p className="text-step-1 font-semibold">{filtered ? 'Không tìm thấy phim khớp bộ lọc.' : `Hiện chưa có phim ${tab.label.toLowerCase()}.`}</p>
+              {filtered && <p className="mt-2 text-dust">Thử từ khóa khác, bỏ bớt điều kiện hoặc bấm Xóa lọc.</p>}
+            </div>
           </div>
         ) : <>
           <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
