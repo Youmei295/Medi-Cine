@@ -27,6 +27,7 @@ async function open(page: Page, path: string, role: 'ADMIN' | null = null) {
 }
 
 test('Santa lands once, the pop-up waits for him, a click sends him round again', async ({ page }) => {
+  test.slow() // two whole rides of about ten seconds each
   await open(page, '/?season=on')
   const again = page.getByRole('button', { name: 'Cho ông già Noel bay thêm một vòng' })
   await expect(page.locator('.sleigh-ride')).toHaveCount(1)
