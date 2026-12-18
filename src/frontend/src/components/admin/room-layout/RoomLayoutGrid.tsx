@@ -19,7 +19,11 @@ function ToolGlyph({ type, off = false }: { type: SeatType; off?: boolean }) {
   return <SeatGlyph type={type} state={off ? 'off' : 'available'} className={`h-6 shrink-0 ${seatSpan(type) === 2 ? 'w-12' : 'w-6'}`} />
 }
 
-export function RoomLayoutTools({ brush, onChange }: { brush: BrushTool; onChange: (brush: BrushTool) => void }) {
+export function RoomLayoutTools({ brush, onChange, structureLocked }: {
+  brush: BrushTool
+  onChange: (brush: BrushTool) => void
+  structureLocked: boolean
+}) {
   return (
     <div className="space-y-2">
       <div role="group" aria-label="Công cụ chỉnh sửa sơ đồ ghế" className="flex flex-wrap gap-2">
@@ -31,10 +35,11 @@ export function RoomLayoutTools({ brush, onChange }: { brush: BrushTool; onChang
               id={`admin-room-tool-${id.toLowerCase().replaceAll('_', '-')}`}
               type="button"
               aria-pressed={active}
+              disabled={structureLocked && id !== 'OUT_OF_SERVICE'}
               onClick={() => onChange(id)}
               className={`inline-flex min-h-10 items-center gap-2 rounded-control border px-3 text-caption font-semibold ${active
                 ? 'border-lamp bg-lamp text-house [&_path]:fill-house [&_rect]:stroke-house'
-                : 'border-seat-line bg-house text-screen hover:border-lamp'}`}
+                : 'border-seat-line bg-house text-screen enabled:hover:border-lamp disabled:cursor-not-allowed disabled:border-aisle disabled:text-dust'}`}
             >
               {glyph && <ToolGlyph type={glyph} />}
               {label}

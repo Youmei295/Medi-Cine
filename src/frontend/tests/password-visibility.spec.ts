@@ -1,0 +1,51 @@
+import { expect, test } from '@playwright/test'
+import { mockApi, watchConsole } from './support/api'
+
+test('sign-in and registration preserve the selection and hide the password on submit or tab change', async ({ page }) => {
+  const clean = watchConsole(page)
+  const api = await mockApi(page, null, () => undefined)
+  await page.goto('/login')
+  const input = page.locator('#login-password')
+  const toggle = page.locator('#login-password-toggle')
+  await expect(input).toHaveAttribute('name', 'password')
+  await expect(input).toHaveAttribute('autocomplete', 'current-password')
+  await expect(toggle).toHaveAccessibleName('Hiện mật khẩu')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await input.fill(crypto.randomUUID())
+  await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 5))
+  await toggle.click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveAttribute('type', 'text')
+  expect(await input.evaluate((el: HTMLInputElement) => [el.value.length, el.selectionStart, el.selectionEnd])).toEqual([36, 2, 5])
+  await expect(toggle).toHaveAccessibleName('Ẩn mật khẩu')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('#login-tab-register').click()
+  await expect(input).toHaveAttribute('type', 'password')
+  await expect(input).toHaveAttribute('autocomplete', 'new-password')
+  await toggle.press('Enter')
+  await expect(input).toHaveAttribute('type', 'text')
+  await toggle.press('Space')
+  await expect(input).toHaveAttribute('type', 'password')
+  await toggle.click()
+  await page.locator('#login-submit').click()
+  await expect(input).toHaveAttribute('type', 'password')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  api.expectNoUnexpectedCalls()
+  clean()
+})
+
+test('profile toggles work independently and reset before validation focuses the first invalid field', async ({ page }) => {
+  const api = await mockApi(page, 'CUSTOMER', call => call.path === '/me/profile'
+    ? { json: { id: 'customer', displayName: 'Khách', role: 'CUSTOMER' } } : undefined)
+  await page.goto('/profile')
+  const ids = ['current', 'new', 'confirm'].map(key => '#profile-' + key + '-password')
+  for (const id of ids) {
+    await expect(page.locator(id)).toHaveAttribute('type', 'password')
+    await page.locator(id + '-toggle').click()
+    await expect(page.locator(id)).toHaveAttribute('type', 'text')
+  }
+  await page.locator('#profile-change-password').click()
+  for (const id of ids) await expect(page.locator(id)).toHaveAttribute('type', 'password')
+  await expect(page.locator(ids[0])).toBeFocused()
+  api.expectNoUnexpectedCalls()
+})

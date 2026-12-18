@@ -38,6 +38,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Đăng ký (tab) | `id=login-tab-register` |  |
 | Email | `id=login-email; name=email` |  |
 | Mật khẩu | `id=login-password; name=password` |  |
+| Hiện mật khẩu / Ẩn mật khẩu | `id=login-password-toggle` | `aria-pressed` is true while visible. Submit or switch tabs to hide. |
 | Đăng nhập | `id=login-submit` | Label changes while signing in. |
 
 ### Registration · /login?mode=register
@@ -49,6 +50,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Họ tên | `id=login-display-name; name=displayName` | Registration mode. |
 | Email | `id=login-email; name=email` |  |
 | Mật khẩu | `id=login-password; name=password` |  |
+| Hiện mật khẩu / Ẩn mật khẩu | `id=login-password-toggle` | Same behavior as sign-in. |
 | Tạo tài khoản | `id=login-submit` | Same submit control as sign-in. |
 
 ### Profile · /profile
@@ -62,6 +64,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Mật khẩu hiện tại | `id=profile-current-password; name=currentPassword` |  |
 | Mật khẩu mới | `id=profile-new-password; name=newPassword` |  |
 | Nhập lại mật khẩu mới | `id=profile-confirm-password; name=confirmPassword` |  |
+| Hiện mật khẩu / Ẩn mật khẩu | `id=profile-current-password-toggle`, `id=profile-new-password-toggle`, `id=profile-confirm-password-toggle` | Independent toggles. Submitting hides all three. |
 | Đổi mật khẩu | `id=profile-change-password` | Success sends the customer back to sign-in. |
 | Đăng xuất | `id=profile-logout` |  |
 
@@ -462,7 +465,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Số hàng | `id=admin-room-layout-rows; name=rowCount` |  |
 | Số cột | `id=admin-room-layout-columns; name=columnCount` |  |
 | Áp dụng kích thước | `id=admin-room-layout-apply-size` |  |
-| Ghế thường | `id=admin-room-tool-regular` | Seat-map tools. The default tool paints regular seats. |
+| Ghế thường | `id=admin-room-tool-regular` | Default for free rooms. If the room has unfinished active showtimes or its schedule is unknown, only the seat status tool is available. |
 | Ghế VIP | `id=admin-room-tool-vip` |  |
 | Ghế đôi (2 người) | `id=admin-room-tool-sweetbox` |  |
 | Lối đi (xoá ghế) | `id=admin-room-tool-aisle` |  |

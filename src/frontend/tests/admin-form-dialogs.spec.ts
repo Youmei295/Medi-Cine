@@ -87,6 +87,8 @@ test('saving room information keeps the unsaved seating layout open', async ({ p
       return { json: { ...room, name: 'Phòng B', version: 3 } }
     }
   })
+  // No unfinished showtimes, so the room structure stays editable.
+  await page.route('**/api/v1/admin/showtimes?*', route => route.fulfill({ json: { items: [], nextCursor: null } }))
   await page.goto('/admin/rooms')
   await page.locator('[data-row-action="edit"]:visible').first().click()
   const rows = page.locator('#admin-room-layout-rows')

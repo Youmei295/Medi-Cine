@@ -7,7 +7,7 @@ import { useSession } from '../lib/session'
 import { usePageTitle } from '../lib/pageTitle'
 import type { LoginPageState } from '../lib/loginPageState'
 import { RequireCustomer } from '../components/RequireCustomer'
-import { Button, ErrorState, Field, Input, LoadingSkeleton, Notice, Panel } from '../components/ui'
+import { Button, ErrorState, Field, Input, LoadingSkeleton, Notice, Panel, PasswordInput } from '../components/ui'
 
 /*
  * UC06 Manage Profile (/profile, FE-17; UCS §6.2.1 steps 3a-3d).
@@ -222,6 +222,7 @@ function PasswordForm() {
   }
   const [values, setValues] = useState<Record<PasswordField, string>>({ currentPassword: '', newPassword: '', confirmPassword: '' })
   const [errors, setErrors] = useState<Partial<Record<PasswordField, string>>>({})
+  const [visible, setVisible] = useState<Partial<Record<PasswordField, boolean>>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const retry = useRef<{ input: string; key: string } | null>(null)
@@ -245,6 +246,7 @@ function PasswordForm() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    setVisible({})
     setFormError(null)
     const found = validate()
     if (Object.keys(found).length > 0) {
@@ -301,10 +303,11 @@ function PasswordForm() {
 
   const field = (name: PasswordField, label: string, autoComplete: string, hint?: string) => (
     <Field id={ids[name]} label={label} hint={hint} error={errors[name]}>
-      <Input
+      <PasswordInput
         name={name}
         ref={refs[name]}
-        type="password"
+        visible={visible[name] ?? false}
+        onToggleVisibility={() => setVisible(prev => ({ ...prev, [name]: !prev[name] }))}
         autoComplete={autoComplete}
         maxLength={MAX_PASSWORD}
         value={values[name]}

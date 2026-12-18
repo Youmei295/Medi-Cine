@@ -5,5 +5,6 @@ export { CursorPagination, DataTable, type Column, type DataTableProps } from '.
 export { Field, Input, Select, Textarea, type FieldProps } from './Field'
 export { Notice, type NoticeProps, type NoticeTone } from './Notice'
 export { Panel, type PanelProps } from './Panel'
+export { PasswordInput } from './PasswordInput'
 export { StatusBadge, type KnownStatus } from './StatusBadge'
 export { EmptyState, ErrorState, LoadingSkeleton } from './StateViews'

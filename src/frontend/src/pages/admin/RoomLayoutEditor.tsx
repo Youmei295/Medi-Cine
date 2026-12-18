@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   createRoomApi,
   getAdminRoomApi,
@@ -6,6 +6,7 @@ import {
   replaceRoomLayoutApi,
   updateRoomApi,
 } from '../../api/adminRooms'
+import { countUnfinishedShowtimes } from '../../api/adminShowtimes'
 import RoomLayoutGrid, { RoomLayoutLegend, RoomLayoutTools, type BrushTool } from '../../components/admin/room-layout/RoomLayoutGrid'
 import { cellKey, coveringSeat, coupleIssues, keepsFootprint, placementError, rowCode, seatPosition } from '../../components/admin/room-layout/roomLayoutGeometry'
 import {
@@ -111,9 +112,15 @@ export default function RoomLayoutEditor() {
   // Active room being edited (fetched fresh via getAdminRoom)
   const [loadingRoomId, setLoadingRoomId] = useState<string | null>(null)
   const [activeRoom, setActiveRoom] = useState<AdminRoom | null>(null)
+  const [unfinished, setUnfinished] = useState<number | null>(null)
+  const structureLocked = unfinished !== 0
 
   // Metadata edit state
   const [editingRoom, setEditingRoom] = useState<AdminRoom | null>(null)
+  // Unfinished showtimes of the room in the info dialog; undefined while counting, null when the count failed.
+  const [editingUnfinished, setEditingUnfinished] = useState<number | null | undefined>(undefined)
+  const editingIdRef = useRef<string | null>(null)
+  const metaLocked = editingUnfinished !== 0
   const [metaName, setMetaName] = useState('')
   const [metaFormat, setMetaFormat] = useState<ScreenFormat>('2D')
   const [metaStatus, setMetaStatus] = useState<RoomOperationalStatus>('ACTIVE')
@@ -126,7 +133,8 @@ export default function RoomLayoutEditor() {
   const [rowsInput, setRowsInput] = useState('6')
   const [colsInput, setColsInput] = useState('10')
   const [seatGrid, setSeatGrid] = useState<Map<string, SeatConfig>>(() => new Map())
-  const [brush, setBrush] = useState<BrushTool>('REGULAR')
+  const [chosenBrush, setBrush] = useState<BrushTool>('REGULAR')
+  const brush = structureLocked ? 'OUT_OF_SERVICE' : chosenBrush
   const [selectedCell, setSelectedCell] = useState<string | null>(null)
   const [savingLayout, setSavingLayout] = useState(false)
   const [layoutError, setLayoutError] = useState<RoomFormFailure | null>(null)
@@ -198,6 +206,11 @@ export default function RoomLayoutEditor() {
 
   const editRoom = useCallback((room: AdminRoom) => {
     setEditingRoom(room)
+    editingIdRef.current = room.id
+    setEditingUnfinished(undefined)
+    countUnfinishedShowtimes(room.id)
+      .catch(() => null)
+      .then((count) => { if (editingIdRef.current === room.id) setEditingUnfinished(count) })
     setMetaName(room.name)
     setMetaFormat(room.format)
     setMetaStatus(room.operationalStatus)
@@ -219,7 +232,12 @@ export default function RoomLayoutEditor() {
       setFeedback(null)
       setLoadingRoomId(roomId)
       try {
-        const fresh = await getAdminRoomApi(roomId)
+        const [fresh, count] = await Promise.all([
+          getAdminRoomApi(roomId),
+          countUnfinishedShowtimes(roomId).catch(() => null),
+        ])
+        setUnfinished(count)
+        setBrush('REGULAR')
         upsertRoom(fresh)
         hydrateWorkspace(fresh)
       } catch (err: unknown) {
@@ -280,6 +298,8 @@ export default function RoomLayoutEditor() {
     setCreating(true)
     try {
       const created = await createRoomApi({ name, format: createFormat, rows, columns })
+      setUnfinished(0)
+      setBrush('REGULAR')
       upsertRoom(created)
       hydrateWorkspace(created)
       setShowCreate(false)
@@ -311,8 +331,7 @@ export default function RoomLayoutEditor() {
       const updated = await updateRoomApi(editingRoom.id, {
         expectedVersion: editingRoom.version,
         name,
-        format: metaFormat,
-        operationalStatus: metaStatus,
+        ...(!metaLocked && { format: metaFormat, operationalStatus: metaStatus }),
       })
       upsertRoom(updated)
       // Keep the seat draft and its version guard intact when editing metadata.
@@ -546,7 +565,12 @@ export default function RoomLayoutEditor() {
         expectedVersion: activeRoom.version,
         rows: draftRows,
         columns: draftCols,
-        seats: seatList.map((s) => ({ ...s, label: s.label.trim() })),
+        seats: structureLocked
+          ? activeRoom.seats.map(seat => ({
+              ...seat,
+              operationalStatus: seatGrid.get(cellKey(seat.row, seat.number))?.operationalStatus ?? seat.operationalStatus,
+            }))
+          : seatList.map((s) => ({ ...s, label: s.label.trim() })),
       })
       upsertRoom(updated)
       hydrateWorkspace(updated)
@@ -658,6 +682,7 @@ export default function RoomLayoutEditor() {
       variant="secondary"
       size="sm"
       busy={loadingRoomId === activeRoom.id}
+      disabled={loadingRoomId !== null || savingMeta || savingLayout || creating}
       onClick={() => void openRoom(activeRoom.id)}
     >
       Tải lại phòng mới nhất
@@ -806,6 +831,12 @@ export default function RoomLayoutEditor() {
               )}
             </div>
           )}
+          {metaLocked && (
+            <Notice tone="warning" title={editingUnfinished === undefined ? 'Đang kiểm tra lịch chiếu…'
+              : editingUnfinished === null ? 'Chưa kiểm tra được lịch chiếu' : `Phòng có ${editingUnfinished} suất chiếu chưa kết thúc`}>
+              Định dạng và trạng thái vận hành bị khoá khi phòng còn suất chiếu chưa kết thúc. Bạn vẫn đổi được tên phòng.
+            </Notice>
+          )}
           <div className="grid gap-5 sm:grid-cols-2">
             <Field id={metaNameId} label="Tên phòng chiếu" required error={metaError?.fieldErrors[metaNameId]}>
               <Input name="name"
@@ -816,6 +847,7 @@ export default function RoomLayoutEditor() {
             </Field>
             <Field id={metaFormatId} label="Định dạng chiếu" required error={metaError?.fieldErrors[metaFormatId]}>
               <Select name="format"
+                disabled={metaLocked}
                 value={metaFormat}
                 onChange={(e) => setMetaFormat(e.target.value as ScreenFormat)}
               >
@@ -828,6 +860,7 @@ export default function RoomLayoutEditor() {
             </Field>
             <Field id={metaStatusId} label="Trạng thái vận hành" required error={metaError?.fieldErrors[metaStatusId]}>
               <Select name="operationalStatus"
+                disabled={metaLocked}
                 value={metaStatus}
                 onChange={(e) => setMetaStatus(e.target.value as RoomOperationalStatus)}
               >
@@ -847,19 +880,32 @@ export default function RoomLayoutEditor() {
               Đóng trình chỉnh sửa
             </Button>
           </div>
+          {structureLocked && (
+            <Notice
+              tone="warning"
+              title={unfinished === null ? 'Chưa kiểm tra được lịch chiếu' : `Phòng có ${unfinished} suất chiếu chưa kết thúc`}
+              action={unfinished === null ? reloadRoom : undefined}
+            >
+              {unfinished === null
+                ? 'Cấu trúc phòng tạm khoá. Tải lại phòng để kiểm tra lịch chiếu.'
+                : 'Cấu trúc phòng bị khoá cho đến khi các suất này kết thúc hoặc bị huỷ.'}
+            </Notice>
+          )}
           <Panel>
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-aisle pb-4">
               <div>
                 <h2 className="display-wide text-step-2 font-bold">Trình sửa sơ đồ ghế 2D</h2>
                 <p className="mt-1 text-caption text-dust">
-                  Chọn công cụ bên dưới rồi nhấp vào từng ô trên lưới để tạo lối đi, đổi loại ghế hoặc đánh dấu tạm ngưng.
+                  {structureLocked
+                    ? 'Bạn chỉ có thể tạm ngưng hoặc mở lại ghế. Máy chủ có thể từ chối lưu khi phòng còn suất chiếu.'
+                    : 'Chọn công cụ bên dưới rồi nhấp vào từng ô trên lưới để tạo lối đi, đổi loại ghế hoặc đánh dấu tạm ngưng.'}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button id="admin-room-layout-fill" variant="secondary" size="sm" onClick={handleFillEmptyCells}>
+                <Button id="admin-room-layout-fill" disabled={structureLocked} variant="secondary" size="sm" onClick={handleFillEmptyCells}>
                   Điền ghế vào ô trống
                 </Button>
-                <Button id="admin-room-layout-relabel" variant="secondary" size="sm" onClick={handleAutoRelabel}>
+                <Button id="admin-room-layout-relabel" disabled={structureLocked} variant="secondary" size="sm" onClick={handleAutoRelabel}>
                   Đặt lại nhãn tự động
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => hydrateWorkspace(activeRoom)}>
@@ -906,6 +952,7 @@ export default function RoomLayoutEditor() {
                   <div className="w-28">
                     <Field id={dimRowsId} label="Số hàng" error={layoutError?.fieldErrors[dimRowsId]}>
                       <Input name="rowCount"
+                        disabled={structureLocked}
                         type="number"
                         min={1}
                         max={100}
@@ -917,6 +964,7 @@ export default function RoomLayoutEditor() {
                   <div className="w-28">
                     <Field id={dimColsId} label="Số cột" error={layoutError?.fieldErrors[dimColsId]}>
                       <Input name="columnCount"
+                        disabled={structureLocked}
                         type="number"
                         min={1}
                         max={100}
@@ -925,7 +973,7 @@ export default function RoomLayoutEditor() {
                       />
                     </Field>
                   </div>
-                  <Button id="admin-room-layout-apply-size" variant="secondary" onClick={handleApplyDimensions}>
+                  <Button id="admin-room-layout-apply-size" disabled={structureLocked} variant="secondary" onClick={handleApplyDimensions}>
                     Áp dụng kích thước
                   </Button>
                 </div>
@@ -941,7 +989,7 @@ export default function RoomLayoutEditor() {
               </div>
 
               <div className="mt-5">
-                <RoomLayoutTools brush={brush} onChange={setBrush} />
+                <RoomLayoutTools brush={brush} onChange={setBrush} structureLocked={structureLocked} />
               </div>
 
               {selectedSeat && (
@@ -998,7 +1046,7 @@ export default function RoomLayoutEditor() {
               <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-aisle pt-4">
                 <RoomLayoutLegend />
 
-                <Button id="admin-room-layout-save" type="submit" busy={savingLayout} busyLabel="Đang lưu sơ đồ…">
+                <Button id="admin-room-layout-save" type="submit" disabled={loadingRoomId !== null} busy={savingLayout} busyLabel="Đang lưu sơ đồ…">
                   Lưu sơ đồ ghế
                 </Button>
               </div>

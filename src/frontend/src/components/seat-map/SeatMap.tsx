@@ -120,17 +120,17 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
 
       {/* One scroll frame: the screen, the beam and the seats move together. */}
       <div className="relative">
-        {/* Edge fades sit inside the pinned row-letter columns (1.75rem each). */}
+        {/* Row letters scroll with the seats, so neither edge can obscure a seat. */}
         {hidden.left && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-7 z-20 w-10 bg-linear-to-r from-house to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-20 w-10 bg-linear-to-r from-house to-transparent" />
         )}
         {hidden.right && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-7 z-20 w-10 bg-linear-to-l from-house to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-20 w-10 bg-linear-to-l from-house to-transparent" />
         )}
         <div ref={scroller} onScroll={measure} className="overflow-x-auto pb-2">
           <div className={`relative mx-auto w-max min-w-full ${ZOOM_CLASSES[zoom]}`}>
-            {/* Screen + beam (decorative) */}
-            <div aria-hidden="true" className="mx-auto mb-8 w-full max-w-[44rem] px-6">
+            {/* Only the grid sizes the scroll frame, never the screen SVG's intrinsic width. */}
+            <div aria-hidden="true" className="mx-auto mb-8 w-full max-w-[44rem] px-6 [contain:inline-size]">
               <svg viewBox="0 0 600 40" preserveAspectRatio="none" className="h-8 w-full">
                 <path d="M10 32 Q300 4 590 32" fill="none" stroke="var(--color-screen)" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
               </svg>
@@ -157,8 +157,7 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
             const letter = ROW_LETTERS[row - 1]
             return (
               <div role="row" key={row} className="contents">
-                {/* Row letters stay pinned while the map scrolls sideways */}
-                <span role="rowheader" className="sticky left-0 z-10 self-stretch grid place-items-center bg-house text-center text-caption text-dust" style={{ gridColumn: 1, gridRow: row }}>
+                <span role="rowheader" className="self-stretch grid place-items-center bg-house text-center text-caption text-dust" style={{ gridColumn: 1, gridRow: row }}>
                   {letter}
                 </span>
                 {seats
@@ -197,6 +196,7 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
                             key={justTaken ? `taken-${taken?.key}` : undefined}
                             type={seat.type}
                             state={state}
+                            label={state === 'available' ? shortLabel(seat.label) : undefined}
                             className={[
                               'absolute inset-0 size-full',
                               justTaken
@@ -206,18 +206,11 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
                                   : '',
                             ].join(' ')}
                           />
-                          {state === 'available' && (
-                            <span
-                              className={`tabular relative mt-2.5 text-[0.6875rem] leading-none text-screen ${interactive ? 'transition-transform duration-150 ease-(--ease-enter) group-active:scale-[.95]' : ''}`}
-                            >
-                              {shortLabel(seat.label)}
-                            </span>
-                          )}
                         </button>
                       </div>
                     )
                   })}
-                <span aria-hidden="true" className="sticky right-0 z-10 self-stretch grid place-items-center bg-house text-center text-caption text-dust" style={{ gridColumn: columns + 2, gridRow: row }}>
+                <span aria-hidden="true" className="self-stretch grid place-items-center bg-house text-center text-caption text-dust" style={{ gridColumn: columns + 2, gridRow: row }}>
                   {letter}
                 </span>
               </div>

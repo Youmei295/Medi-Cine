@@ -125,11 +125,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return (await res.json()) as T
 }
 
-/** Variant that also exposes HTTP status and Retry-After (needed for 202 TicketPending / Payment CREATING). */
+/** Exposes status, retry hints and the server clock for time-sensitive reads. */
 export async function apiRequestWithMeta<T>(
   path: string,
   options: RequestOptions = {},
-): Promise<{ status: number; data: T; retryAfterSeconds: number | null; requestId: string | null }> {
+): Promise<{ status: number; data: T; retryAfterSeconds: number | null; requestId: string | null; serverDate: string | null }> {
   const method = options.method ?? 'GET'
   const hasBody = options.body !== undefined
   let res: Response
@@ -153,6 +153,7 @@ export async function apiRequestWithMeta<T>(
     data,
     retryAfterSeconds,
     requestId: res.headers.get('X-Request-Id'),
+    serverDate: res.headers.get('Date'),
   }
 }
 

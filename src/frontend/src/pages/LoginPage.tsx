@@ -4,7 +4,7 @@ import { loginApi, registerCustomerApi } from '../api/auth'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
 import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
-import { Button, Field, Input, Notice } from '../components/ui'
+import { Button, Field, Input, Notice, PasswordInput } from '../components/ui'
 import { getApiErrorMessage } from '../lib/apiErrorMessages'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
@@ -152,6 +152,7 @@ function AuthForm({
   const navigate = useNavigate()
   const { signIn } = useSession()
   const [values, setValues] = useState({ displayName: '', email: initialEmail, password: '' })
+  const [passwordVisible, setPasswordVisible] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<ReactNode>(null)
   const [busy, setBusy] = useState(false)
@@ -181,6 +182,7 @@ function AuthForm({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    setPasswordVisible(false)
     setFormError(null)
     const found = validate()
     setErrors(found)
@@ -323,9 +325,10 @@ function AuthForm({
           hint={register ? `Ít nhất ${MIN_PASSWORD} ký tự.` : undefined}
           error={errors.password}
         >
-          <Input
+          <PasswordInput
             name="password"
-            type="password"
+            visible={passwordVisible}
+            onToggleVisibility={() => setPasswordVisible(shown => !shown)}
             autoComplete={register ? 'new-password' : 'current-password'}
             maxLength={128}
             value={values.password}
