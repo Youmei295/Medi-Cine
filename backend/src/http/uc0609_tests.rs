@@ -776,6 +776,40 @@ async fn movie_release_date_in_lists_and_details(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn coming_soon_movie_opens_on_its_vietnam_release_day(pool: PgPool) {
+    let run = async |at: &str| {
+        crate::jobs::movie_release::run_once(&pool, at.parse().unwrap())
+            .await
+            .unwrap()
+    };
+    // The only scheduled movie (active showtimes up to 2026-11-20T18:00Z) opens on 21/11, Vietnam time.
+    sqlx::query("UPDATE movies SET status='COMING_SOON', release_date='2026-11-21' WHERE title='BE04 Example Film'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Released, but nothing scheduled: left to the administrator.
+    sqlx::query("UPDATE movies SET release_date='2026-11-01' WHERE title='BE04 Coming Soon'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(run("2026-11-20T16:59:00Z").await, 0);
+    assert_eq!(run("2026-11-20T17:00:00Z").await, 1);
+    assert_eq!(run("2026-11-20T17:01:00Z").await, 0);
+    let movies: Vec<(String, String, i32)> =
+        sqlx::query_as("SELECT title,status,version FROM movies ORDER BY title")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let state = |title: &str| {
+        let movie = movies.iter().find(|m| m.0 == title).unwrap();
+        (movie.1.as_str(), movie.2)
+    };
+    assert_eq!(state("BE04 Example Film"), ("NOW_SHOWING", 2));
+    assert_eq!(state("BE04 Coming Soon"), ("COMING_SOON", 1));
+    assert_eq!(state("BE04 Hidden"), ("INACTIVE", 1));
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
 async fn uc07_movie_backdrop_round_trip(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;

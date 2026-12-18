@@ -128,6 +128,18 @@ async fn run() -> Result<(), Box<dyn Error>> {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
     });
+    let release_pool = pool.clone();
+    let release_job = tokio::spawn(async move {
+        loop {
+            if medi_cine_backend::jobs::movie_release::run_once(&release_pool, chrono::Utc::now())
+                .await
+                .is_err()
+            {
+                eprintln!("Movie release worker will retry after a database error");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
     let push_pool = pool.clone();
     let push_config = medi_cine_backend::domain::push::PushConfig::from_env();
     let push_provider =
@@ -167,6 +179,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     refund_job.abort();
     notification_job.abort();
     reminder_job.abort();
+    release_job.abort();
     push_job.abort();
 
     Ok(())
