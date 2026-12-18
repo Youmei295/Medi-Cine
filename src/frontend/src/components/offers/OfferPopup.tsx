@@ -77,15 +77,11 @@ export function OfferPopup({ ready }: { ready: boolean }) {
         >
           <Icon name="close" />
         </button>
-        <img src={offer.popup.image} alt="" width={840} height={980} className="h-52 w-full object-cover object-[50%_30%] sm:absolute sm:inset-y-0 sm:left-0 sm:h-full sm:w-[48.5%]" />
-        <div className="flex flex-col items-start px-6 pb-4 pt-5 sm:col-start-2 sm:px-9 sm:pb-6 sm:pt-16">
+        <img src={offer.popup.image} alt="" width={1000} height={1200} className="h-60 w-full object-cover object-[50%_56%] sm:absolute sm:inset-y-0 sm:left-0 sm:h-full sm:w-[48.5%]" />
+        <div className="flex flex-col items-start px-6 pb-4 pt-5 sm:col-start-2 sm:px-9 sm:min-h-[31rem] sm:justify-center sm:pb-6 sm:pt-16">
           <p className="font-semibold text-lamp">{offer.period}</p>
-          <h2 ref={titleRef} id="offer-popup-title" tabIndex={-1} className="display-wide mt-2 text-step-3 font-extrabold leading-tight focus:outline-none">
-            Giảm{' '}
-            <span className={`tabular block font-extrabold leading-none tracking-tight text-lamp ${offer.discount.length > 4 ? 'text-[3.4rem]' : 'text-[5rem] sm:text-[6.5rem]'}`}>
-              {offer.discount}
-            </span>{' '}
-            {offer.popup.line}
+          <h2 ref={titleRef} id="offer-popup-title" tabIndex={-1} className="display-wide mt-2 text-balance text-step-3 font-extrabold leading-tight focus:outline-none">
+            Giảm {offer.discount} {offer.popup.line}
           </h2>
           <p className="mt-2.5 text-screen">{offer.summary} Nhập mã ở bước xác nhận đặt vé, mỗi đơn một mã.</p>
           <p className="display-wide my-5 w-full select-all rounded-control border-2 border-dashed border-screen/70 py-2.5 text-center text-step-2 font-bold tracking-wider">

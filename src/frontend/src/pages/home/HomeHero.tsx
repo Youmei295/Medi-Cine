@@ -7,6 +7,7 @@ import { dateKey, formatDuration, formatReleaseDate, formatTime, formatWeekdayDa
 import { bells } from '../../components/season/bells'
 import { HeroSleigh } from '../../components/season/HeroSleigh'
 import { Snow } from '../../components/season/Snow'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { isChristmasSeason } from '../../lib/season'
 import { heroSlides, type HeroSlide } from './heroSlides'
 import { HERO_HEIGHT, HERO_WRAP } from './layout'
@@ -22,9 +23,11 @@ const TILT = [-2.2, 1.4, -0.8, 2.4, 1.7, -1.6, 2.1, -1.2]
 
 interface Layer {
   key: number
-  image: string | null
-  hot: boolean
+  slide: HeroSlide
 }
+
+const SHADE = { hot: 'hero-shade-hot', film: 'hero-shade', campaign: 'hero-shade-campaign' }
+const pictureOf = (slide: HeroSlide, wide: boolean) => (slide.kind === 'campaign' && !wide ? slide.tall : slide.image)
 
 interface Props {
   data: HomeData
@@ -45,10 +48,11 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
   const slides = useMemo(() => heroSlides(data), [data])
   // swap = number of switches so far; 0 means the page-load entrance still owns the hero.
   const [view, setView] = useState({ index: 0, swap: 0 })
-  const [layers, setLayers] = useState<Layer[]>(() => [{ key: 0, image: slides[0].image, hot: slides[0].kind === 'hot' }])
+  const [layers, setLayers] = useState<Layer[]>(() => [{ key: 0, slide: slides[0] }])
   const latest = useRef(0)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const season = isChristmasSeason()
+  const wide = useMediaQuery('(min-width: 64rem)')
   const [ringing, setRinging] = useState(bells.on)
 
   useEffect(() => {
@@ -57,18 +61,22 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
 
   // Warm the cache, so a switch rarely waits on the network.
   useEffect(() => {
-    for (const { image } of slides) if (image) new Image().src = image
-  }, [slides])
+    for (const slide of slides) {
+      const image = pictureOf(slide, wide)
+      if (image) new Image().src = image
+    }
+  }, [slides, wide])
 
   const slide = slides[view.index]
-  const hot = slide.kind === 'hot'
+  // Films need their titles in the list; the other slides give that room to their own picture.
+  const compact = slide.kind !== 'film'
   const animate = enter || view.swap > 0
 
   // Switch once the new picture is decoded, so it never wipes in over an empty frame; a newer pick wins.
   async function show(index: number) {
     if (index === view.index) return
     const ticket = ++latest.current
-    const { image, kind } = slides[index]
+    const image = pictureOf(slides[index], wide)
     if (image) {
       const picture = new Image()
       picture.src = image
@@ -76,7 +84,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
     }
     if (ticket !== latest.current) return
     setView((prev) => ({ index, swap: prev.swap + 1 }))
-    setLayers((prev) => [...prev.slice(-1), { key: ticket, image, hot: kind === 'hot' }])
+    setLayers((prev) => [...prev.slice(-1), { key: ticket, slide: slides[index] }])
   }
   const step = (by: 1 | -1) => (view.index + by + slides.length) % slides.length
   // When the top picture has landed, the one under it is hidden: drop it.
@@ -109,28 +117,31 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
       className={`relative isolate flex overflow-hidden ${HERO_HEIGHT}`}
     >
       <div aria-hidden="true" className="hero-stage absolute inset-0 -z-20">
-        {layers.map((layer) => (
+        {layers.map((layer) => {
+          const image = pictureOf(layer.slide, wide)
+          return (
           <div
             key={layer.key}
             onAnimationEnd={(event) => { if (event.target === event.currentTarget) landed(layer.key) }}
             className={`absolute inset-0 overflow-hidden bg-house ${layer.key === 0 ? '' : 'hero-wipe'}`}
           >
-            {layer.image ? (
+            {image ? (
               <img
-                src={layer.image}
+                src={image}
                 alt=""
                 width={1600}
                 height={900}
                 fetchPriority={layer.key === 0 ? 'high' : 'auto'}
                 onError={(event) => { event.currentTarget.style.visibility = 'hidden' }}
-                className={`size-full object-cover object-[60%_30%] ${animate ? 'hero-settle' : ''}`}
+                className={`w-full object-cover ${layer.slide.kind === 'campaign' ? 'h-[60%] object-[50%_36%] lg:h-full' : 'h-full object-[60%_30%]'} ${animate ? 'hero-settle' : ''}`}
               />
             ) : (
               <div className="size-full bg-wall" />
             )}
-            <div className={`absolute inset-0 ${layer.hot ? 'hero-shade-hot' : 'hero-shade'}`} />
+            <div className={`absolute inset-0 ${SHADE[layer.slide.kind]}`} />
           </div>
-        ))}
+          )
+        })}
       </div>
       {season && (
         <>
@@ -142,7 +153,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
 
       <div
         className={`hero-zone ${HERO_WRAP} grid grid-cols-[minmax(0,1fr)] content-end gap-6 pt-10 lg:content-center lg:items-center lg:pt-0 ${season ? 'pb-28' : 'pb-10'} ${
-          hot ? 'lg:grid-cols-[minmax(0,1fr)_4rem] lg:gap-8' : 'lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:gap-14'
+          compact ? 'lg:grid-cols-[minmax(0,1fr)_4rem] lg:gap-8' : 'lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:gap-14'
         }`}
       >
         {/* Read out when the visitor changes slides, silent while they change by themselves. */}
@@ -153,7 +164,12 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
         </div>
 
         {slides.length > 1 && (
-          <div className={`flex min-w-0 items-center gap-1 lg:flex-col ${hot ? '' : 'lg:items-stretch'}`}>
+          <div
+            className={`flex min-w-0 items-center gap-1 lg:flex-col ${compact ? '' : 'lg:items-stretch'} ${
+              // On wide screens the list steps out of the column, or it would stand in front of the campaign's sign.
+              slide.kind === 'campaign' ? 'lg:translate-x-[max(0px,calc(37vw-32.25rem))]' : ''
+            }`}
+          >
             <ul aria-label="Chọn phim hoặc sự kiện" onKeyDown={onKeyDown} className="flex min-w-0 flex-1 gap-1.5 lg:flex-col lg:gap-1">
               {slides.map((item, index) => {
                 const current = index === view.index
@@ -168,7 +184,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
                       className={`relative flex w-full items-center gap-3 overflow-hidden text-left transition-colors duration-200 max-lg:h-11 lg:rounded-control lg:px-2.5 lg:py-1.5 lg:hover:bg-raised ${current ? 'lg:bg-raised' : 'lg:bg-house/75'}`}
                     >
                       <SlideThumb slide={item} />
-                      <span className={`line-clamp-2 text-caption font-semibold leading-snug max-lg:sr-only ${hot ? 'lg:sr-only' : ''}`}>{item.title}</span>
+                      <span className={`line-clamp-2 text-caption font-semibold leading-snug max-lg:sr-only ${compact ? 'lg:sr-only' : ''}`}>{item.title}</span>
                       <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px] bg-screen/30 lg:hidden" />
                       {current && <span aria-hidden="true" className="hero-clock" onAnimationEnd={() => { if (!stopped) void show(step(1)) }} />}
                     </button>
@@ -183,10 +199,10 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
                 aria-pressed={ringing}
                 aria-label="Tiếng chuông xe tuần lộc"
                 onClick={() => setRinging(bells.toggle())}
-                className={`${CONTROL} ${hot ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
+                className={`${CONTROL} ${compact ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
               >
                 <Icon name={ringing ? 'bell' : 'bell-off'} className="size-4.5" />
-                <span aria-hidden="true" className={`max-lg:hidden ${hot ? 'lg:hidden' : ''}`}>{ringing ? 'Tắt tiếng chuông' : 'Bật tiếng chuông'}</span>
+                <span aria-hidden="true" className={`max-lg:hidden ${compact ? 'lg:hidden' : ''}`}>{ringing ? 'Tắt tiếng chuông' : 'Bật tiếng chuông'}</span>
               </button>
             )}
             <button
@@ -195,10 +211,10 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
               aria-pressed={stopped}
               aria-label="Dừng tự chuyển"
               onClick={() => onStopped(!stopped)}
-              className={`${CONTROL} ${hot ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
+              className={`${CONTROL} ${compact ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
             >
               <Icon name={stopped ? 'play' : 'pause'} className="size-4.5" />
-              <span aria-hidden="true" className={`max-lg:hidden ${hot ? 'lg:hidden' : ''}`}>{stopped ? 'Chạy tự chuyển' : 'Dừng tự chuyển'}</span>
+              <span aria-hidden="true" className={`max-lg:hidden ${compact ? 'lg:hidden' : ''}`}>{stopped ? 'Chạy tự chuyển' : 'Dừng tự chuyển'}</span>
             </button>
           </div>
         )}
@@ -207,11 +223,28 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
   )
 }
 
-/** Small picture in the list of slides: the film's poster, or an icon for anything else. Wide screens only. */
+/** Small picture in the list of slides: a poster, the month's posters fanned out, or the campaign's sign. Wide screens only. */
 function SlideThumb({ slide }: { slide: HeroSlide }) {
   const [failed, setFailed] = useState(false)
   const box = 'h-14 w-10 shrink-0 rounded-[5px] max-lg:hidden'
-  const poster = slide.kind === 'film' ? slide.film.movie.posterUrl : null
+  if (slide.kind === 'hot') {
+    return (
+      <span aria-hidden="true" className={`${box} relative overflow-hidden bg-pine`}>
+        {slide.movies.slice(0, 3).map((movie, index) => (
+          <img
+            key={movie.id}
+            src={movie.posterUrl ?? undefined}
+            alt=""
+            width={24}
+            height={36}
+            className="absolute h-9 w-6 rounded-[3px] object-cover shadow-[0_1px_3px_rgb(0_0_0/0.6)]"
+            style={FAN[index]}
+          />
+        ))}
+      </span>
+    )
+  }
+  const poster = slide.kind === 'film' ? slide.film.movie.posterUrl : slide.thumb
   if (poster && !failed) return <img src={poster} alt="" width={40} height={56} onError={() => setFailed(true)} className={`${box} bg-wall object-cover`} />
   return (
     <span aria-hidden="true" className={`${box} grid place-items-center bg-pine`}>
@@ -219,6 +252,12 @@ function SlideThumb({ slide }: { slide: HeroSlide }) {
     </span>
   )
 }
+
+const FAN: CSSProperties[] = [
+  { left: 1, top: 13, rotate: '-14deg' },
+  { left: 15, top: 13, rotate: '14deg' },
+  { left: 8, top: 8 },
+]
 
 const order = (n: number): CSSProperties => ({ animationDelay: `${360 + n * 80}ms` })
 const fade = (animate: boolean) => (animate ? 'animate-enter-fade' : '')
@@ -303,7 +342,8 @@ function FilmSlide({ slide, isToday, animate }: { slide: Extract<HeroSlide, { ki
 
 function CampaignSlide({ slide, animate }: { slide: Extract<HeroSlide, { kind: 'campaign' }>; animate: boolean }) {
   return (
-    <>
+    // Narrower than a film's words: the sign in the picture starts right after them.
+    <div className="lg:max-w-[44%] xl:max-w-[26rem] 2xl:max-w-[34rem]">
       <div className={fade(animate)}>
         <Kind tone="sky" icon={slide.icon}>{slide.label}</Kind>
       </div>
@@ -323,7 +363,7 @@ function CampaignSlide({ slide, animate }: { slide: Extract<HeroSlide, { kind: '
           {slide.link.label}
         </LinkButton>
       </div>
-    </>
+    </div>
   )
 }
 

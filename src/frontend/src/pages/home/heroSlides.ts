@@ -11,6 +11,9 @@ export type HeroSlide = { id: string; title: string; image: string | null } & (
   | { kind: 'film'; film: MovieOfDay }
   | {
       kind: 'campaign'
+      /** Upright picture for narrow screens, and the small one in the list of slides. */
+      tall: string
+      thumb: string
       label: string
       icon: IconName
       facts: { icon: IconName; text: string }[]
@@ -50,7 +53,9 @@ export function heroSlides(data: HomeData, now = new Date()): HeroSlide[] {
     label: 'Sự kiện',
     icon: 'calendar',
     title: event.title,
-    image: event.wideImage ?? event.image,
+    image: event.pictures.wide,
+    tall: event.pictures.tall,
+    thumb: event.pictures.thumb,
     facts: [{ icon: 'clock', text: event.period }],
     text: event.summary,
     link: event.link,
@@ -61,7 +66,9 @@ export function heroSlides(data: HomeData, now = new Date()): HeroSlide[] {
     label: 'Ưu đãi',
     icon: 'ticket',
     title: `Giảm ${offer.discount}${offer.popup ? ` ${offer.popup.line}` : `: ${offer.title}`}`,
-    image: offer.wideImage ?? offer.image,
+    image: offer.pictures.wide,
+    tall: offer.pictures.tall,
+    thumb: offer.pictures.thumb,
     facts: [
       { icon: 'calendar', text: offer.period },
       { icon: 'ticket', text: `Mã ${offer.code}` },

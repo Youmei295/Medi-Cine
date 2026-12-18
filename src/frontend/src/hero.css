@@ -43,6 +43,15 @@
     linear-gradient(90deg, rgb(11 26 28 / 0.9) 4%, rgb(11 26 28 / 0.62) 42%, rgb(11 26 28 / 0.5) 100%),
     linear-gradient(0deg, rgb(11 26 28 / 0.8), transparent 46%);
 }
+/* An offer or event: dark only under the words, the lit sign stays as bright as it is. */
+@utility hero-shade-campaign {
+  background:
+    linear-gradient(90deg, var(--color-house) 10%, rgb(11 26 28 / 0.82) 34%, transparent 54%),
+    linear-gradient(0deg, rgb(11 26 28 / 0.7), transparent 30%);
+  @media (width < 64rem) {
+    background: linear-gradient(0deg, var(--color-house) 42%, rgb(11 26 28 / 0.92) 68%, transparent 75%);
+  }
+}
 /* Moonlit snow at the foot of the hero. */
 @utility hero-ridge {
   background: url(/art/ridge.webp) var(--ridge-x, -620px) 0 / auto 100% repeat-x;
