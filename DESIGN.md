@@ -114,8 +114,7 @@ icons and small drawings mark navigation and empty states. References measured
 15/12/2026: Pathé (the film's colour bleeding into the page), Letterboxd
 (three surface tiers, a lit top edge, quiet multi-colour accents).
 
-Anti-references: CGV, Lotte, Galaxy, BHD, Moveek, Cinestar looks (brief §9,
-§13); any "AI-made" default (cream + terracotta,
+Anti-references (brief §9, §13): any "AI-made" default (cream + terracotta,
 near-black + one neon accent, card kits with grey shadows, ALL-CAPS eyebrows,
 long middle-dot meta strings, "→" in buttons).
 
@@ -492,7 +491,8 @@ the customer, admin and staff apps; after the last day the app looks as before.
   4.1:1 at the very worst 12 px spot and above 4.5:1 on 99.8 % of the area. Panels,
   tables and forms stay opaque `wall`. Sections on Home get one soft light each
   (`hero.css` `band-*`), never an edge.
-- **Garland, hung ornaments and lights** along the top of the header; falling snow
+- **Garland** along the top of the header: one picture of four swags (3840 x 400, drawn
+  730 x 76 px) with fairy lights added in code, three to a swag, following its curve; falling snow
   on every page, drawn **behind** panels, seats, tables, QR codes and the scanner.
   Fewer flakes on seat selection, payment, admin and staff.
 - **Sleigh** (`components/season/sleigh.ts`): reindeer and sleigh run on one track, one
@@ -565,10 +565,13 @@ only ("chưa bán kèm").
 ### Lumi, the assistant (D37)
 
 The capsule usher (`components/assistant/Lumi.tsx`) is the button of the assistant and
-stands in its panel. It has no face: the glass shows the mood. Reel = at rest, small
-screen = searching, popcorn = films found, snow = nothing found, rain = error. The same
-thing is always said in words too. It greets once per tab (7 s, from 640 px) and leans
-over on hover. 56 px wide on phones, 84 px with the label "Gợi ý phim" from 640 px.
+stands in its panel. It has no face: its free arm and the little screen on its belly show
+the mood. Listening = at rest, waving = greeting, finger up = searching, popcorn = films
+found, snowflake = nothing found, open hand = error. The same thing is always said in
+words too. It greets once per tab (7 s, from 640 px) and leans over on hover. Every frame
+is the same square canvas, never cropped on its own, so the Santa hat of the Christmas
+season fits all of them. 88 px square on phones, 132 px with the label "Gợi ý phim" from
+640 px, margins included.
 
 ### Admin and staff workspace (Phases 2–5)
 

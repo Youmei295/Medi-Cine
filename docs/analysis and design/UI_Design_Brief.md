@@ -22,6 +22,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.20 | §9: the limit on borrowing from other cinemas is lifted, this is a local course demo (D39). Final Lumi, garland and couple-seat pictures. |
 | 0.19 | Phase 9 (D37): §4 screen 0 adds the team's monthly picks and the services walk-through; the assistant gets its character, Lumi. |
 | 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
 | 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |
@@ -475,7 +476,6 @@ flow.
 
 ## 9. Do not
 
-- Copy the look of CGV, Lotte, Galaxy, BHD or Moveek.
 - Invent ratings, reviews or audience numbers, or show a promotion whose code
   does not exist in the system (v0.15).
 - Use cream backgrounds, terracotta accents, neon green, card grids with
