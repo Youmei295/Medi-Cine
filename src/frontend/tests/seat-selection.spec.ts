@@ -65,6 +65,32 @@ async function openSeats(page: Page, role: 'CUSTOMER' | null, extra: Parameters<
 const notice = (page: Page, text: string) => page.locator('[role=status], [role=alert]').filter({ hasText: text, visible: true })
 const seatButton = (page: Page, label: string) => page.getByRole('grid').getByRole('button', { name: new RegExp(`^Ghế ${label},`) })
 
+test('a seven-column map fits a phone and row letters never cover the couple seat when zoomed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const map = seatMap()
+  map.columns = 7
+  map.seats.push(seat(1, 6, 'SWEETBOX', 'AVAILABLE'))
+  await openSeats(page, null, undefined, () => map)
+  const grid = page.getByRole('grid')
+  const frame = grid.locator('xpath=../..')
+  await expect(seatButton(page, 'A6')).toBeInViewport({ ratio: 1 })
+  expect(await frame.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  const gap = () => grid.getByRole('row').first().evaluate(row => {
+    const seat = row.querySelector('[data-seat="A6"]')!
+    return row.lastElementChild!.getBoundingClientRect().left - seat.getBoundingClientRect().right
+  })
+  expect(await gap()).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Phóng to sơ đồ ghế' }).click()
+  await page.getByRole('button', { name: 'Phóng to sơ đồ ghế' }).click()
+  const overflow = await frame.evaluate(el => el.scrollWidth - el.clientWidth)
+  expect(overflow).toBeGreaterThan(0)
+  for (const offset of [0, overflow / 2, overflow]) {
+    await frame.evaluate((el, x) => { el.scrollLeft = x }, offset)
+    expect(await gap()).toBeGreaterThan(0)
+  }
+  await expect(seatButton(page, 'A6')).toBeInViewport({ ratio: 1 })
+})
+
 test('seat states are spoken in words, and sold or out-of-service seats cannot be picked', async ({ page }) => {
   const clean = watchConsole(page)
   const api = await openSeats(page, null)

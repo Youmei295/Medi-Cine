@@ -1,16 +1,15 @@
 # MEDI-CINE — UI Design Brief (Customer Web App)
 
-Current implementation addendum (2026-12-07): UC04 is now active. The original
+Implementation addendum (2026-12-17): UC04 is active. The original
 UC01–UC03 prototype screens and disabled-payment descriptions below are historical.
-Current checkout uses QR on Cloudflare Workers, with signed webhooks through ngrok
-to the local backend. The phone confirmation page has seven simulation presets;
-card entry is removed. See the [payment checklist](../test/payment-simulation-checklist.md)
-and [checkout screenshots/evidence](../test/gateway-checkout-handoff.md).
+Checkout uses a React/TypeScript QR page served by the Rust gateway. The phone
+confirmation page has seven simulation presets. See the
+[payment checklist](../test/payment-simulation-checklist.md).
 
 | | |
 |---|---|
-| Version | 0.10 |
-| Date | 09/12/2026 |
+| Version | 0.12 |
+| Date | 15/12/2026 |
 | Author | Vân Hoàng Nhật (24120209), Group 04 |
 | Scope | PA4-b UI prototype: UC01 Browse Movies and View Movie Details, UC02 Select Seats, UC03 Book Movie Tickets (+ login prompt from UC06) |
 | Sources | Use-Case Specification v1.1, SAD v1.1 §4.1, Vision v1.2, `docs/api/openapi.yaml`, `PRODUCT.md`, `CLAUDE.md` (D10–D23) |
@@ -23,6 +22,10 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.14 | §13 no longer rejects pop-ups (user, 18/12/2026). |
+| 0.13 | §3.2 adds the section-heading rule (D36 rule 4, option B): a short sky bar, moss for now showing. |
+| 0.12 | Phase 8 UI refresh (D36): §3.1 lighter `wall`, new `raised` and `sky` tokens with ratios, page-top glow; §3.2 display face Be Vietnam Pro; §3.3 depth for floating layers; §9 short "·" meta lines allowed. |
+| 0.11 | §3.2 restores natural title width. §5 keeps scrolling row labels clear of seats. |
 | 0.10 | §3.1 adds moss for confirmed, valid or successful states (D34) and clarifies neutral warnings and badges. |
 | 0.9 | §8 adds the Home movie switch (Phase 7). |
 | 0.8 | §3.1 adds the backdrop top fade and seat-map scroll fade. |
@@ -75,7 +78,8 @@ instead. The seat page keeps its small blurred band behind the map.
 | Token | Name | Hex | Use |
 |---|---|---|---|
 | `--color-house` | Khán phòng (auditorium) | `#0B1A1C` | Page background. Deep teal, not navy, not black |
-| `--color-wall` | Tường (wall) | `#13282B` | Raised surfaces: panels, inputs, menus |
+| `--color-wall` | Tường (wall) | `#162E31` | Raised surfaces: panels, inputs, menus (v0.12: lighter, 1.25:1 against `house`) |
+| `--color-raised` | Bục (raised) | `#1A3539` | Third surface tier: icon wells, current admin menu item, hovered tiles. Never a control fill (`seat-line` 3.02:1 on it) |
 | `--color-aisle` | Lối đi (aisle) | `#24403F` | Decorative dividers, SOLD seat fill. **Never** the only boundary of a control |
 | `--color-seat-line` | Tay vịn (armrest) | `#5E807F` | Outline of AVAILABLE seats, input and button borders (UI boundaries) |
 | `--color-screen` | Màn bạc (silver screen) | `#E4EEEC` | Primary text, the screen arc |
@@ -83,18 +87,21 @@ instead. The seat page keeps its small blurred band behind the map.
 | `--color-lamp` | Đèn chiếu (projector lamp) | `#F4B23E` | Primary action, selected seats, focus ring, countdown |
 | `--color-velvet` | Ghế nhung (velvet seat) | `#E07280` | Errors, conflicts, expiring hold (≤ 60 s) |
 | `--color-moss` | Rêu (moss) | `#6EC49C` | Confirmed, valid or successful states only: `SUCCESS`, `UNUSED`, `VALID`, `ACTIVE`, `NOW_SHOWING`, and success notices |
+| `--color-sky` | Trời (sky) | `#86B9EA` | Information and waiting (v0.12): `PENDING` and `COMING_SOON` badges, info notices, admin chart bars. Never an action |
 
 Contrast, computed with the WCAG 2.1 formula:
 
 | Pair | Ratio | Needed | Result |
 |---|---|---|---|
-| `screen` on `house` / `wall` | 15.05 / 12.99 | 4.5 (text) | Pass |
-| `dust` on `house` / `wall` | 8.22 / 7.09 | 4.5 (text) | Pass |
-| `lamp` on `house` / `wall`; `house` text on `lamp` | 9.57 / 8.26; 9.57 | 4.5 (text) | Pass |
-| `velvet` on `house` / `wall` | 5.84 / 5.04 | 4.5 (text) | Pass |
-| `moss` on `house` / `wall` | 8.52 / 7.35 | 4.5 (text) | Pass |
-| `seat-line` on `house` / `wall` | 4.13 / 3.56 | 3.0 (UI boundary, 1.4.11) | Pass |
-| `aisle` on `house` / `wall` | 1.60 / 1.38 | 3.0 | Fails → decoration only |
+| `screen` on `house` / `wall` / `raised` | 15.05 / 12.07 / 11.00 | 4.5 (text) | Pass |
+| `dust` on `house` / `wall` / `raised` | 8.22 / 6.59 / 6.01 | 4.5 (text) | Pass |
+| `lamp` on `house` / `wall`; `house` text on `lamp` | 9.57 / 7.68; 9.57 | 4.5 (text) | Pass |
+| `velvet` on `house` / `wall` | 5.84 / 4.69 | 4.5 (text) | Pass |
+| `moss` on `house` / `wall` | 8.52 / 6.83 | 4.5 (text) | Pass |
+| `sky` on `house` / `wall` / `raised` | 8.60 / 7.42 / 6.29 | 4.5 (text) | Pass |
+| `sky` 60 % badge border on `house`; `sky` 75 % chart bar on `wall` | 3.89; 4.57 | 3.0 (graphics, 1.4.11) | Pass |
+| `seat-line` on `house` / `wall` | 4.13 / 3.31 | 3.0 (UI boundary, 1.4.11) | Pass |
+| `aisle` on `house` / `wall` | 1.60 / 1.28 | 3.0 | Fails → decoration only |
 
 Revisions:
 - v0.1 used `velvet #D0606F` (4.22 on `wall`, failed) and `aisle` for seat
@@ -108,12 +115,17 @@ Rules:
   `house` (dark on amber).
 - `lamp` is never used for decoration; if something is amber, it is either
   the main action, a selected seat, focus, or time.
-- Warning notices and pending and coming-soon badges use neutral colours,
-  an icon and a written label.
+- Pending and coming-soon badges and info notices use `sky` (v0.12);
+  warning notices stay neutral. Every state keeps an icon and a written
+  label.
 - No gradients as decoration. The only gradients are the projector beam
   (amber, low opacity) on the seat map, the dark fades over backdrops
-  (including a top fade that sinks title art printed on some stills), and
-  the edge fade that shows a seat map scrolls sideways on phones (v0.8).
+  (including a top fade that sinks title art printed on some stills), the
+  edge fade that shows a seat map scrolls sideways on phones (v0.8), and the
+  page-top glow (v0.12): a soft teal glow on every page, and on the seat,
+  checkout and e-ticket pages the film's still, blurred, at 40 % under a fade
+  that starts at 65 % `house`. Text at the top keeps 86 % `house` behind it,
+  so `dust` stays 5.4:1 even over a white still.
 - Text placed over posters/backdrops always sits on a dark scrim strong
   enough to keep the ratios above; re-check in Phase 5 on real screenshots.
 
@@ -121,7 +133,7 @@ Rules:
 
 | Role | Typeface | Notes |
 |---|---|---|
-| Display: movie titles, page titles, hero | **Anybody** (variable: weight + width) | Set titles **wide** (width ≈ 120–130) like a widescreen frame; used large and sparingly |
+| Display: movie titles, page titles, hero | **Be Vietnam Pro** 600 / 700 / 800 | v0.12 (D36, 15/12/2026), replacing Anybody: designed for Vietnamese, so stacked diacritics sit cleanly at display sizes; line-height 1.15, letter-spacing −0.01em. |
 | Text and UI: body, labels, buttons, prices, times | **Commissioner** (variable) | Tabular numerals for prices, times, countdown (`font-variant-numeric: tabular-nums`) |
 
 Both are on Google Fonts and include the Vietnamese subset (checked
@@ -133,6 +145,7 @@ steps.
 
 Type rules:
 - Sentence case everywhere. No all-caps labels, no tracked-out eyebrows.
+- Section headings (`h2`) may carry a 40 × 3 px rule under the text (`heading-rule`): `sky` by default, `moss` only for now-showing or success sections (D34), never `lamp`. Not on page titles, dialogs or item titles. Ratios: sky 8.60:1 on house, 6.90:1 on wall; moss 8.52:1 and 6.83:1.
 - No single-word colour/italic accent in headlines.
 - Movie titles are never truncated on the details page; in grids they wrap
   to 2 lines then ellipsis, with the full title in `title`/`aria-label`.
@@ -142,8 +155,11 @@ Type rules:
 - Spacing scale 4 px base: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96.
 - Radius by role, not one value everywhere: seats 6 px (top corners larger:
   backrest), inputs and buttons 8 px, panels 12 px, posters 4 px.
-- Elevation by light, not grey shadows: raised surfaces use `wall` plus a
-  1 px `aisle` border. The only glow is amber around focused/selected items.
+- Elevation (v0.12, D36): three surface tiers (`house` → `wall` → `raised`);
+  panels and dialogs get a 1 px lit top edge (white at 6 %); only floating
+  layers (dialogs, the assistant, the phone bottom bar) get a soft **black**
+  shadow; posters a small one. Static panels have no drop shadow and nothing
+  gets a grey one. The only glow is amber around focused/selected items.
 - Layout: max content width 1200 px, 12-column grid, 24 px gutters on
   desktop; 16 px side padding on mobile.
 
@@ -163,7 +179,7 @@ allowed): **Chọn suất → Chọn ghế → Xác nhận → Thanh toán**.
 ├──────────────────────────────────────────────────────────────────────┤
 │ ░░░░░░░░░░░ backdrop of the featured movie, dimmed ░░░░░░░░░░░░░░░░░░ │
 │                                                                      │
-│  Đấu Trường Sinh Tử:                      (Anybody, wide, large)       │
+│  Đấu Trường Sinh Tử:                      (Be Vietnam Pro, large)     │
 │  Bình Minh Ngày Chiêu Quân                                            │
 │  [T16]  158 phút  [IMAX]                                              │
 │  Suất hôm nay:  [11:00 IMAX]  [19:30 IMAX]       [Xem chi tiết phim]   │
@@ -224,7 +240,7 @@ visitor switch between several movies):
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │ ░░░ backdrop, dimmed, not blurred (house lights, v0.4) ░░░░░░░░░░░░░░░ │
-│ ┌────────┐  Bò Sữa Bay                         (Anybody, wide)          │
+│ ┌────────┐  Bò Sữa Bay                         (Be Vietnam Pro)          │
 │ │ poster │  [T18]  108 phút  Hài, Hành động, Chính kịch  [2D]            │
 │ │        │  Synopsis (≤ 72 ch per line)                                │
 │ └────────┘                                                            │
@@ -357,7 +373,7 @@ Seat types use **shape**, not colour:
 Keyboard: the map is a grid; arrow keys move between seats (roving
 tabindex), Space/Enter toggles, skipping gaps. Minimum target 32 px desktop,
 28 px mobile (map scrolls horizontally inside its frame on small screens,
-rows labels stay pinned).
+row labels scroll with the seats to avoid covering them).
 
 **Implementation status (20/11/2026, D24):** the "Phòng chiếu" seat map is
 built. The two gaps found in Phase 2 are fixed in Phase 3 (user chose to
@@ -407,7 +423,7 @@ flow.
 |---|---|
 | ≥ 1280 | As wireframes. |
 | 768–1279 | Catalogue 3–4 columns; seat summary panel moves under the map as a sticky bottom bar (selected count, total, main button). |
-| < 768 | One column; navigation collapses to a menu; date strip scrolls horizontally; seat map scrolls inside its frame with pinned row letters; hold countdown stays visible in the sticky bar. |
+| < 768 | One column. Navigation collapses to a menu. The date strip scrolls horizontally. The seat map and row letters scroll together inside the frame. The sticky bar keeps the hold countdown visible. |
 
 ## 8. Motion (details decided in Phase 6)
 
@@ -428,7 +444,8 @@ flow.
 - Invent ratings, reviews, promotions or audience numbers.
 - Use cream backgrounds, terracotta accents, neon green, card grids with
   identical grey shadows, ALL-CAPS eyebrows, "→" in button text, monospace
-  data labels, or meta strings joined with middle dots.
+  data labels, or long meta strings joined with middle dots (a short line of
+  two or three items may use "·", v0.12).
 - Show payment success, tickets or SOLD seats as a result of UC03.
 
 ## 10. Plan review (frontend-design pass 2)
@@ -441,7 +458,7 @@ Checked the first plan against the generic defaults it might fall into:
 | Poster grid in rounded cards with shadows | SaaS card kit | Posters are the tiles; no card chrome; outline only on focus/hover |
 | Hero with slogan + big CTA | Templated hero | Hero is a working object: today's showtimes of one movie, clickable |
 | Meta line "T16 · 158 phút · IMAX" | Middle-dot meta string tell | Age rating badge + separate items with spacing |
-| Display font chosen for "cinema" feel (condensed marquee) | Common pick for cinema sites | Anybody set **wide**, echoing widescreen frames; condensed only if Phase 2 shows wide fails on long Vietnamese titles |
+| Display font chosen for "cinema" feel (condensed marquee) | Common pick for cinema sites | Anybody in sentence case; Be Vietnam Pro since v0.12 (§3.2) |
 
 ## 11. Settled points (user, 20/11/2026)
 
@@ -486,7 +503,7 @@ or held).
 → v0.1 palette (ink blue + amber) was too close to Cinestar. Changed to
 teal (§3.1). Amber for actions and selected seats is kept: every dark site
 uses a yellow/amber action colour, so it matches what users expect.
-Sentence-case wide titles (Anybody) also separate MEDI-CINE from the
+Sentence-case titles (Anybody then, Be Vietnam Pro since v0.12) also separate MEDI-CINE from the
 uppercase condensed titles of Cinestar and Alamo.
 
 **Patterns confirmed (kept in the brief):**
@@ -506,8 +523,8 @@ format explanation; "Hôm nay" in the date strip; available seats most
 visible; zoom control on small screens; "Đổi suất" link on the seat screen.
 
 **Patterns rejected:**
-- Promo carousels and pop-ups on Home (Galaxy, Cinestar, CGV, BHD): no
-  promotions exist in our data and pop-ups block the main task.
+- Promo carousels on Home (Galaxy, Cinestar, CGV, BHD): no promotions
+  existed in our data at the time. Pop-ups were rejected here too until v0.14.
 - Cinema/location picker (Galaxy, BHD): MEDI-CINE is one venue (D23).
 - Seat map on the same page as showtimes (Alamo): UCS keeps UC01 and UC02
   as separate steps.

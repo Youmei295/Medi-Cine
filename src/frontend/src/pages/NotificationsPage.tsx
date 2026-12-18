@@ -125,6 +125,7 @@ function NotificationList({ filter }: { filter: Filter }) {
         )}
         {state.status === 'ready' && (state.value.items.length === 0 ? (
           <EmptyState
+            illustration="bell"
             title={filter.empty}
             description={filter.hint}
             action={filter.value === undefined

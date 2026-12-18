@@ -60,7 +60,7 @@ export function CancellationImpactDialog({
         e.preventDefault()
         if (!busy) onCancel()
       }}
-      className="m-auto w-[min(100%-2rem,34rem)] rounded-panel border border-aisle bg-wall p-6 text-screen backdrop:bg-house/80"
+      className="m-auto w-[min(100%-2rem,34rem)] rounded-panel border border-aisle bg-wall shadow-float inset-shadow-edge p-6 text-screen backdrop:bg-house/80"
     >
       <h2 id={titleId} className="display-wide text-step-2 font-bold text-velvet">
         Cảnh báo huỷ suất chiếu

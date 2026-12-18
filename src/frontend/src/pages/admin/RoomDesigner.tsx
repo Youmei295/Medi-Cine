@@ -179,7 +179,7 @@ export default function RoomDesigner({ room, onSaved, onClose, onEditInfo, onRel
   }
 
   async function save() {
-    if (busy || !dirty || room.operationalStatus === 'ACTIVE' || room.hasActiveShowtimes) return
+    if (busy || !dirty || room.operationalStatus === 'ACTIVE' || room.hasActiveShowtimes !== false) return
     if (pendingSize) {
       setFailure(invalidRoomFields([], 'Bấm Áp dụng kích thước trước khi lưu sơ đồ.'))
       return

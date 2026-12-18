@@ -1,11 +1,10 @@
 # MEDI-CINE - Contract scenarios
 
-For current UC04 execution, use the public Cloudflare Worker QR checkout and an
-ngrok HTTPS endpoint forwarding to the local backend. Browser confirmation defaults
-to success; alternative outcomes are available in the collapsed simulation selector
-on the phone confirmation page, or through signed gateway API tools. Follow the
-[Worker + ngrok runbook](../test/payment-worker-ngrok.md) and record results per scenario;
-expected results below are not evidence that public acceptance has passed.
+For UC04 execution, use the Rust gateway and its React QR checkout. Browser
+confirmation defaults to success. Alternative outcomes are available in the
+phone confirmation page's simulation selector and through signed gateway API
+tools. Follow the [gateway runbook](../test/payment-worker-ngrok.md) and record
+the observed results per scenario.
 
 These scenarios record prerequisites, inputs, expected results, and postconditions for contract acceptance. The OpenAPI examples were checked against their schemas. These scenarios describe future backend verification, including concurrency and latency checks.
 
@@ -357,16 +356,18 @@ Success/fail exercise the basic and refusal flows; delay may finish before or
 after expiry. The late UI preset derives its delay from server-stored expiry,
 while the administrative API tool can set an explicit delay.
 
-| Worker control | Existing acceptance scenario | Backend evidence |
+| Gateway control | Existing acceptance scenario | Backend evidence |
 | --- | --- | --- |
 | duplicate | SC-U04-A03, SC-X-GATEWAY-VERIFY | Same signed payload twice yields 00 then 02; one transition and durable evidence row. |
 | late / delay | SC-U04-A05, SC-X-PAYMENT-EXPIRY-RACE, SC-X-LATE-SUCCESS-RESOLD | Success after expiry records collected money and queues reconciliation/refund approval; booking stays EXPIRED and seats are not reacquired. |
 | timeout | SC-U04-A04, SC-X-PROVIDER-ORDER | No callback; expiry worker releases the hold, payment remains unresolved for reconciliation until verified terminal provider evidence exists. |
 | conflict | SC-X-PROVIDER-ORDER, SC-X-GATEWAY-VERIFY | Success followed by failure stores distinct evidence; reconciliation verifies provider success without undoing ticket fulfillment. |
 
-`mock-payment-gateway/test/gateway.test.js` covers all four controls and offline
-replay. PostgreSQL `be05` and job tests cover the corresponding transaction guards,
-retries and refund approval. A unit-test PASS is not evidence of public deployment.
+The [Worker unit tests](../../mock-payment-gateway/cloudflare/src/tests.rs) cover
+signing, scenario rules and stored event schedules. The
+[Worker smoke test](../../mock-payment-gateway/cloudflare/smoke.ts) checks QR
+checkout, signed status queries and concurrent confirmation. PostgreSQL `be05`
+and job tests cover transaction guards, retries and refund approval.
 
 ## Frontend payment continuation
 

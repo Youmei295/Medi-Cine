@@ -338,7 +338,7 @@ export default function RoomLayoutEditor() {
           onRetry={reloadList}
         />
       ) : rooms.length === 0 ? (
-        <EmptyState
+        <EmptyState illustration="seats"
           title="Chưa có phòng chiếu nào"
           description="Tạo phòng chiếu đầu tiên để bắt đầu thiết kế sơ đồ ghế và xếp lịch chiếu."
           action={<Button id="admin-room-create-empty" onClick={startCreate}>Thêm phòng chiếu mới</Button>}
@@ -383,7 +383,7 @@ export default function RoomLayoutEditor() {
               />
             </Field>
             <Field id={metaFormatId} label="Định dạng chiếu" required error={metaError?.fieldErrors[metaFormatId]}>
-              <Select name="format" disabled={editingRoom.operationalStatus === 'ACTIVE'}
+              <Select name="format" disabled={editingRoom.operationalStatus === 'ACTIVE' || editingRoom.hasActiveShowtimes !== false}
                 value={metaFormat}
                 onChange={(e) => setMetaFormat(e.target.value as ScreenFormat)}
               >
@@ -401,7 +401,7 @@ export default function RoomLayoutEditor() {
         </FormDialog>
       )}
 
-      {activeRoom && (designing && activeRoom.operationalStatus !== 'ACTIVE' && !activeRoom.hasActiveShowtimes ? (
+      {activeRoom && (designing && activeRoom.operationalStatus !== 'ACTIVE' && activeRoom.hasActiveShowtimes === false ? (
         <RoomDesigner key={activeRoom.id} room={activeRoom}
           onClose={() => setDesigning(false)} onEditInfo={() => editRoom(activeRoom)}
           onReload={() => void openRoom(activeRoom.id)} loading={loadingRoomId !== null}

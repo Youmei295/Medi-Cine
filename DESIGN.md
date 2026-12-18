@@ -3,7 +3,8 @@ name: MEDI-CINE Customer Web App
 description: Online booking for one mid-size cinema — direction A "Phòng chiếu" (the screening room)
 colors:
   house: "#0b1a1c"
-  wall: "#13282b"
+  wall: "#162e31"
+  raised: "#1a3539"
   aisle: "#24403f"
   seat-line: "#5e807f"
   screen: "#e4eeec"
@@ -11,18 +12,20 @@ colors:
   lamp: "#f4b23e"
   velvet: "#e07280"
   moss: "#6ec49c"
+  sky: "#86b9ea"
 typography:
   display:
-    fontFamily: "Anybody, Commissioner, system-ui, sans-serif"
+    fontFamily: "Be Vietnam Pro, Commissioner, system-ui, sans-serif"
     fontSize: "3.8125rem"
     fontWeight: 800
-    lineHeight: 1.1
-    letterSpacing: "0em"
+    lineHeight: 1.15
+    letterSpacing: "-0.01em"
   heading:
-    fontFamily: "Anybody, Commissioner, system-ui, sans-serif"
+    fontFamily: "Be Vietnam Pro, Commissioner, system-ui, sans-serif"
     fontSize: "1.9375rem"
     fontWeight: 700
-    lineHeight: 1.1
+    lineHeight: 1.15
+    letterSpacing: "-0.01em"
   body:
     fontFamily: "Commissioner, system-ui, sans-serif"
     fontSize: "1rem"
@@ -80,7 +83,7 @@ components:
 
 # Design System: MEDI-CINE Customer Web App
 
-> Status: v0.2, 09/12/2026. Written from the shipped code in
+> Status: v0.4, 17/12/2026 (Phase 8 UI refresh, D36; section-heading rule). Written from the shipped code in
 > `src/frontend/` (tokens: `src/index.css` `@theme`), not from intentions.
 > Rules and their sources: `docs/analysis and design/UI_Design_Brief.md`.
 > Product context: `PRODUCT.md`. Home = the Taste Skill variant with the
@@ -95,14 +98,19 @@ interface stays in the dark around them.
 
 The dark is teal, from the teal-and-orange grade of modern film. It was
 chosen after comparing five real cinema sites: the first ink-blue palette was
-almost Cinestar's (brief §13). Boldness lives in one place, the seat map.
-Every other screen is quiet and practical: the customer is there to pick a
-showtime and seats in under five minutes (Vision §6).
+almost Cinestar's (brief §13). The seat map stays the boldest element.
+Every other screen is practical (the customer is there to pick a showtime and
+seats in under five minutes, Vision §6), but since Phase 8 (D36) it is no
+longer flat: surfaces sit in three tiers, floating layers cast a soft dark
+shadow, the top of a page takes the colour of the film's still, and line
+icons and small drawings mark navigation and empty states. References measured
+15/12/2026: Pathé (the film's colour bleeding into the page), Letterboxd
+(three surface tiers, a lit top edge, quiet multi-colour accents).
 
 Anti-references: CGV, Lotte, Galaxy, BHD, Moveek, Cinestar looks (brief §9,
-§13); promo carousels and pop-ups; any "AI-made" default (cream + terracotta,
+§13); promo carousels; any "AI-made" default (cream + terracotta,
 near-black + one neon accent, card kits with grey shadows, ALL-CAPS eyebrows,
-middle-dot meta strings, "→" in buttons).
+long middle-dot meta strings, "→" in buttons).
 
 ## Colors
 
@@ -118,21 +126,32 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
 ### Tertiary
 
 - **Ghế nhung / velvet `#e07280` (`velvet`)** — errors, seat conflicts, a hold
-  with 60 s or less left. 5.84:1 on `house`, 5.04:1 on `wall`.
+  with 60 s or less left. 5.84:1 on `house`, 4.69:1 on `wall`.
 - **Rêu / moss `#6ec49c` (`moss`)** — confirmed, valid or successful states only:
   `SUCCESS`, `UNUSED`, `VALID`, `ACTIVE`, `NOW_SHOWING`, and success notices.
-  8.52:1 on `house`, 7.35:1 on `wall`.
+  8.52:1 on `house`, 6.83:1 on `wall`.
+- **Trời / sky `#86b9ea` (`sky`)** — information and waiting (Phase 8): the
+  `PENDING` and `COMING_SOON` badges (border at 60 %, 3.89:1), info notices
+  (border 70 %, title `sky`), the "Chờ thanh toán" status line and the bars of
+  the admin charts (75 %, 4.57:1 on `wall`). 8.60:1 on `house`, 7.42:1 on
+  `wall`, 6.29:1 on `raised`. Never an action: that stays amber.
 
 ### Neutral
 
 - **Khán phòng / auditorium `#0b1a1c` (`house`)** — page background.
-- **Tường / wall `#13282b` (`wall`)** — raised surfaces: panels, inputs,
-  skeletons, the sticky bottom bar.
+- **Tường / wall `#162e31` (`wall`)** — raised surfaces: panels, inputs,
+  skeletons, the sticky bottom bar. 1.25:1 against `house` (was 1.16:1 before
+  Phase 8), so a panel reads as a layer without a border doing all the work.
+  `screen` 12.07:1, `dust` 6.59:1, `lamp` 7.68:1 on it.
+- **Bục / raised `#1a3539` (`raised`)** — the third tier: icon wells, the
+  current admin menu item, hovered shortcut tiles, the brand mark. Never a
+  control fill: `seat-line` is only 3.02:1 on it. `screen` 11.0:1, `dust`
+  6.01:1.
 - **Lối đi / aisle `#24403f` (`aisle`)** — decorative dividers, SOLD seat fill,
   disabled button fill. 1.60:1, so **never** the only edge of a control.
 - **Tay vịn / armrest `#5e807f` (`seat-line`)** — every UI boundary: AVAILABLE
   seat outline, input and secondary-button borders, age badge box (4.13:1 on
-  `house`, 3.56:1 on `wall`, WCAG 1.4.11).
+  `house`, 3.31:1 on `wall`, WCAG 1.4.11).
 - **Màn bạc / silver screen `#e4eeec` (`screen`)** — primary text, the screen
   arc (15.05:1).
 - **Bụi sáng / dust in the beam `#9db5b2` (`dust`)** — secondary text,
@@ -142,21 +161,26 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
 
 - **The Lamp Rule.** If something is amber it is an action, a selection,
   focus or time. Never decoration, never a heading colour.
-- Warning notices and pending and coming-soon badges use neutral colours,
-  with an icon and text to identify the state.
+- **Sky means "for your information" or "waiting".** Pending and coming-soon
+  badges, info notices and chart bars are `sky`; warning notices stay neutral
+  (`seat-line` border, triangle icon). Every state still has an icon and words.
 - **The Scrim Rule.** Text over a poster or still sits on a `house` scrim. With
   a worst-case white image, `dust` needs ≥ 85 % `house` behind it and `screen`
-  ≥ 75 % (computed 20/11/2026). Re-check on real screenshots in Phase 5.
-- **One gradient family.** The amber projector beam on the seat map and the
-  dark fade over stills. No other gradients.
+  ≥ 75 % (computed 20/11/2026). The page-top glow keeps 86 % `house` behind the
+  first lines of text (`dust` 5.4:1 over a white still, computed 15/12/2026).
+- **Gradients have a job.** The amber projector beam on the seat map, the dark
+  scrims over stills, the page-top glow, and the scroll fade on the seat map.
+  No gradient as decoration on buttons, cards or text.
 
 ## Typography
 
-- **Display: Anybody** (variable width + weight), always set **wide**:
-  `font-stretch: 125%` / `'wdth' 125`, line-height 1.1, `text-wrap: balance`
-  (utility `.display-wide`). Echoes a widescreen frame; sentence case, which
-  separates MEDI-CINE from the uppercase condensed titles of Cinestar and
-  Alamo.
+- **Display: Be Vietnam Pro** 600 / 700 / 800 (D36, 15/12/2026), replacing
+  Anybody: designed in Vietnam, so stacked diacritics (ổ, ữ, ế) sit cleanly at
+  display sizes, and it reads as a sturdy grotesque, not a stretched one. BHD
+  uses it too, but with a different palette and layout, so it is not a copy of
+  their look. The shared `.display-wide` utility (name kept so no screen
+  changes) sets line-height 1.15, letter-spacing −0.01em and `text-wrap:
+  balance`. Sentence case for titles.
 - **Text and UI: Commissioner** (variable). Body 16/1.55, lines ≤ 72
   characters. Prices, times, countdown and seat labels use tabular numerals
   (`.tabular`).
@@ -181,6 +205,13 @@ drop the top two steps.
 
 - **Sentence case everywhere.** No all-caps labels, no tracked-out eyebrows,
   no one-word colour accent in a headline.
+- **Section headings may carry a short rule** (`heading-rule`, D36 rule 4,
+  option B chosen 17/12/2026): a 40 × 3 px bar under the heading, coloured by
+  the section's meaning. `sky` by default (information, coming soon, charts);
+  `heading-rule-moss` only for a now-showing or success section (D34). Never
+  `lamp`, never on page titles (`h1`), dialogs or item titles. The bar is
+  decoration; the heading text carries the meaning. Ratios: sky 8.60:1 on
+  house, 6.90:1 on wall; moss 8.52:1 and 6.83:1.
 - **Titles are never cut on the details page;** in grids they wrap to 2
   lines then ellipsis, full title in `title`.
 
@@ -193,17 +224,34 @@ drop the top two steps.
 - Seat page: map ≈ 8 columns, summary panel ≈ 4 columns, sticky. Below
   1024 px the panel becomes a fixed bottom bar (count, total, countdown,
   main button) and the page gets bottom padding so nothing hides under it.
-- Seat map below 768 px: scrolls sideways inside its frame, row letters
-  pinned left and right on an opaque `house` ground, zoom − / + (28 / 36 /
-  44 px seats; 32 px on desktop).
+- Below 768 px the seat map and its row letters scroll together when needed.
+  Zoom − / + switches between 28, 36 and 44 px seats. From 768 px seats are
+  32 px; from 1024 px a room of up to 14 columns gets 40 px seats and one of up
+  to 8 columns 48 px, so a small room fills its column instead of floating in
+  it (F8-08).
 - Poster grids: 6 columns at 1440, 4 at 1024, 3 at 768, 2 at 375 (catalogue,
   brief §4 screen 1).
 
 ## Elevation & Depth
 
-Flat, lit by colour, not by shadow. A raised surface is `wall` plus a 1 px
-`aisle` border. The only glow is amber, around focused or selected items. No
-grey drop shadows anywhere.
+Lit mostly by colour, with depth where something floats (D36 rule 1,
+15/12/2026). Tokens in `index.css` `@theme`:
+
+- **Three surface tiers:** `house` page → `wall` panels (1 px `aisle` border)
+  → `raised` wells and current items.
+- **Lit top edge** `inset-shadow-edge` (`inset 0 1px 0` white at 6 %) on every
+  `Panel` and dialog, after Letterboxd's raised items. Static panels get no
+  drop shadow.
+- **Soft dark shadow** `shadow-float` (two black layers, 60 % and 35 %) only on
+  things that float over the page: dialogs, the assistant panel and its
+  button. The phone bottom bar on the seat page uses `shadow-float-up`.
+  Posters get `shadow-poster`. Shadows are black, never grey, and never on
+  every card.
+- **Page-top glow** (`components/ui/AmbientGlow.tsx`): every page has a soft
+  teal glow at the top (layouts); the seat page, checkout and the e-ticket put
+  the film's still behind it, blurred, at 40 %, under a `house` fade (see the
+  Scrim Rule). Decorative, `aria-hidden`.
+- The only amber glow is still around focused or selected items.
 
 ## Shapes
 
@@ -266,7 +314,8 @@ field. Built on the login / register screen (`pages/LoginPage.tsx`).
 ### Dialog
 
 Native `<dialog>` opened with `showModal()` (focus trap and Esc for free):
-`wall` panel, 12 px radius, `aisle` border, `house/80` backdrop. The safe
+`wall` panel, 12 px radius, `aisle` border, lit top edge and `shadow-float`,
+`house/80` backdrop. The safe
 choice ("Ở lại trang này") is secondary and gets focus first; the
 destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
 
@@ -294,7 +343,7 @@ destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
   carries information (it changes when today has no shows left).
 - **Booking status:** words plus an icon ("Chờ thanh toán" with a clock),
   never colour alone; the reference set large in the text face
-  (Commissioner, semibold, tracked): in the wide display face O and 0 look
+  (Commissioner, semibold, tracked): in the display face O and 0 look
   alike, and people read this code out at the counter. Never
   "Đã thanh toán", a QR ticket or SOLD seats before UC04.
 - **Payment action:** the active “Thanh toán giả lập” button uses `lamp` fill
@@ -305,7 +354,9 @@ destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
 
 ### Navigation
 
-Header: logo "MEDI-CINE" (Anybody wide, 800), main links, login / account on
+Header: brand mark (a silver screen arc over an armchair, `components/ui/Icon.tsx`
+`BrandMark`, from 640 px) and the wordmark "MEDI-CINE" (Be Vietnam Pro 800),
+main links, login / account on
 the right; the current page is underlined in `lamp`. Skip link first in the
 tab order. "Đang chiếu" and "Sắp chiếu" open the two catalogue tabs (one
 "Phim" link below 640 px); a search field (≥ 1024 px, hidden on the catalogue,
@@ -351,7 +402,7 @@ outlet holds 60 vh while that happens.
 - Legend: two h2 groups ("Trạng thái ghế", "Loại ghế và giá"); the couple seat
   is drawn wide there too and reads "Ghế đôi (2 người)".
 - Phones: when seats are hidden past an edge of the scroll frame, that side
-  gets a 40 px `house` fade (just inside the pinned row letters) and the zoom
+  gets a 40 px `house` fade. Row letters scroll with the seats to avoid overlap. The zoom
   row reads "Vuốt ngang để xem thêm ghế". The fade is a scroll cue, not
   decoration, so it is the third allowed gradient (brief §3.1).
 - The D24 weaknesses are fixed (Phase 3): the VIP headrest is no longer
@@ -360,7 +411,7 @@ outlet holds 60 vh while that happens.
 ### Poster rail
 
 `src/frontend/src/components/movie/MovieRail.tsx` + `PosterTile.tsx`. One
-row of posters under a wide display heading: 5 per view at ≥ 1024 px, 4 at
+row of posters under a display heading: 5 per view at ≥ 1024 px, 4 at
 768, 3 at 640, a swipe row with a peek on phones. Two square 44 px buttons
 (< / >, `seat-line` border, `lamp` border on hover) page one view and are
 disabled at either end (`aisle` border); invisible (space kept) when the whole
@@ -392,9 +443,10 @@ px first; under 1024 the sidebar becomes a scrolling bar on top and wide
 tables scroll sideways inside their own region).
 
 - **Shell** (`app/AdminLayout.tsx`): 15 rem `wall` sidebar with an `aisle`
-  right edge, the MEDI-CINE wordmark, a role chip (`seat-line` outline) and
-  grouped links. The current page is `screen` text with a 2 px `lamp`
-  underline; the others are `dust`. Content sits on `house`.
+  right edge, the brand mark and wordmark, a role chip (`seat-line` outline)
+  and grouped links, each with a line icon. The current page sits on a
+  `raised` fill with a `lamp` icon and a 2 px `lamp` underline under the text;
+  the others are `dust` and get a `raised` hover. Content sits on `house`.
 - **Panel**: the only container (`wall`, 1 px `aisle`, 12 px radius,
   `compact` padding 16–20 px). Panels never nest; a section inside a panel is
   separated by an `aisle` rule.
@@ -404,13 +456,22 @@ tables scroll sideways inside their own region).
   buttons and short values stay on one line (`nowrap` columns, headers never
   wrap); only titles and descriptions wrap. A minimum width keeps columns readable, and the region scrolls on narrow screens. Long lists
   load with **Tải thêm** (cursor pages), never numbered pages.
-- **KPI tile** (overview): a compact panel holding a `dt` label in `dust`,
-  the value at `step-3` bold tabular, and one `caption` note saying what it
-  counts. Tiles sit in a 1 / 2 / 4 column grid. No trend arrows or sparklines:
-  the report has no earlier period to compare with.
-- **Reports are tables, not charts.** Revenue and occupancy are read for exact
-  values and printed into the test report; a table gives both and works with a
-  screen reader. A chart needs a library (ask first) and a table alternative.
+- **KPI tile** (overview): a compact panel holding a `dt` label in `dust`
+  after a 36 px `raised` icon well, the value at `step-3` bold tabular, and
+  one `caption` note saying what it counts. Tiles sit in a 1 / 2 / 4 column
+  grid. No trend arrows or sparklines: the report has no earlier period to
+  compare with.
+- **Charts sit beside tables, never instead of them** (D36 rule 3).
+  `components/admin/ColumnChart.tsx`: plain CSS columns, no chart library;
+  revenue by day in `sky` (75 %, full on hover) over dashed `aisle` guides
+  with three `dust` axis values; days without revenue are a 2 px `seat-line`
+  tick. The chart is one `role="img"` with a one-sentence summary (total and
+  best day); the table keeps the exact numbers for reading, printing and
+  screen readers. Shown on the overview for 7 and 30 days and on the report
+  grouped by day (2–62 days; longer ranges get the table only). Inline
+  revenue bars in tables are `sky` too.
+- **Overview shortcuts**: four tiles (icon well, title, one line saying what
+  the page does) under "Lối tắt quản trị", in a 1 / 2 / 4 column grid.
 - **Forms** open in place, inside one panel above or instead of the list
   (movie, room, showtime, promotion); a single-value edit (one price) uses the
   dialog. Labels sit above fields; `Field` marks required ones, and the form
@@ -423,12 +484,26 @@ tables scroll sideways inside their own region).
   choice gets focus first. Nothing is hard-deleted from the UI.
 - **Status badge**: words plus an icon (check, cross, clock, ban, dot). `moss`
   only for confirmed, valid or active states (D34), `velvet` for failed,
-  cancelled or invalid ones, neutral otherwise.
+  cancelled or invalid ones, `sky` for waiting ones (pending payment, coming
+  soon), neutral otherwise (used, inactive, draft).
 - **Staff check-in** (`pages/staff/CheckInPage.tsx`): the chosen showtime
   stays in view; camera, QR image and typed code lead to one result panel.
   The decision ("Xác nhận vào rạp") is the only primary button. Rejections
   (used, wrong showtime, outside the admission window) open an
   `alertdialog` that says why and what to do next.
+
+### Icons and drawings (Phase 8)
+
+- **Line icons** (`components/ui/Icon.tsx`): 12 icons on a 24 px grid, 1.75
+  stroke, round caps, `currentColor`, drawn for this app (no icon library).
+  Always next to a text label, so they are `aria-hidden`. Used in the admin
+  menu, KPI tiles and overview shortcuts. Preview: `/dev/ui-kit`.
+- **Empty-state drawings** (`components/ui/EmptyIllustration.tsx`): 8 small
+  line drawings (tickets, seats, film, search, schedule, reviews, bell,
+  promotion) in `seat-line` and `dust` with one `sky` detail; no amber.
+  `EmptyState` takes `illustration` (default `film`, `null` for none) and puts
+  the drawing beside the text when the box is at least 28 rem wide (container
+  query), above it otherwise. The heading and sentence carry the meaning.
 
 ### Motion (Phase 6)
 
@@ -461,8 +536,8 @@ opacity fade, no movement; the 60 s beat is dropped.
 - **Do** compute contrast for every new colour pair and write the ratio down.
 - **Do** show seat state by shape, pattern and icon as well as colour.
 - **Do** keep amber for action, selection, focus and time only.
-- **Do** use real UC01–UC03 data only; a missing image becomes a titled dark
-  tile.
+- **Do** show real data from the API only; a missing image becomes a titled
+  dark tile.
 - **Do** give every loading view a skeleton in the real layout's shape.
 - **Do** keep skeletons static across customer, admin, and staff screens. Avoid looping effects.
 - **Do** keep motion to 150–250 ms on `transform` / `opacity`, and respect
@@ -476,39 +551,10 @@ opacity fade, no movement; the 60 s beat is dropped.
 - **Don't** copy the look of CGV, Lotte, Galaxy, BHD, Moveek or Cinestar.
 - **Don't** invent ratings, reviews, promotions or audience numbers.
 - **Don't** use cream backgrounds, terracotta, neon green, grey card shadows,
-  ALL-CAPS eyebrows, "→" in buttons, monospace data labels or middle-dot meta
-  strings.
+  ALL-CAPS eyebrows, "→" in buttons or monospace data labels. A short meta line
+  of two or three items may use "·" (D36 rule 5); longer runs become a list or
+  separate lines.
 - **Don't** use `aisle` as the only edge of a control.
 - **Don't** show payment success, a QR ticket or SOLD seats as a result of
   UC03; the booking stays PENDING.
 - **Don't** fade sections in on scroll or auto-play carousels or trailers.
-
-## Appendix: Phase 2 tool comparison (20/11/2026)
-
-Seven criteria from the HANDOVER plan, measured after "test it" (20/11/2026):
-`npm run build` + `npm run lint` clean; Playwright CLI at 1440 × 900,
-768 × 1024, 375 × 812; `npx impeccable detect <URL>`; no console errors or
-warnings on either Home variant.
-
-| # | Criterion | Seat map "Phòng chiếu" (frontend-design) | Home "Taste" | Home "frontend-design" |
-|---|---|---|---|---|
-| 1 | UCS information present | All UC02 items (room, map, types, prices, 4 states, summary, total, hold button, countdown); seat states are mock, not live WSS | Featured movie + showtimes; all 8 now-showing movies with title, poster, genres, duration, age rating; coming soon with release date; link to catalogue. No search field yet (header, Phase 3) | Same data; shows the 6 newest now-showing movies + "Xem tất cả 8 phim". No search field yet |
-| 2 | Not colour alone + AA contrast | Shape + pattern + icon. Weakness: VIP vs SOLD (D24). Detect: booking steps over the backdrop at 3.9:1 ("Thanh toán") and 4.2:1 ("Xác nhận") | Worst case computed passes on the left half; chip ground raised to 90 % `house` (`dust` was 3.04:1 at 70 %). Detect: no contrast finding | No text over images. Detect: no contrast finding |
-| 3 | Impeccable detect findings | **2** (low contrast on steps; h1 → h3 skipped heading in the legend) + 2 advisory | **0** + 2 advisory (unbalanced 2-line headings) | **0** + 1 advisory (unbalanced heading) |
-| 4 | 3 widths (375 / 768 / 1440) | Pass (Phase 2a) | Pass. Hero fills the first screen at all three; 768 grid leaves 2 posters on the last row | Pass after 1 fix: at 375 the page was 823 px wide (sr-only text of the age badge escaped the swipe row; badge made `relative`) |
-| 5 | Vietnamese diacritics render | Pass | Pass ("Vượt Kỷ Băng Hà", "Đ" at display size; no clipping under the title mask) | Pass |
-| 6 | User's verdict | kept (D24) | **chosen** (prefers the hero), with changes (D25) | not chosen; its tighter rows were preferred → rails of 5 |
-| 7 | Fix rounds / effort | 1 responsive round + small fixes; then a 2-variant `/prototype` comparison | 1 pre-test fix (chip contrast), 0 test rounds. Larger skill; its kit, gate and photo tools were not used (second CSS system, browser checks before "test it") | 1 pre-test fix (genres added to tiles), 1 test round (overflow at 375; the fix is in the shared badge) |
-
-**Decision (D25, 20/11/2026):** Home = the Taste variant. Changes asked by the
-user: sharper hero still (1600 px source, no blur), hero lists all movies
-showing today, rows of 5 with < / > buttons for both rails. The two variant
-files and the comparison switch were deleted.
-
-**Re-test of the final Home (20/11/2026, after "test it"):** build + lint
-clean; no console errors; Playwright at 1440 / 768 / 375 / 320 with no
-horizontal overflow and no clipped hero text (one fix: the hero grid column
-is `minmax(0, 1fr)` so the swipe row of today's movies cannot widen it);
-rails show 5 / 4 / 2.6 posters per view; < / > page one view and disable at
-the ends; picking a movie swaps the hero; Impeccable detect: 0 findings,
-0 advisory.

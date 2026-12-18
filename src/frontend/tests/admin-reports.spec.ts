@@ -45,6 +45,7 @@ test('presets and custom dates use Vietnam days and reject invalid periods', asy
   await page.getByRole('button', { name: 'Xem biểu đồ' }).click()
   await expect(chart).toBeVisible()
   expect(Date.parse(queries[1].get('to')!) - Date.parse(queries[1].get('from')!)).toBe(7 * 86400000)
+  await expect(page.getByRole('img', { name: /Biểu đồ doanh thu theo ngày/ })).toBeVisible()
   await chart.selectOption('admissions')
   await expect(page.getByText('Lượt vào rạp theo ngày')).toBeVisible()
   await page.getByRole('button', { name: 'Ẩn biểu đồ' }).click()

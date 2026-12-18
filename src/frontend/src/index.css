@@ -7,17 +7,19 @@
 @theme {
   /* Colour — direction A "Phòng chiếu", teal-and-orange grade */
   --color-house: #0b1a1c; /* page background */
-  --color-wall: #13282b; /* raised surfaces */
+  --color-wall: #162e31; /* raised surfaces (Phase 8: 1.25:1 on house, so panels read as a layer) */
+  --color-raised: #1a3539; /* third tier: tags, icon wells, hovered rows (not a control fill: seat-line is 3.02:1 on it) */
   --color-aisle: #24403f; /* decorative dividers, SOLD seat fill (never a control boundary) */
   --color-seat-line: #5e807f; /* AVAILABLE seat outline, input/button borders (>= 3:1) */
   --color-screen: #e4eeec; /* primary text, screen arc */
   --color-dust: #9db5b2; /* secondary text */
   --color-lamp: #f4b23e; /* primary action, selected seat, focus, time */
   --color-velvet: #e07280; /* errors, conflicts, expiring hold */
-  --color-moss: #6ec49c; /* confirmed, valid or successful states only (8.52:1 on house, 7.35:1 on wall) */
+  --color-moss: #6ec49c; /* confirmed, valid or successful states only (8.52:1 on house, 6.83:1 on wall) */
+  --color-sky: #86b9ea; /* information and waiting states: pending, coming soon, info notices (8.60:1 on house, 7.42:1 on wall) */
 
-  /* Type — Anybody (display, set wide) + Commissioner (text/UI) */
-  --font-display: 'Anybody', 'Commissioner', system-ui, sans-serif;
+  /* Type — Be Vietnam Pro (display, D36) + Commissioner (text/UI) */
+  --font-display: 'Be Vietnam Pro', 'Commissioner', system-ui, sans-serif;
   --font-sans: 'Commissioner', system-ui, sans-serif;
 
   /* Scale 1.25, base 16 px: 13 · 16 · 20 · 25 · 31 · 39 · 49 · 61 */
@@ -35,6 +37,14 @@
   --radius-seat: 6px;
   --radius-control: 8px;
   --radius-panel: 12px;
+
+  /* Depth (D36): one soft dark shadow for layers that float over content,
+     a lit top edge for panels (the Letterboxd pattern), a soft drop under posters.
+     Never a grey shadow on a card. */
+  --shadow-float: 0 18px 40px -12px rgb(0 0 0 / 0.6), 0 4px 12px rgb(0 0 0 / 0.35);
+  --shadow-poster: 0 2px 6px rgb(0 0 0 / 0.3), 0 10px 24px -6px rgb(0 0 0 / 0.45);
+  --shadow-float-up: 0 -16px 36px -14px rgb(0 0 0 / 0.65);
+  --inset-shadow-edge: inset 0 1px 0 rgb(255 255 255 / 0.06);
 
   /* Layout */
   --container-content: 75rem; /* 1200 px */
@@ -133,6 +143,26 @@
   }
 }
 
+/* Section-heading rule (D36 item 4, option B): a short bar under a section heading, coloured by the
+   section's meaning. Sky by default (information, coming soon, charts); moss only where the section is
+   a success/now-showing state (D34). Never lamp: amber stays for actions. Decorative, so text carries
+   the meaning. Sky is 8.60:1 on house and 6.90:1 on wall, moss 8.52:1 and 6.83:1, all above the 3:1 for graphics. */
+@utility heading-rule {
+  &::after {
+    content: '';
+    display: block;
+    width: 2.5rem;
+    height: 3px;
+    margin-top: 0.5rem;
+    border-radius: 2px;
+    background: var(--heading-rule, var(--color-sky));
+  }
+}
+
+@utility heading-rule-moss {
+  --heading-rule: var(--color-moss);
+}
+
 @layer base {
   html {
     background-color: var(--color-house);
@@ -143,17 +173,23 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* PasswordInput has its own show/hide button; hide Edge's built-in one so only one shows. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
   /* Prices, times, countdown and seat labels line up. */
   .tabular {
     font-variant-numeric: tabular-nums;
   }
 
-  /* Display type is set wide, like a widescreen frame (brief §3.2). */
+  /* Display type (brief §3.2, D36): Be Vietnam Pro. The utility keeps its old name so
+     every heading changes in one place. 1.15 leaves room for stacked Vietnamese marks. */
   .display-wide {
     font-family: var(--font-display);
-    font-stretch: 125%;
-    font-variation-settings: 'wdth' 125;
-    line-height: 1.1;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
     text-wrap: balance;
   }
 
@@ -211,7 +247,7 @@
     #admin-main select::picker(select) {
       width: anchor-size(width);
       margin-block: 0.375rem;
-      @apply max-h-[calc(14.25rem+2px)] overflow-y-auto overscroll-contain rounded-control border border-seat-line bg-wall p-1 shadow-xl;
+      @apply max-h-[calc(14.25rem+2px)] overflow-y-auto overscroll-contain rounded-control border border-seat-line bg-wall p-1 shadow-float;
     }
 
     #admin-main select option {

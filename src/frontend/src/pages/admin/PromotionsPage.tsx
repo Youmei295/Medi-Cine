@@ -213,7 +213,7 @@ export default function PromotionsPage() {
         <p>Không tìm thấy mã phù hợp.</p>
         <Button variant="secondary" onClick={() => { setStatus('all'); setKind(''); setQuery('') }}>Xóa bộ lọc</Button>
       </div> :
-      <EmptyState title="Chưa có mã khuyến mãi" description="Chọn Tạo mã để thiết lập chương trình đầu tiên." />}
+      <EmptyState illustration="promotion" title="Chưa có mã khuyến mãi" description="Chọn Tạo mã để thiết lập chương trình đầu tiên." />}
     <ConfirmDialog confirmId="promotion-deactivate-confirm" cancelId="promotion-deactivate-cancel" open={!!stop} title={'Ngừng mã ' + (stop?.row.code ?? '') + '?'} busy={busy}
       description={<><p>Các đơn đã dùng mã giữ nguyên. Đơn mới sẽ không thể áp dụng mã này.</p>
         {stop && feedback?.error && <p role="alert" className="mt-2">{feedback.text}</p>}</>}

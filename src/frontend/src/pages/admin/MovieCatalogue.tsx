@@ -145,7 +145,7 @@ export function MovieCatalogue({ movies, genres, statuses, ...actions }: Catalog
       />
 
       {!filtered.length ? (
-        <EmptyState title="Không tìm thấy phim khớp bộ lọc" description="Thử tên phim, thể loại hoặc trạng thái khác."
+        <EmptyState illustration="search" title="Không tìm thấy phim khớp bộ lọc" description="Thử tên phim, thể loại hoặc trạng thái khác."
           action={<Button variant="secondary" onClick={reset}>Xoá bộ lọc</Button>} />
       ) : (
         <div className="rounded-panel border border-aisle bg-wall">

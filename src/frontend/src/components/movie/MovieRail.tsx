@@ -4,6 +4,8 @@ import { Link } from 'react-router'
 interface Props {
   id: string
   title: string
+  /** Colour of the heading rule: moss for now showing (D34), sky otherwise. */
+  tone?: 'sky' | 'moss'
   /** Optional "see all" link shown next to the heading. */
   more?: { to: string; label: string }
   children: ReactNode
@@ -19,7 +21,7 @@ interface Props {
  * whole row fits; touch, trackpad and keyboard scrolling keep working.
  * No auto-scroll (brief §8).
  */
-export default function MovieRail({ id, title, more, children, count, empty }: Props) {
+export default function MovieRail({ id, title, more, children, count, empty, tone = 'sky' }: Props) {
   const listRef = useRef<HTMLUListElement>(null)
   const [edges, setEdges] = useState({ start: true, end: true })
 
@@ -56,7 +58,7 @@ export default function MovieRail({ id, title, more, children, count, empty }: P
   return (
     <section aria-labelledby={id}>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <h2 id={id} className="display-wide text-step-3 font-bold sm:text-step-4">
+        <h2 id={id} className={`display-wide heading-rule text-step-3 font-bold sm:text-step-4 ${tone === 'moss' ? 'heading-rule-moss' : ''}`}>
           {title}
         </h2>
         <div className="flex items-center gap-5">

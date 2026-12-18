@@ -191,7 +191,7 @@ export default function ShowtimeSchedulerPage() {
             ) : shows.length ? (
               <ScheduleList shows={shows} movies={movieById} nameOf={nameOf} actions={actions} allDates={!focus} />
             ) : (
-              <EmptyState title={hasFilters ? 'Không có suất chiếu khớp bộ lọc' : 'Chưa có suất chiếu'}
+              <EmptyState illustration={hasFilters ? 'search' : 'schedule'} title={hasFilters ? 'Không có suất chiếu khớp bộ lọc' : 'Chưa có suất chiếu'}
                 description="Thử chọn ngày khác hoặc thêm suất chiếu."
                 action={canCreate && <Button id="admin-showtime-create-empty" onClick={() => create()}>Thêm suất chiếu</Button>} />
             )}

@@ -32,10 +32,11 @@ const WIDE = 70
 interface Props {
   type: SeatType
   state: SeatVisualState
+  label?: string
   className?: string
 }
 
-export default function SeatGlyph({ type, state, className }: Props) {
+export default function SeatGlyph({ type, state, label, className }: Props) {
   const fill = FILL[state]
   const stroke = STROKE[state]
   const dash = state === 'off' ? '2.5 2.5' : undefined
@@ -64,6 +65,11 @@ export default function SeatGlyph({ type, state, className }: Props) {
 
       {/* State marks, centred on the cushion (x = 16 in a 32-unit seat) */}
       <g transform={wide ? `translate(${(WIDE - 32) / 2} 0)` : undefined}>
+        {label && (
+          <text x="16" y="20.5" dy="0.34em" textAnchor="middle" fontSize="11" className="tabular fill-screen">
+            {label}
+          </text>
+        )}
         {state === 'selected' && (
           // The tick grows from its own centre (fill-box), not the svg corner.
           <path

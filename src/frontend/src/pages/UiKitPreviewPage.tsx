@@ -1,12 +1,15 @@
 import { useId, useState, type ReactNode } from 'react'
 import {
+  BrandMark,
   Button,
   ConfirmDialog,
   CursorPagination,
   DataTable,
+  EmptyIllustration,
   EmptyState,
   ErrorState,
   Field,
+  Icon,
   Input,
   LoadingSkeleton,
   Notice,
@@ -15,11 +18,16 @@ import {
   StatusBadge,
   Textarea,
   type Column,
+  type EmptyKind,
+  type IconName,
   type KnownStatus,
   type NoticeTone,
 } from '../components/ui'
 import { formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
+
+const EMPTY_KINDS: EmptyKind[] = ['tickets', 'seats', 'film', 'search', 'schedule', 'reviews', 'bell', 'promotion']
+const ICON_NAMES: IconName[] = ['overview', 'film', 'room', 'calendar', 'price', 'promotion', 'report', 'scan', 'ticket', 'seat', 'money', 'chart']
 
 interface SampleRow {
   id: string
@@ -191,6 +199,27 @@ export default function UiKitPreviewPage() {
           <EmptyState title="Chưa có suất chiếu" description="Thử chọn ngày chiếu khác." />
           <ErrorState title="Không tải được suất chiếu" description="Máy chủ chưa phản hồi. Kiểm tra kết nối rồi thử lại." onRetry={() => undefined} />
         </SurfacePair>
+      </section>
+
+      <section className="grid grid-cols-1 gap-4">
+        <h2 className="display-wide text-step-2 font-bold">Hình minh hoạ và biểu tượng</h2>
+        <ul className="flex flex-wrap gap-6">
+          {EMPTY_KINDS.map((kind) => (
+            <li key={kind} className="grid justify-items-center gap-2 text-caption text-dust">
+              <EmptyIllustration kind={kind} />
+              {kind}
+            </li>
+          ))}
+        </ul>
+        <ul className="flex flex-wrap gap-5">
+          {ICON_NAMES.map((name) => (
+            <li key={name} className="grid justify-items-center gap-1.5 text-caption text-dust">
+              <span className="grid size-10 place-items-center rounded-control bg-raised text-screen"><Icon name={name} /></span>
+              {name}
+            </li>
+          ))}
+          <li className="grid justify-items-center gap-1.5 text-caption text-dust"><BrandMark className="size-10" />logo</li>
+        </ul>
       </section>
 
       <ConfirmDialog

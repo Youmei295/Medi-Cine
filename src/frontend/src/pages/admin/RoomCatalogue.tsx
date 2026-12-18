@@ -76,7 +76,7 @@ export function RoomCatalogue({ rooms, formats, activeId, loadingId, saving, onE
         filter={{ name: 'format', label: 'Định dạng', options: formats, value: format, onChange: setFormat }}
       />
       {!filtered.length ? (
-        <EmptyState title="Không tìm thấy phòng chiếu" description="Thử tên phòng, định dạng hoặc trạng thái khác."
+        <EmptyState illustration="search" title="Không tìm thấy phòng chiếu" description="Thử tên phòng, định dạng hoặc trạng thái khác."
           action={<Button variant="secondary" onClick={reset}>Xoá bộ lọc</Button>} />
       ) : (
         <div className="rounded-panel border border-aisle bg-wall">

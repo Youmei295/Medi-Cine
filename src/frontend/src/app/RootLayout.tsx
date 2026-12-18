@@ -2,6 +2,7 @@ import { Suspense, useCallback, useState, type FormEvent } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import AssistantChatWidget from '../components/assistant/AssistantChatWidget'
 import { NotificationBell } from '../components/notifications/NotificationBell'
+import { AmbientGlow, BrandMark } from '../components/ui'
 import { useSession } from '../lib/session'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 
@@ -30,7 +31,9 @@ export default function RootLayout() {
       <header className="border-b border-aisle">
         <nav aria-label="Điều hướng chính" className="mx-auto flex min-h-18 max-w-content flex-wrap items-center gap-x-2 whitespace-nowrap px-4 sm:h-18 sm:flex-nowrap sm:gap-8 sm:px-6">
           {/* py-3: the wordmark is 18 px tall; the padding gives it a 42 px tap target. */}
-          <Link to="/" className="display-wide inline-block shrink-0 py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
+          <Link to="/" className="display-wide inline-flex shrink-0 items-center gap-2.5 py-3 text-step-0 font-extrabold tracking-tight sm:text-step-1">
+            {/* The mark only from 640 px: the phone header has no room to spare. */}
+            <BrandMark className="hidden size-7 sm:block" />
             MEDI-CINE
           </Link>
           <Link id="header-movies" to="/movies" aria-current={onCatalogue ? 'page' : undefined} className={`sm:hidden ${link(onCatalogue)}`}>
@@ -130,7 +133,9 @@ export default function RootLayout() {
         </nav>
       </header>
       {/* tabIndex -1: focus lands here after a page change; no ring on the whole page. */}
-      <main id="main" ref={mainRef} tabIndex={-1} className="focus:outline-none">
+      <main id="main" ref={mainRef} tabIndex={-1} className="relative isolate focus:outline-none">
+        {/* Soft teal light at the top of every page; movie pages add the film's own colour over it (D36). */}
+        <AmbientGlow className="h-[26rem]" />
         {/* While a page's chunk loads (first visit only), hold the space so the layout does not jump. */}
         <Suspense fallback={
           <div role="status" aria-label="Đang tải trang" className="min-h-[60vh]">

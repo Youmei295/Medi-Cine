@@ -1,9 +1,7 @@
 # MEDI-CINE - API guide
 
-Payment deployment: the current demo uses QR-only checkout on Cloudflare Workers
-and signed POST webhooks through ngrok to the local Rust backend. See the
-[Worker + ngrok runbook](../test/payment-worker-ngrok.md). The tunnel changes transport
-configuration; operation IDs, HMAC validation, ownership and expiry rules below still apply.
+The Rust gateway serves QR checkout and sends signed POST webhooks to the
+backend. See the [gateway runbook](../test/payment-worker-ngrok.md).
 The phone confirmation page exposes seven simulation presets (success by default);
 only an explicit confirmation submits the selected preset. See the
 [acceptance checklist](../test/payment-simulation-checklist.md) for expected backend

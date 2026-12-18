@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Button } from './Button'
+import { EmptyIllustration, type EmptyKind } from './EmptyIllustration'
 import { Notice } from './Notice'
 import { Panel } from './Panel'
 
@@ -37,18 +38,27 @@ export function EmptyState({
   description,
   action,
   headingLevel = 2,
+  illustration = 'film',
 }: {
   title: string
   description: string
   action?: ReactNode
   headingLevel?: 1 | 2 | 3
+  /** Line drawing beside the text (D36); `null` for a plain box inside a tight space. */
+  illustration?: EmptyKind | null
 }) {
   const Heading = `h${headingLevel}` as const
   return (
-    <Panel className="max-w-prose">
-      <Heading className="display-wide text-step-2 font-bold">{title}</Heading>
-      <p className="mt-2 text-dust">{description}</p>
-      {action && <div className="mt-5">{action}</div>}
+    // Container query: the drawing goes beside the text only when the box itself is wide enough.
+    <Panel className="max-w-2xl @container">
+      <div className="flex flex-col gap-5 @md:flex-row @md:items-center @md:gap-7">
+        {illustration && <EmptyIllustration kind={illustration} />}
+        <div className="min-w-0">
+          <Heading className="display-wide text-step-2 font-bold">{title}</Heading>
+          <p className="mt-2 max-w-prose text-dust">{description}</p>
+          {action && <div className="mt-5">{action}</div>}
+        </div>
+      </div>
     </Panel>
   )
 }

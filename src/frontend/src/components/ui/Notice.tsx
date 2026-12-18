@@ -6,14 +6,14 @@ const TONE_CLASSES: Record<NoticeTone, string> = {
   error: 'border-velvet bg-house text-screen',
   warning: 'border-seat-line bg-wall text-screen',
   success: 'border-moss bg-moss/5 text-screen',
-  info: 'border-seat-line bg-wall text-screen',
+  info: 'border-sky/70 bg-sky/5 text-screen',
 }
 
 const TITLE_CLASSES: Record<NoticeTone, string> = {
   error: 'text-velvet',
   warning: 'text-screen',
   success: 'text-moss',
-  info: 'text-screen',
+  info: 'text-sky',
 }
 
 const ICON_PATHS: Record<NoticeTone, string> = {

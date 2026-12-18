@@ -1,9 +1,8 @@
 # MEDI-CINE - Traceability
 
-UC04 deployment context: QR-only checkout runs on Cloudflare Workers; ngrok forwards
-its signed webhook to the local backend. Scenario IDs and domain expectations below
-are unchanged. Deployment probes and remaining acceptance evidence are tracked in
-the [Worker + ngrok runbook](../test/payment-worker-ngrok.md). Seven phone-page
+For UC04, the Rust gateway serves QR checkout and sends signed webhooks to
+the backend. Deployment probes are listed in the
+[gateway runbook](../test/payment-worker-ngrok.md). Seven phone-page
 simulation presets exercise these existing mappings; UI actions, expected backend
 results and evidence are listed in the
 [simulation checklist](../test/payment-simulation-checklist.md).

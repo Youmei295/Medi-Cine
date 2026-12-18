@@ -160,7 +160,7 @@ export function PriceRuleEditor({ cell, onClose, onSaved, onRefresh }: Props) {
           event.preventDefault()
           if (!busy) onClose()
         }}
-        className="m-auto w-[min(100%-1rem,30rem)] max-h-[92dvh] overflow-y-auto rounded-panel border border-aisle bg-wall p-4 sm:p-6 text-screen backdrop:bg-house/80"
+        className="m-auto w-[min(100%-1rem,30rem)] max-h-[92dvh] overflow-y-auto rounded-panel border border-aisle bg-wall shadow-float inset-shadow-edge p-4 sm:p-6 text-screen backdrop:bg-house/80"
       >
         <header className="flex items-center justify-between gap-2 border-b border-aisle pb-3">
           <h2 id="price-editor-title" className="display-wide text-step-1 font-bold">{rule ? 'Sửa giá vé' : 'Thêm giá vé'}</h2>

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { ColumnChart } from '../../components/admin/ColumnChart'
+import { columnDayLabel, revenueSummary } from '../../components/admin/columnChartData'
 import { Button, Panel } from '../../components/ui'
 import { dateKey, formatReleaseDate, formatVnd } from '../../lib/format'
 import type { Report } from '../../types/api'
@@ -19,6 +21,16 @@ function DailyChart({ report, metric }: { report: Report; metric: Metric }) {
   const dates: string[] = []
   for (let time = Date.parse(report.from); time < Date.parse(report.to); time += 86400000) {
     dates.push(dateKey(new Date(time)))
+  }
+  if (metric === 'revenue' && dates.length <= 62) {
+    const data = dates.map((key) => ({
+      key, label: columnDayLabel(new Date(key + 'T00:00:00+07:00')), value: byDay.get(key) ?? 0,
+    }))
+    return <div className="overflow-x-auto pb-2">
+      <div style={{ minWidth: 120 + dates.length * (dates.length <= 10 ? 46 : 14) }}>
+        <ColumnChart data={data} summary={revenueSummary(data)} />
+      </div>
+    </div>
   }
   const peak = Math.max(...byDay.values())
   const selected = active ?? dates.find((day) => byDay.get(day) === peak) ?? dates[0]
@@ -101,7 +113,7 @@ export default function ReportResults({ report, rows, group, sort, onSort }: Pro
   return (
     <section className="@container space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="display-wide font-bold">Chi tiết theo {group.toLowerCase()} <span className="ml-2 text-sm text-dust">({rows.length})</span></h2>
+        <h2 className="display-wide heading-rule font-bold">Chi tiết theo {group.toLowerCase()} <span className="ml-2 text-sm text-dust">({rows.length})</span></h2>
         {canChart && <Button size="sm" variant="secondary" aria-expanded={showChart}
           onClick={() => setShowChart(!showChart)}>{showChart ? 'Ẩn biểu đồ' : 'Xem biểu đồ'}</Button>}
       </div>

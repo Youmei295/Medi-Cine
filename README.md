@@ -1,7 +1,8 @@
 # MEDI-CINE
 
-Current payment demo: Cloudflare Worker hosts QR-only checkout; ngrok forwards signed
-webhooks to the local Rust backend. Start with the [Worker + ngrok runbook](docs/test/payment-worker-ngrok.md).
+The payment demo uses a Rust Cloudflare Worker with a React/TypeScript QR
+checkout. See the [live Worker health check](https://medi-cine-mock-payment-gateway-rust.medi-cine.workers.dev/health)
+and the [gateway guide](mock-payment-gateway/README.md).
 
 Medi-Cine is a student project for cinema ticket booking and operations. The target workflows cover browsing movies and showtimes, reserving seats, paying through Mock Payment Gateway, retrieving e-tickets, and checking guests in at the cinema.
 
@@ -107,16 +108,16 @@ Browser --> Vite frontend :5173 --> Rust backend :3000 --> PostgreSQL :5432
 
 - Docker, Docker Compose, `make`, and Bash
 - A stable Rust toolchain supporting edition 2024, including Cargo
-- Node.js 22 or later, including npm
+- Node.js 24, including npm
 
 ### First-Time Setup
 
-Run these commands from the repository root. If you already have a `.env` file, keep your existing settings.
+Run these commands from the repository root. Vite uses the default backend
+address without a separate frontend `.env`.
 
 ```bash
-cp .env.example .env                          # Database credentials and port
-cp src/frontend/.env.example src/frontend/.env # Backend address for the frontend proxy
-(cd src/frontend && npm install)
+test -f .env || cp .env.example .env
+npm --prefix src/frontend ci
 ```
 
 ### Start the Services
@@ -144,7 +145,11 @@ The three sample accounts created by `make seed` have placeholder password hashe
 cargo run --manifest-path backend/Cargo.toml     # Listen on 127.0.0.1:3000; override with BIND_ADDR
 ```
 
-The backend automatically loads `.env` from the working directory or the nearest parent containing that file. Both the repository root and `backend/` can therefore use the root `.env`. You do not need to export `DATABASE_URL`; existing terminal environment variables take precedence over `.env`. If you change the PostgreSQL user, password, or port, update `DATABASE_URL` in `.env` and restart the backend.
+The backend loads `.env` from the working directory or the nearest parent
+containing that file. Existing terminal environment variables take precedence.
+For payment tests, select a gateway in [Mock Payment Gateway](#mock-payment-gateway)
+before starting the backend. Restart the backend after changing its database URL
+or gateway settings.
 
 **Terminal 3: Vite frontend**
 
@@ -161,7 +166,9 @@ curl -i http://127.0.0.1:3000/ready                  # 200 if PostgreSQL respond
 curl -i http://localhost:5173/health                 # 200 through the Vite proxy
 ```
 
-Open http://localhost:5173/login and sign in with the accounts listed above. Staff can open `/staff/check-in`, and administrators can open `/admin`. A customer or staff session attempting to open `/admin` sees an access-denied screen. Unauthenticated users are redirected to `/login`.
+Open the [local sign-in page](http://localhost:5173/login) and sign in with an
+account listed above. Staff can open `/staff/check-in`, and administrators can
+open `/admin`.
 
 ### Frontend Configuration (`src/frontend/.env`)
 
@@ -186,12 +193,15 @@ The frontend stores only the `accessToken` in the tab's `sessionStorage`. The to
 | Sample account login reports an incorrect email or password | Run `make seed-dev-auth`, including after reseeding. |
 | Login reports that the server is unavailable | Start the backend and check that `VITE_BACKEND_ORIGIN` matches `BIND_ADDR`. Verify with `curl http://127.0.0.1:3000/health`. |
 | `/ready` returns `503` | Check that PostgreSQL is running and `DATABASE_URL` is correct. |
+| Checkout cannot open | Check the health endpoint for the gateway selected by `MOCK_GATEWAY_BASE_URL` and verify that the backend uses the matching shared secret. |
+| Public checkout confirms but the booking stays pending | Check `BACKEND_WEBHOOK_URL` on Cloudflare, the ngrok tunnel and backend `/ready`. See the [callback runbook](docs/test/payment-worker-ngrok.md#chẩn-đoán-callback). |
 | Port `5432` or `3000` is already in use | Change `POSTGRES_PORT` and `DATABASE_URL` in `.env`, or change `BIND_ADDR` and the corresponding `VITE_BACKEND_ORIGIN`. |
 
 ## Repository Layout
 
 - `backend/` contains the Rust crate and Cargo lockfile. [main.rs](backend/src/main.rs) starts the server, [config.rs](backend/src/bootstrap/config.rs) loads settings, [pool.rs](backend/src/infrastructure/database/pool.rs) initializes the SQLx pool, and [http/](backend/src/http) defines the router and handlers.
 - `src/frontend/` contains the Vite + React web app: customer screens and the Staff/Admin shell ([README](src/frontend/README.md)).
+- `mock-payment-gateway/` contains the Rust Cloudflare Worker, payment logic and deployment configuration ([README](mock-payment-gateway/README.md)).
 - `docs/api/` contains the [target API guide](docs/api/README.md), the [OpenAPI 3.1 contract](docs/api/openapi.yaml), and the use-case mappings and acceptance scenarios. The contract validator checks the specification and related documents.
 - `pa/` contains course deliverables, including the cinema requirements and architecture.
 
@@ -217,26 +227,26 @@ This project is for educational purposes.
 
 ## Mock Payment Gateway
 
-UC04 uses a Cloudflare Worker for checkout, signed webhook, payment polling and
-approved full refunds. Set `MOCK_GATEWAY_BASE_URL` and
-`MOCK_GATEWAY_WEBHOOK_SECRET` in backend `.env`. The base URL is
-`https://medi-cine-mock-payment-gateway.medi-cine.workers.dev/`; use the same secret
-in the Worker. Run `ngrok http 3000` for the local backend and set the Worker
-`BACKEND_WEBHOOK_URL` to the ngrok HTTPS origin plus the webhook path. Redeploy
-the Worker whenever that destination changes. See the
-[operating runbook](docs/test/payment-worker-ngrok.md) for exact steps and checks.
-See [deploy/local setup, scenario controls and replay](mock-payment-gateway/README.md)
-and [verification evidence](docs/test/mock-gateway-handoff.md).
-The webhook is now `POST /api/v1/integrations/payments/gateway/webhook` with JSON,
-HMAC-SHA256 and integer VND. Other payment operation IDs and paths are unchanged.
+### Use the project Cloudflare Worker
 
-The customer booking page now has an active **Thanh toán giả lập** action. Checkout
-opens in a separate tab showing QR immediately, with no card-entry option. Scan
-and confirm on the phone, or continue on the same device. The confirmation page
-has a collapsed **Kịch bản mô phỏng** selector: success (default), failure, timeout,
-delay, late success, duplicate and conflict. Choose a preset before confirming;
-use a new booking for each case. See the
-[7-case checklist and expected results](docs/test/payment-simulation-checklist.md).
-Returning to the booking
-page refreshes the server result
-and offers electronic tickets after SUCCESS. See [frontend payment verification](docs/test/frontend-payment-handoff.md).
+For the deployed demo, configure the root `.env`.
+
+```dotenv
+MOCK_GATEWAY_BASE_URL=https://medi-cine-mock-payment-gateway-rust.medi-cine.workers.dev/
+MOCK_GATEWAY_WEBHOOK_SECRET=<same value as the Worker secret>
+```
+
+Run PostgreSQL, the backend and Vite. Cloudflare serves the checkout.
+For a backend on a development machine, keep the webhook-only ngrok tunnel
+running. The Worker's `BACKEND_WEBHOOK_URL` must contain that public HTTPS
+address plus `/api/v1/integrations/payments/gateway/webhook`. A Worker has one
+callback destination. For independent end-to-end testing, use a separate Worker
+configured for your backend. See the [operating runbook](docs/test/payment-worker-ngrok.md).
+
+### Try a payment
+
+On a pending booking, choose **Thanh toán giả lập**. Scan the QR or choose
+**Tiếp tục trên thiết bị này**. For an alternative outcome, choose a preset in
+**Kịch bản mô phỏng** before confirming. Use a fresh booking for each scenario.
+Return to the cinema tab to see the verified booking result and electronic
+tickets. See the [seven-scenario checklist](docs/test/payment-simulation-checklist.md).

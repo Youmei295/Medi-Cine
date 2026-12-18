@@ -550,7 +550,7 @@ export default function MovieManagementPage() {
           )}
 
           <section className="grid gap-3">
-            <h3 className="text-caption font-bold uppercase tracking-wider text-lamp">Thông tin phim</h3>
+            <h3 className="text-step-0 font-semibold text-screen">Thông tin phim</h3>
             {(errorLinks.length > 0 || submitError?.validation) && (
               <FormErrorSummary errors={errorLinks} message={errorLinks.length === 0 ? submitError?.message : undefined} />
             )}
@@ -665,7 +665,7 @@ export default function MovieManagementPage() {
 
           <section className="border-t border-aisle pt-3">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
-              <h3 className="text-caption font-bold uppercase tracking-wider text-lamp">Hình ảnh và trailer</h3>
+              <h3 className="text-step-0 font-semibold text-screen">Hình ảnh và trailer</h3>
               <span className="text-caption text-dust">Không bắt buộc · Dùng liên kết HTTPS</span>
             </div>
             <div className="grid items-start gap-4 md:grid-cols-[10rem_minmax(0,1fr)_15rem]">
@@ -713,7 +713,7 @@ export default function MovieManagementPage() {
           onRetry={() => setAttempt((n) => n + 1)}
         />
       ) : !items.length ? (
-        <EmptyState title="Chưa có phim nào trong danh mục" description="Bắt đầu bằng cách thêm phim mới cho rạp."
+        <EmptyState illustration="film" title="Chưa có phim nào trong danh mục" description="Bắt đầu bằng cách thêm phim mới cho rạp."
           action={<Button id="admin-movie-create-empty" onClick={openCreate}>Thêm phim mới</Button>} />
       ) : (
         <MovieCatalogue key={items[0].id} movies={items} genres={allGenres} statuses={MOVIE_STATUS_OPTIONS}

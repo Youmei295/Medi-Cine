@@ -15,7 +15,7 @@ export type KnownStatus =
   | 'NOW_SHOWING'
   | 'COMING_SOON'
 
-type Tone = 'moss' | 'velvet' | 'neutral'
+type Tone = 'moss' | 'velvet' | 'sky' | 'neutral'
 
 interface StatusMeta {
   label: string
@@ -24,7 +24,7 @@ interface StatusMeta {
 }
 
 const STATUS_MAP: Record<KnownStatus, StatusMeta> = {
-  PENDING: { label: 'Chờ thanh toán', tone: 'neutral', icon: 'clock' },
+  PENDING: { label: 'Chờ thanh toán', tone: 'sky', icon: 'clock' },
   SUCCESS: { label: 'Đã thanh toán', tone: 'moss', icon: 'check' },
   FAILED: { label: 'Thanh toán thất bại', tone: 'velvet', icon: 'cross' },
   EXPIRED: { label: 'Hết hạn', tone: 'velvet', icon: 'clock' },
@@ -38,12 +38,13 @@ const STATUS_MAP: Record<KnownStatus, StatusMeta> = {
   DRAFT: { label: 'Bản nháp', tone: 'neutral', icon: 'dot' },
   COMPLETED: { label: 'Đã chiếu xong', tone: 'neutral', icon: 'check' },
   NOW_SHOWING: { label: 'Đang chiếu', tone: 'moss', icon: 'dot' },
-  COMING_SOON: { label: 'Sắp chiếu', tone: 'neutral', icon: 'clock' },
+  COMING_SOON: { label: 'Sắp chiếu', tone: 'sky', icon: 'clock' },
 }
 
 const TONE_CLASS: Record<Tone, string> = {
   moss: 'border-moss/60 bg-house text-moss',
   velvet: 'border-velvet bg-house text-velvet',
+  sky: 'border-sky/60 bg-house text-sky',
   neutral: 'border-seat-line bg-house text-dust',
 }
 

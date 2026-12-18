@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --config vite.gateway.config.ts",
+    "build:gateway": "tsc -b && vite build --config vite.gateway.config.ts",
     "lint": "oxlint",
     "preview": "vite preview",
     "test:payment": "playwright test payment.spec.ts",
+    "test:gateway": "node --env-file-if-exists=../../.env --test gateway/checkout.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

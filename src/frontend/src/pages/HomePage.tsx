@@ -45,6 +45,7 @@ export default function HomePage() {
             <MovieRail
               id="now-h"
               title="Phim đang chiếu"
+              tone="moss"
               more={{ to: '/movies', label: `Xem tất cả ${data.nowShowing.length} phim` }}
               count={data.nowShowing.length}
               empty="Hiện chưa có phim đang chiếu."

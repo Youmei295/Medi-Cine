@@ -1,5 +1,8 @@
 # Bàn giao giao diện thanh toán QR — UC04
 
+Tài liệu này ghi lại lần triển khai checkout trên Cloudflare Worker.
+Xem [hướng dẫn checkout hiện tại](../../mock-payment-gateway/README.md).
+
 ## Bổ sung — chọn kịch bản trên trang xác nhận QR
 
 - Trang điện thoại có mục thu gọn **Kịch bản mô phỏng**, gồm success/fail/timeout/

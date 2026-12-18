@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { getDashboard } from '../../api/adminReports'
 import { ApiHttpError } from '../../api/client'
-import { Button, ErrorState, LinkButton, Notice, Panel } from '../../components/ui'
+import { Button, EmptyIllustration, ErrorState, LinkButton, Notice, Panel } from '../../components/ui'
 import { dateKey, formatTime, formatVnd } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import type { Report } from '../../types/api'
@@ -121,9 +121,9 @@ function Dashboard({ preview }: { preview: boolean }) {
   return (
     <section className="min-w-0 space-y-4">
       {preview && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-lamp/10 px-4 py-2 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-sky/70 bg-sky/5 px-4 py-2 text-sm">
           <span>Chỉ trang Tổng quan đang dùng dữ liệu mẫu. Các thao tác quản trị vẫn dùng dữ liệu thật.</span>
-          <Link className="font-semibold text-lamp underline" to="/admin">Xem dữ liệu thật</Link>
+          <Link className="font-semibold text-screen underline decoration-lamp underline-offset-4" to="/admin">Xem dữ liệu thật</Link>
         </div>
       )}
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -225,7 +225,7 @@ function DashboardBody({ previous, preview, refresh, report, days, from, refresh
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(19rem,1fr)]">
         {empty ? (
           <Panel compact className="flex flex-col items-center justify-center gap-3 text-center">
-            <span className="rounded-full bg-aisle p-3 text-lamp"><Icon name="calendar" size={28} /></span>
+            <EmptyIllustration kind="schedule" />
             <div>
               <h2 className="text-step-1 font-bold">Chưa có suất chiếu</h2>
               <p className="mt-1 text-sm text-dust">Chọn khoảng thời gian khác hoặc thêm suất chiếu mới.</p>
@@ -236,10 +236,10 @@ function DashboardBody({ previous, preview, refresh, report, days, from, refresh
           <DashboardCharts key={report.from} preview={preview} report={report} days={days} from={from} />
         )}
         <Panel compact>
-          <h2 className="display-wide text-base font-bold">Dòng tiền</h2>
+          <h2 className="display-wide heading-rule text-base font-bold">Dòng tiền</h2>
           <dl className="mt-2 divide-y divide-aisle">
             <MoneyRow color="bg-moss" label="Đã thu" value={report.collectedAmount} />
-            <MoneyRow color="bg-lamp" label="Chờ thu" value={report.pendingAmount} />
+            <MoneyRow color="bg-sky" label="Chờ thu" value={report.pendingAmount} />
             <MoneyRow color="bg-dust" label="Đã hoàn tiền" value={report.refundedAmount} />
             <MoneyRow color={report.pendingRefundAmount ? 'bg-velvet' : 'bg-dust'} label="Chờ hoàn tiền" value={report.pendingRefundAmount} />
           </dl>
@@ -248,7 +248,7 @@ function DashboardBody({ previous, preview, refresh, report, days, from, refresh
             Thực thu <strong className="text-step-1 tabular-nums">{formatVnd(report.collectedAmount - report.refundedAmount)}</strong>
           </div>
           {report.pendingRefundAmount > 0 && (
-            <p className="mt-1 text-caption text-lamp">Còn tiền chờ hoàn trong số đã thu.</p>
+            <p className="mt-1 text-caption text-velvet">Còn tiền chờ hoàn trong số đã thu.</p>
           )}
         </Panel>
       </div>
@@ -284,7 +284,7 @@ function CreateMenu() {
         <Icon name="plus" /><span className="max-sm:sr-only">Tạo mới</span><span className="hidden sm:block"><Icon name="chevron" size={14} /></span>
       </Button>
       {open && (
-        <nav aria-label="Tạo mới" className="absolute right-0 z-20 mt-2 w-52 rounded-control border border-seat-line bg-wall p-1 shadow-lg">
+        <nav aria-label="Tạo mới" className="absolute right-0 z-20 mt-2 w-52 rounded-control border border-seat-line bg-wall p-1 shadow-float inset-shadow-edge">
           {[
             ['movies', 'Thêm phim'], ['showtimes', 'Thêm suất chiếu'],
             ['rooms', 'Thêm phòng chiếu'], ['promotions', 'Tạo mã khuyến mãi'],
@@ -345,7 +345,7 @@ function Kpi({ icon, label, value, note, current, baseline, comparison }: {
     <div title={note} className="min-w-0 rounded-panel border border-aisle bg-wall p-3 sm:px-4">
       <dt className="flex items-center justify-between gap-1 text-sm font-medium text-dust">
         {label}
-        <span className="hidden text-lamp sm:block"><Icon name={icon} /></span>
+        <span className="hidden text-dust sm:block"><Icon name={icon} /></span>
       </dt>
       <dd className={`my-1 font-bold tabular-nums [overflow-wrap:anywhere] ${icon === 'wallet' ? 'text-base sm:text-step-1 xl:text-step-2' : 'text-step-1 sm:text-step-2'}`}>
         {value}

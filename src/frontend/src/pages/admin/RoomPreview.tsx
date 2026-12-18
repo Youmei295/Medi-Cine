@@ -71,7 +71,8 @@ export function RoomPreview({ room, seats, onDesign, onReload, onSaved, ids, onN
   const [error, setError] = useState<string>()
   const active = room.operationalStatus === 'ACTIVE'
   const draft = room.operationalStatus === 'DRAFT'
-  const locked = room.hasActiveShowtimes
+  const unknown = typeof room.hasActiveShowtimes !== 'boolean'
+  const locked = unknown || room.hasActiveShowtimes
   const available = room.seats.filter((s) => s.operationalStatus === 'ACTIVE').length
   const transition = active ? 'Chuyển sang bảo trì' : draft ? 'Kích hoạt phòng' : 'Mở lại phòng'
   const paused = seat?.operationalStatus === 'OUT_OF_SERVICE'
@@ -105,7 +106,7 @@ export function RoomPreview({ room, seats, onDesign, onReload, onSaved, ids, onN
   return (
     <>
       <dialog ref={dialog} aria-labelledby="room-preview-heading"
-        className="m-auto w-[calc(100%-1rem)] max-w-[68rem] overflow-hidden rounded-panel border border-aisle bg-wall text-screen shadow-2xl backdrop:bg-house/80 sm:w-[calc(100%-3rem)]"
+        className="m-auto w-[calc(100%-1rem)] max-w-[68rem] overflow-hidden rounded-panel border border-aisle bg-wall text-screen shadow-float inset-shadow-edge backdrop:bg-house/80 sm:w-[calc(100%-3rem)]"
         onCancel={(event) => {
           event.preventDefault()
           if (!busy && !loading) onClose()
@@ -145,7 +146,8 @@ export function RoomPreview({ room, seats, onDesign, onReload, onSaved, ids, onN
           <div aria-busy={loading} inert={loading} className="min-h-0 space-y-3 overflow-y-auto px-4 py-3 sm:px-6">
             {feedback && <Notice tone={feedback.tone} title={feedback.title}>{feedback.message}</Notice>}
             <p className={`text-caption ${locked || !available ? 'text-lamp' : 'text-dust'}`}>
-              {locked ? 'Phòng còn lịch chiếu hoặc đang trong thời gian dọn phòng. Tạm khóa bảo trì và thay đổi ghế.'
+              {unknown ? 'Chưa kiểm tra được lịch chiếu. Kiểm tra lại trước khi chỉnh sửa.'
+                : locked ? 'Phòng còn lịch chiếu hoặc đang trong thời gian dọn phòng. Tạm khóa bảo trì và thay đổi ghế.'
                 : !available ? 'Cần ít nhất một ghế hoạt động trước khi mở phòng.'
                 : active ? 'Chọn ghế để xem thông tin hoặc tạm ngưng phục vụ. Chuyển phòng sang bảo trì để thay đổi bố cục.'
                 : 'Kiểm tra sơ đồ trước khi mở phòng. Chỉ phòng đang hoạt động mới được xếp lịch chiếu.'}
@@ -185,7 +187,8 @@ export function RoomPreview({ room, seats, onDesign, onReload, onSaved, ids, onN
           onSubmit={seatLocked ? undefined : (event) => { event.preventDefault(); void save(seat) }}>
           <p>{room.name} · {SEAT_TYPE_LABEL[seat.type]} · {paused ? 'Tạm ngưng' : 'Đang hoạt động'}</p>
           <p className="text-sm text-dust">
-            {locked ? 'Phòng còn lịch chiếu hoặc thời gian dọn phòng. Chưa thể đổi trạng thái ghế.'
+            {unknown ? 'Chưa kiểm tra được lịch chiếu.'
+              : locked ? 'Phòng còn lịch chiếu hoặc thời gian dọn phòng. Chưa thể đổi trạng thái ghế.'
               : !active ? 'Chọn Chỉnh sửa sơ đồ để thay đổi ghế trong phòng này.'
               : lastSeat ? 'Đây là ghế hoạt động cuối cùng. Hãy chuyển phòng sang bảo trì trước.'
               : paused ? 'Ghế sẽ có thể được bán trong các suất chiếu mới.' : 'Ghế sẽ ngừng bán cho đến khi được mở lại.'}
