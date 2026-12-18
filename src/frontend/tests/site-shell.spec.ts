@@ -93,9 +93,9 @@ test('the header fits every width for guests and customers', async ({ page }) =>
   for (const role of [null, 'CUSTOMER'] as const) {
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     await stub(page, role)
-    for (const width of [320, 390, 640, 768, 1024, 1280, 1366, 1440]) {
+    await page.goto('/offers')
+    for (const width of [320, 390, 640, 768, 1024, 1280, 1366, 1440, 1536, 1920]) {
       await page.setViewportSize({ width, height: 800 })
-      await page.goto('/offers')
       await expect(page.locator(role ? '#header-notifications' : '#header-login')).toBeVisible()
       const fit = await page.locator('header nav').first().evaluate((nav) => ({ page: document.documentElement.scrollWidth - innerWidth, nav: nav.scrollWidth - nav.clientWidth }))
       expect(fit, `${role ?? 'guest'} at ${width}px`).toEqual({ page: 0, nav: 0 })

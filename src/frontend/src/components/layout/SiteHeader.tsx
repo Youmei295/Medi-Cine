@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { NotificationBell } from '../notifications/NotificationBell'
 import { Icon, Logo } from '../ui'
@@ -73,6 +73,7 @@ export function SiteHeader({ unreadRevision, sticky }: { unreadRevision: number;
 
         <div className="ml-auto flex min-w-0 items-center gap-x-3 sm:gap-x-5">
           {!onCatalogue && <HeaderSearch wide={Boolean(session)} />}
+          {role !== 'STAFF' && role !== 'ADMIN' && <SnacksLink wide={Boolean(session)} />}
           {role !== 'STAFF' && role !== 'ADMIN' && (
             <Link
               id="header-book"
@@ -154,6 +155,34 @@ export function SiteHeader({ unreadRevision, sticky }: { unreadRevision: number;
       </nav>
       <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
     </header>
+  )
+}
+
+const KERNELS = [
+  { x: '-34px', y: '-30px', r: '-80deg' },
+  { x: '-12px', y: '-40px', r: '60deg' },
+  { x: '12px', y: '-34px', r: '120deg' },
+  { x: '33px', y: '-28px', r: '-50deg' },
+]
+
+/** To the snack counter's place on Home. Snacks are not sold on the web (D37). */
+function SnacksLink({ wide }: { wide: boolean }) {
+  return (
+    <Link
+      id="header-snacks"
+      to="/#bap-nuoc"
+      className={`group relative isolate hidden h-10.5 items-center rounded-control bg-pine px-4 font-semibold transition-colors duration-200 hover:bg-berry hover:text-white ${wide ? 'min-[96rem]:inline-flex' : 'xl:inline-flex'}`}
+    >
+      <span aria-hidden="true" className="popcorn">
+        {KERNELS.map(({ x, y, r }, i) => (
+          <svg key={x} viewBox="0 0 20 20" style={{ '--x': x, '--y': y, '--r': r, '--i': i } as CSSProperties}>
+            <path d="M10 3c3-3 8 0 6 4 4 1 3 7-1 7-1 4-7 4-8 0-5 1-7-5-3-7-2-4 3-7 6-4z" fill={i % 2 ? '#ffe9b0' : '#fff3d0'} />
+            <path d="M8 9c1-2 4-2 4 0" stroke="#d99a2b" strokeWidth="1.5" fill="none" />
+          </svg>
+        ))}
+      </span>
+      Bắp nước
+    </Link>
   )
 }
 

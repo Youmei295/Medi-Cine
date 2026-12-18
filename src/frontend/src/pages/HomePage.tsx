@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router'
 import MovieRail from '../components/movie/MovieRail'
 import PosterTile from '../components/movie/PosterTile'
 import { EventCard, OfferCard } from '../components/offers/OfferCards'
@@ -7,6 +7,8 @@ import { OfferPopup } from '../components/offers/OfferPopup'
 import { currentEvents, currentOffers } from '../content/campaigns'
 import { HomeHero } from './home/HomeHero'
 import { HERO_HEIGHT, HERO_WRAP as WRAP } from './home/layout'
+import { MonthlyPicks } from './home/MonthlyPicks'
+import { Services } from './home/Services'
 import { useHomeData } from './home/useHomeData'
 import { usePageTitle } from '../lib/pageTitle'
 
@@ -15,6 +17,7 @@ import { usePageTitle } from '../lib/pageTitle'
  *   - hero = month's releases, films of the day, event and offer, taking turns (HomeHero)
  *   - now showing / coming soon = poster rails, 5 per view, < > buttons, draggable
  *   - offers and the event, then the pop-up once per session
+ *   - the team's picks of the month and the services at the cinema (/#dich-vu, /#bap-nuoc)
  * "Dừng tự chuyển" in the hero stops everything on the page that moves by itself.
  */
 
@@ -28,10 +31,17 @@ export default function HomePage() {
   const [stopped, setStopped] = useState(false)
   const [settled, setSettled] = useState(false)
   const onSettled = useCallback(() => setSettled(true), [])
-  const [enter] = useState(() => !heroHasEntered)
+  // A visitor sent straight to one section is not met by the sleigh or the pop-up.
+  const { hash } = useLocation()
+  const [enter] = useState(() => !heroHasEntered && !hash)
   useEffect(() => {
     if (data) heroHasEntered = true
   }, [data])
+  // The sections above grow when the films arrive; go to the asked one again once they are in place.
+  const loaded = data !== null
+  useLayoutEffect(() => {
+    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView()
+  }, [loaded, hash])
 
   if (state.status === 'error') return <LoadError onRetry={retry} />
 
@@ -53,7 +63,7 @@ export default function HomePage() {
               title="Phim đang chiếu"
               tone="moss"
               drift={!stopped}
-              more={{ to: '/movies', label: `Xem tất cả ${data.nowShowing.length} phim` }}
+              more={{ to: '/movies', label: data.nowShowing.length > 0 ? `Xem tất cả ${data.nowShowing.length} phim` : 'Xem danh mục phim' }}
               count={data.nowShowing.length}
               empty="Hiện chưa có phim đang chiếu."
             >
@@ -67,7 +77,7 @@ export default function HomePage() {
               id="soon-h"
               title="Phim sắp chiếu"
               drift={!stopped}
-              more={{ to: '/movies?status=coming-soon', label: `Xem tất cả ${data.comingSoon.length} phim` }}
+              more={{ to: '/movies?status=coming-soon', label: data.comingSoon.length > 0 ? `Xem tất cả ${data.comingSoon.length} phim` : 'Xem danh mục phim' }}
               count={data.comingSoon.length}
               empty="Chưa có phim sắp chiếu."
             >
@@ -82,8 +92,10 @@ export default function HomePage() {
           <RailSkeleton />
         )}
         <OffersSection />
+        {data && <MonthlyPicks nowShowing={data.nowShowing} />}
+        <Services />
       </div>
-      <OfferPopup ready={settled || data?.showing.length === 0} />
+      <OfferPopup ready={!hash && (settled || data?.showing.length === 0)} />
     </>
   )
 }
