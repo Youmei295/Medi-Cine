@@ -12,7 +12,7 @@ const movies: MovieDetails[] = ['Alpha', 'Bravo'].map((id) => ({
 }))
 const show = (id: string, movieId: string, startsAt: string, format: Showtime['format']): Showtime => ({
   id, movieId, startsAt, format, version: 1, roomId: 'room', roomName: 'Phòng 1', endsAt: startsAt, occupiedUntil: startsAt,
-  cleaningMinutes: 15, layoutVersion: 1, pricingCategory: 'EARLY', status: 'ACTIVE', cancellationStatus: 'NONE',
+  cleaningMinutes: 15, layoutVersion: 1, pricingCategory: 'EARLY', status: 'ACTIVE', cancellationStatus: 'NONE', availableSeats: 20,
 })
 const shows = [
   show('a-morning', 'Alpha', '2027-01-01T23:00:00Z', '2D'), // Jan 2, 06:00 Vietnam
@@ -34,12 +34,6 @@ async function stub(page: Page, fail: () => boolean = () => false) {
     const movie = movies.find((movie) => url.pathname === `/movies/${movie.id}`)
     if (movie) return { json: movie }
     if (/\/movies\/[^/]+\/reviews$/.test(url.pathname)) return { json: { items: [], nextCursor: null } }
-    const item = shows.find((showtime) => url.pathname === `/showtimes/${showtime.id}` || url.pathname === `/showtimes/${showtime.id}/seats`)
-    if (item) return { json: url.pathname.endsWith('/seats') ? {
-      showtimeId: item.id, layoutVersion: 1, rows: 1, columns: 1, screenPosition: 'FRONT_ROW_1',
-      streamEpoch: 'test', version: 1, serverTime: '2027-01-01T18:00:00Z', currency: 'VND',
-      seats: [{ seatId: 'seat', row: 1, number: 1, label: 'A1', type: 'REGULAR', operationalStatus: 'ACTIVE', state: 'AVAILABLE', price: 75000 }],
-    } : item }
     return undefined
   })
 }

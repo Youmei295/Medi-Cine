@@ -286,12 +286,12 @@ function TimeChip({ option, dayLabel }: { option: ShowtimeOption; dayLabel: stri
       data-showtime-format={showtime.format}
       data-showtime-room={roomName}
       to={`/showtimes/${showtime.id}/seats`}
-      aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}${roomName ? `, ${roomName}` : ''}, còn ${availableSeats} ghế trống`}
+      aria-label={`Chọn ghế suất ${time} ${dayLabel}, ${showtime.format}${roomName ? `, ${roomName}` : ''}${availableSeats === null ? '' : `, còn ${availableSeats} ghế trống`}`}
       className="flex min-w-32 max-w-52 flex-col rounded-control border border-seat-line bg-house px-5 py-3 transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:-translate-y-px hover:border-lamp active:translate-y-px active:scale-[.985]"
     >
       <span className="tabular text-step-2 font-bold leading-tight">{time}</span>
       {roomName && <span className="wrap-anywhere text-caption text-screen">{roomName}</span>}
-      <span className="tabular text-caption text-dust">Còn {availableSeats} ghế</span>
+      {availableSeats !== null && <span className="tabular text-caption text-dust">Còn {availableSeats} ghế</span>}
     </Link>
   )
 }

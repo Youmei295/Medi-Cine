@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { MovieDetails } from '../types/api'
-import { listMoviesApi } from '../api/discovery'
+import { listAllMoviesApi } from '../api/discovery'
 import PosterTile from '../components/movie/PosterTile'
 import MovieFilterMenu from '../components/movie/MovieFilterMenu'
 import MovieScheduleFilter from '../components/movie/MovieScheduleFilter'
@@ -66,23 +66,14 @@ export default function MovieListPage() {
   const [result, setResult] = useState<{ status: string; attempt: number; movies: MovieDetails[] | null } | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    // Read every cursor page before filtering/counting: no first-page-only results or silent cap.
-    async function load() {
-      const movies = new Map<string, MovieDetails>()
-      const cursors = new Set<string>()
-      let cursor: string | null = null
-      do {
-        const page = await listMoviesApi({ status: tab.status, limit: 100, cursor }, controller.signal)
-        page.items.forEach((movie) => movies.set(movie.id, movie))
-        cursor = page.nextCursor
-        if (cursor && cursors.has(cursor)) throw new Error('Repeated catalogue cursor')
-        if (cursor) cursors.add(cursor)
-      } while (cursor)
-      if (!controller.signal.aborted) setResult({ status: tab.status, attempt, movies: [...movies.values()] })
-    }
-    load().catch(() => {
-      if (!controller.signal.aborted) setResult({ status: tab.status, attempt, movies: null })
-    })
+    // Filters and counts need the whole list, not only its first page.
+    listAllMoviesApi({ status: tab.status }, controller.signal)
+      .then((movies) => {
+        if (!controller.signal.aborted) setResult({ status: tab.status, attempt, movies })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ status: tab.status, attempt, movies: null })
+      })
     return () => controller.abort()
   }, [tab.status, attempt])
   const current = result?.status === tab.status && result.attempt === attempt ? result : null

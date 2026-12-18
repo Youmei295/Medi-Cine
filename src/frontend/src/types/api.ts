@@ -141,6 +141,8 @@ export interface Showtime {
   pricingCategory: PricingCategory
   status: ShowtimeStatus
   cancellationStatus: 'NONE' | 'PROCESSING' | 'COMPLETED'
+  /** Free seats when the public list answered; a display hint, the seat map decides. */
+  availableSeats?: number
 }
 
 export interface ShowtimeInput {
