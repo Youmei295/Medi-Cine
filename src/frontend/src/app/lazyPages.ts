@@ -6,6 +6,7 @@ import { lazy } from 'react'
 // exports no components (Fast Refresh).
 export const MovieListPage = lazy(() => import('../pages/MovieListPage'))
 export const MovieDetailPage = lazy(() => import('../pages/MovieDetailPage'))
+export const OffersPage = lazy(() => import('../pages/OffersPage'))
 export const LoginPage = lazy(() => import('../pages/LoginPage'))
 export const SeatSelectionPage = lazy(() => import('../pages/SeatSelectionPage'))
 export const CheckoutPage = lazy(() => import('../pages/CheckoutPage'))

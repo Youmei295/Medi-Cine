@@ -3,6 +3,9 @@ import { Link } from 'react-router'
 import AgeBadge from '../components/movie/AgeBadge'
 import MovieRail from '../components/movie/MovieRail'
 import PosterTile from '../components/movie/PosterTile'
+import { EventCard, OfferCard } from '../components/offers/OfferCards'
+import { OfferPopup } from '../components/offers/OfferPopup'
+import { currentEvents, currentOffers } from '../content/campaigns'
 import { dateKey, formatDuration, formatReleaseDate, formatTime, formatWeekdayDay } from '../lib/format'
 import { useHomeData, type HomeData, type MovieOfDay } from './home/useHomeData'
 import { usePageTitle } from '../lib/pageTitle'
@@ -67,8 +70,39 @@ export default function HomePage() {
         ) : (
           <RailSkeleton />
         )}
+        <OffersSection />
       </div>
+      <OfferPopup />
     </>
+  )
+}
+
+/** This month's event and codes; the section goes away when the last one ends. */
+function OffersSection() {
+  const offers = currentOffers()
+  const [event] = currentEvents()
+  if (offers.length === 0 && !event) return null
+  return (
+    <section aria-labelledby="offers-h">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h2 id="offers-h" className="display-wide heading-rule text-step-3 font-bold sm:text-step-4">
+          Ưu đãi và sự kiện
+        </h2>
+        <Link id="home-offers-all" to="/offers" className="text-dust underline decoration-seat-line underline-offset-4 hover:text-screen hover:decoration-lamp">
+          Xem điều kiện từng mã
+        </Link>
+      </div>
+      <div className={`mt-6 grid gap-5 ${event ? 'lg:grid-cols-[5fr_8fr]' : ''}`}>
+        {event && <EventCard event={event} />}
+        <ul className="grid gap-5 sm:grid-cols-2">
+          {offers.map((offer) => (
+            <li key={offer.id}>
+              <OfferCard offer={offer} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   )
 }
 

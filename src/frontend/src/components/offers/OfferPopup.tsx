@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { hasStarted, popupOffer } from '../../content/campaigns'
+import { copyText } from '../../lib/clipboard'
+import { Icon } from '../ui'
+
+const SEEN = 'medi-cine.offer-popup'
+/** Let the page settle first, so the coupon arrives over Home and not over a blank screen. */
+const DELAY_MS = 1400
+
+/** True once per tab session. `?popup=off` (or `on`) decides it for screenshots and automated tests. */
+function mayOpen(): boolean {
+  try {
+    const forced = new URLSearchParams(window.location.search).get('popup')
+    if (forced === 'on') return true
+    if (forced === 'off') sessionStorage.setItem(SEEN, '1')
+    return sessionStorage.getItem(SEEN) === null
+  } catch {
+    return false // Storage blocked: it would come back on every visit, so never show it.
+  }
+}
+
+/**
+ * The current offer as a printed coupon, shown once per session when Home opens (D37).
+ * A native modal dialog: focus moves in, Esc and the backdrop close it, focus goes back.
+ */
+export function OfferPopup() {
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const navigate = useNavigate()
+  const [offer] = useState(() => popupOffer())
+
+  useEffect(() => {
+    if (!offer || !mayOpen()) return
+    const timer = window.setTimeout(() => {
+      // Never on top of something the customer has already opened.
+      if (!ref.current || document.querySelector('dialog[open]')) return
+      try {
+        sessionStorage.setItem(SEEN, '1')
+      } catch {
+        // mayOpen() has already read it once; nothing else to do.
+      }
+      ref.current.showModal()
+      titleRef.current?.focus() // the offer is read out first, not "Đóng"
+    }, DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [offer])
+
+  if (!offer?.popup) return null
+  const close = () => ref.current?.close()
+  const open = hasStarted(offer)
+
+  return (
+    <dialog
+      ref={ref}
+      id="offer-popup"
+      aria-labelledby="offer-popup-title"
+      onClick={(event) => event.target === event.currentTarget && close()}
+      className="offer-popup m-auto max-h-[94dvh] w-[min(50rem,calc(100%-2rem))] overflow-y-auto bg-transparent p-0 text-screen"
+    >
+      <div className="coupon relative grid rounded-panel sm:grid-cols-[1fr_1.06fr]">
+        <button
+          type="button"
+          id="offer-popup-close"
+          aria-label="Đóng"
+          onClick={close}
+          className="absolute right-3 top-3 z-10 grid size-11 place-items-center rounded-full bg-house/80 hover:bg-house"
+        >
+          <Icon name="close" />
+        </button>
+        <img src={offer.popup.image} alt="" width={840} height={980} className="h-44 w-full object-cover object-[40%_42%] sm:absolute sm:inset-y-0 sm:left-0 sm:h-full sm:w-[48.5%]" />
+        <div className="flex flex-col items-start px-6 pb-4 pt-6 sm:col-start-2 sm:px-9 sm:pb-6 sm:pt-12">
+          <p className="font-semibold text-lamp">{offer.period}</p>
+          <h2 ref={titleRef} id="offer-popup-title" tabIndex={-1} className="display-wide mt-2 text-step-3 font-extrabold focus:outline-none sm:text-step-4">
+            {offer.popup.title}
+          </h2>
+          <p className="mt-2.5 text-screen">{offer.summary} Nhập mã ở bước xác nhận đặt vé, mỗi đơn một mã.</p>
+          <p className="display-wide my-5 w-full select-all rounded-control border-2 border-dashed border-screen/70 py-2.5 text-center text-step-2 font-bold tracking-wider">
+            {offer.code}
+          </p>
+          <button
+            type="button"
+            id="offer-popup-take"
+            onClick={() => {
+              close()
+              if (open) void copyText(offer.code)
+              navigate(open ? '/movies' : '/offers')
+            }}
+            className="sweep inline-flex min-h-12 w-full items-center justify-center rounded-control bg-lamp px-5 font-bold text-house"
+          >
+            {open ? 'Chép mã và chọn phim' : 'Xem các ưu đãi tháng 12'}
+          </button>
+          <button type="button" onClick={close} className="mx-auto mt-1 min-h-11 px-4 text-dust underline underline-offset-4 hover:text-screen">
+            Để sau
+          </button>
+        </div>
+      </div>
+    </dialog>
+  )
+}

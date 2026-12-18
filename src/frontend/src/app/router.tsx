@@ -12,6 +12,7 @@ import {
   MovieListPage,
   NotificationsPage,
   NotFoundPage,
+  OffersPage,
   ProfilePage,
   SeatSelectionPage,
   UiKitPreviewPage,
@@ -27,6 +28,7 @@ export const router = createBrowserRouter([
       { index: true, element: <HomePage /> }, // 0 Home (UC01)
       { path: 'movies', element: <MovieListPage /> }, // 1 Catalogue (UC01)
       { path: 'movies/:movieId', element: <MovieDetailPage /> }, // 2 Details + showtimes (UC01)
+      { path: 'offers', element: <OffersPage /> }, // Offers and events, codes applied in UC18
       { path: 'login', element: <LoginPage /> }, // 3 Login (UC06, UC02 alt 2.2.2.1)
       { path: 'showtimes/:showtimeId/seats', element: <SeatSelectionPage /> }, // 4 Seats (UC02)
       { path: 'checkout', element: <CheckoutPage /> }, // 5 Booking review (UC03)
