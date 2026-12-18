@@ -397,16 +397,18 @@ BEGIN
     RAISE EXCEPTION 'expected system_settings to be preserved across seed --reset';
   END IF;
 
-  IF (SELECT count(*) FROM movies) <> 12 OR EXISTS (
-    SELECT 1 FROM movies WHERE backdrop_url IS NULL
+  -- 12 movies of 004 and 29 of 006.
+  IF (SELECT count(*) FROM movies) <> 41 OR EXISTS (
+    SELECT 1 FROM movies WHERE poster_url IS NULL
        OR public_id IN (md5('uc0609/movie/published')::uuid, md5('uc0609/movie/inactive')::uuid)
   ) THEN
-    RAISE EXCEPTION 'expected only the 12 demo movies with backdrops after reset';
+    RAISE EXCEPTION 'expected only the 41 demo movies with posters after reset';
   END IF;
   SELECT count(*) INTO v_showtimes FROM showtimes;
-  -- 005 schedules 49 demo shows (Dec 11-24), 20 seats each.
-  IF v_showtimes <> 49 OR (SELECT count(*) FROM showtime_seats) <> 980 THEN
-    RAISE EXCEPTION 'expected 49 demo shows and 980 seat allocations after seed --reset';
+  -- 005 schedules 49 shows in rooms 1-2 (20 seats each), 008 schedules 1804 in the 20 rooms of 007.
+  IF v_showtimes <> 1853 OR (SELECT count(*) FROM rooms) <> 22 OR (SELECT count(*) FROM showtime_seats) <>
+     (SELECT sum((SELECT count(*) FROM seats x WHERE x.room_id = s.room_id AND x.is_active)) FROM showtimes s) THEN
+    RAISE EXCEPTION 'expected 1853 demo shows in 22 rooms, each with every active seat, after seed --reset';
   END IF;
 END;
 $$;
@@ -422,10 +424,14 @@ WHERE public_id = 'd9747e4a-e74e-54a8-892d-cf92806fad80';
 SQL
 psql_on_db "$SEED_DB" -q -f - < sql/seed/004_frontend_mock_movies.sql
 psql_on_db "$SEED_DB" -q -f - < sql/seed/005_demo_showtimes.sql
+psql_on_db "$SEED_DB" -q -f - < sql/seed/006_december_catalogue.sql
+psql_on_db "$SEED_DB" -q -f - < sql/seed/007_demo_rooms.sql
+psql_on_db "$SEED_DB" -q -f - < sql/seed/008_demo_schedule.sql
 psql_on_db "$SEED_DB" -q <<'SQL'
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM showtimes) <> 49 OR (SELECT count(*) FROM showtime_seats) <> 980
+  IF (SELECT count(*) FROM showtimes) <> 1853 OR (SELECT count(*) FROM showtime_seats) <>
+     (SELECT sum((SELECT count(*) FROM seats x WHERE x.room_id = s.room_id AND x.is_active)) FROM showtimes s)
      OR EXISTS (SELECT 1 FROM movies WHERE public_id = 'd9747e4a-e74e-54a8-892d-cf92806fad80') THEN
     RAISE EXCEPTION 'expected demo slot to reuse existing movie by normalized title';
   END IF;
