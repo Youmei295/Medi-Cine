@@ -37,6 +37,7 @@ test('multi-select OR, cross-group AND, contextual counts, URL reload and clear'
   await page.keyboard.press('Escape')
   await expect(page.getByRole('checkbox', { name: 'T16 (1)', exact: true })).not.toBeVisible()
   await expect(page.locator('summary').filter({ hasText: 'Phân loại tuổi' })).toBeFocused()
+  await expect(page.locator('[data-movie-title]')).toHaveCount(1)
   await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Đường về')
   await page.reload()
   await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Đường về')
@@ -64,6 +65,8 @@ test('rating excludes unrated, format multi-select, sorting and mobile layout', 
   await page.locator('h1').click()
   await expect(page.getByRole('checkbox', { name: 'IMAX (1)', exact: true })).not.toBeVisible()
   await page.getByLabel('Đánh giá nội bộ').selectOption('4')
+  // The list re-renders after the URL changes; toHaveAttribute fails at once while two films are still shown.
+  await expect(page.locator('[data-movie-title]')).toHaveCount(1)
   await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Alpha')
   await page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
   await page.getByLabel('Sắp xếp', { exact: true }).selectOption('az')
