@@ -11703,6 +11703,11 @@ components:
           - ACTIVE
           - CANCELLED
           - COMPLETED
+        availableSeats:
+          type: integer
+          minimum: 0
+          description: Seats a customer could hold when the server answered. Included by the public listShowtimes and
+            getShowtime only. Display hint; getSeatMap and createHold remain authoritative.
       required:
       - id
       - version
