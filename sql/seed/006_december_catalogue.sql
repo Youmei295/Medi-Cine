@@ -1,7 +1,8 @@
 -- Demo catalogue of December 2026: 29 more movies, credits for the movies of 004, and the three
 -- movies 004 still lists as coming soon that have opened since.
 -- Facts (length, rating, release date, credits, trailer) and image links: moveek.com, read on 18/12/2026,
--- course demo only. Synopses are our own wording. The length of Jumanji comes from flicks.co.nz.
+-- course demo only. Synopses are our own wording. The length of Jumanji comes from flicks.co.nz,
+-- and The Nightmare Before Christmas from themoviedb.org.
 -- A NULL length means it is not announced yet; "Chưa phân loại" means no rating is published yet.
 -- Safe to run again: existing movies are never overwritten once somebody has edited them.
 BEGIN;
@@ -107,15 +108,15 @@ INSERT INTO demo_movies VALUES
    'https://www.youtube.com/watch?v=CxpE_uD2JfE',
    ARRAY['Như Trang'], ARRAY['Steven Nguyễn', 'Ngô Kiến Huy', 'Thúy Ngân', 'Otis', 'Nhật Trung (Trung Lùn)'],
    ARRAY['Lãng mạn', 'Chính kịch']),
-  -- https://moveek.com/phim/phi-vu-bong-tuyet-vang/
-  ('ecee1067-1960-5a4a-8b26-0f6bc8457e8c', 'Phi Vụ Bông Tuyết Vàng',
-   'Đêm Giáng sinh trên du thuyền, gia đình một nhà kim hoàn chờ đấu giá để lấy lại báu vật Bông Tuyết Vàng. Một nhóm cướp ập đến và khoá mọi lối ra.',
-   85, 'T16', '2026-12-11', 'NOW_SHOWING', ARRAY['2D'],
-   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0d216b26cc3219092619.webp',
-   NULL,
-   'https://www.youtube.com/watch?v=4Ta9GmNdJc4',
-   ARRAY['Dương Khắc Linh'], ARRAY[]::varchar[],
-   ARRAY['Hài', 'Lãng mạn', 'Hành động', 'Chính kịch']),
+  -- https://www.themoviedb.org/movie/9479 (a 1993 film, shown again for Christmas)
+  ('7ec978d8-fa65-516f-b259-aef10e71e87b', 'Đêm Kinh Hoàng Trước Giáng Sinh',
+   'Chán những đêm Halloween giống hệt nhau, vua bí ngô Jack Skellington lạc vào Thị trấn Giáng Sinh và quyết định năm nay tự mình thay ông già Noel đi phát quà.',
+   76, 'Chưa phân loại', '2026-12-11', 'NOW_SHOWING', ARRAY['2D'],
+   'https://image.tmdb.org/t/p/w780/oQffRNjK8e19rF7xVYEN8ew0j7b.jpg',
+   'https://image.tmdb.org/t/p/w1920_and_h1080_bestv2/xWT5F1DNxciNLEMXRl49iq8zvN7.jpg',
+   'https://www.youtube.com/watch?v=wr6N_hZyBCk',
+   ARRAY['Henry Selick'], ARRAY['Danny Elfman', 'Chris Sarandon', 'Catherine O''Hara'],
+   ARRAY['Hoạt hình', 'Giả tưởng', 'Gia đình']),
   -- https://moveek.com/phim/ba-chua-tuyet/
   ('0c4220bb-ec7e-5194-85e4-1043333895e7', 'Bà Chúa Tuyết',
    'Kai bị Bà Chúa Tuyết đưa về phương Bắc. Cô bạn Gerda một mình băng qua xứ lạnh để phá lời nguyền và đưa cậu về nhà.',

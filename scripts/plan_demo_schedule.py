@@ -25,7 +25,7 @@ KIDS_LATEST, HORROR_EARLIEST, EVENING = 20 * 60 + 30, 10 * 60 + 30, 17 * 60
 # Rooms 3-22 of sql/seed/007_demo_rooms.sql.
 ROOMS = {n: 'IMAX' if n in (3, 4) else '3D' if n == 5 else '2D' for n in range(3, 23)}
 
-# code: (minutes, shows a day, formats, first day, last day, audience). Minutes must match seed 006.
+# code: (minutes, shows a day, formats, first day, last day, audience). Minutes are those of seed 006, or more.
 D = date
 MOVIES = {
     'avengers': (152, 10, '2D 3D IMAX', FIRST, LAST, ''),
@@ -37,7 +37,7 @@ MOVIES = {
     'khoi-nguyen': (115, 6, '2D', FIRST, LAST, ''),
     'pororo': (67, 6, '2D', FIRST, LAST, 'kids'),
     'bat-ca': (119, 6, '2D', FIRST, LAST, ''),
-    'phi-vu': (85, 6, '2D', FIRST, LAST, ''),
+    'kinh-hoang': (85, 6, '2D', FIRST, LAST, ''),  # 76 minutes; keeps the 85 minute slots of an earlier plan
     'ba-chua-tuyet': (85, 6, '2D', FIRST, LAST, 'kids'),
     'nguoi-mot-nha': (110, 6, '2D', FIRST, LAST, ''),
     'look-back': (100, 6, '2D', FIRST, LAST, ''),
@@ -188,7 +188,7 @@ WITH codes (code, movie_uuid) AS (VALUES
   ('khoi-nguyen', '672f9d17-ab5d-5364-860f-a8d2ab02e7bd'::uuid),
   ('pororo', '46417ad3-1681-53e6-b33f-d67626590ab5'::uuid),
   ('bat-ca', '8af245d0-1eab-503b-af5b-a437f4176294'::uuid),
-  ('phi-vu', 'ecee1067-1960-5a4a-8b26-0f6bc8457e8c'::uuid),
+  ('kinh-hoang', '7ec978d8-fa65-516f-b259-aef10e71e87b'::uuid),
   ('ba-chua-tuyet', '0c4220bb-ec7e-5194-85e4-1043333895e7'::uuid),
   ('nguoi-mot-nha', '02f18da6-45ef-55a1-b636-af968703dd9f'::uuid),
   ('look-back', '22276d57-0f4b-5f66-aef7-9f8dcb16954d'::uuid),

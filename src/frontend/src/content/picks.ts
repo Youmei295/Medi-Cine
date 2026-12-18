@@ -12,7 +12,7 @@ const PICKS = {
     'eed1a567-9bc3-5773-854f-4cf5fa9f383a', // Dune 3: Hành Tinh Cát
     '4a642660-638c-586a-9192-c04cf3880769', // Con Mắt Thứ Ba
     '672f9d17-ab5d-5364-860f-a8d2ab02e7bd', // Khởi Nguyên Giáng Sinh
-    'ecee1067-1960-5a4a-8b26-0f6bc8457e8c', // Phi Vụ Bông Tuyết Vàng
+    '7ec978d8-fa65-516f-b259-aef10e71e87b', // Đêm Kinh Hoàng Trước Giáng Sinh
   ],
 }
 /** With fewer films left on release the list is no longer worth a section. */
