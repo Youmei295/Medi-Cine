@@ -8,8 +8,8 @@ import MovieScheduleFilter from '../components/movie/MovieScheduleFilter'
 import { CursorPagination, EmptyIllustration } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 import { filterMovies, sortMovies, type MovieFilters, type MovieSort } from '../lib/movieFilters'
-import { dateKey, formatReleaseDate } from '../lib/format'
-import { matchesShowtime, readShowDate, readTimeSlot, TIME_SLOTS } from '../lib/showtimeFilters'
+import { formatReleaseDate } from '../lib/format'
+import { matchesShowtime, nearestDayWith, readShowDate, readTimeSlot, TIME_SLOTS } from '../lib/showtimeFilters'
 import { useCatalogueShowtimes } from './movie-list/useCatalogueShowtimes'
 
 const TABS = [
@@ -29,9 +29,10 @@ export default function MovieListPage() {
   const [params, setParams] = useSearchParams()
   const tab = TABS.find((t) => t.id === params.get('status')) ?? TABS[0]
   const query = params.get('q') ?? ''
-  const date = readShowDate(params.get('date'))
   const time = readTimeSlot(params.get('time'))
-  const scheduleActive = Boolean(date || time)
+  // A part of the day alone means its nearest day: reading every day's schedule is slow and answers less.
+  const date = readShowDate(params.get('date')) || (time ? nearestDayWith(time) : '')
+  const scheduleActive = Boolean(date)
   const filters: MovieFilters = {
     query,
     genres: params.getAll('genre'),
@@ -45,6 +46,7 @@ export default function MovieListPage() {
     setParams((prev) => {
       const next = new URLSearchParams(prev)
       next.delete(key)
+      if (key === 'date' && !values.some(Boolean)) next.delete('time') // no day, no part of the day
       values.filter(Boolean).forEach((value) => next.append(key, value))
       return next
     }, { replace: true })
@@ -62,7 +64,7 @@ export default function MovieListPage() {
   }, [text, query, update])
 
   const [attempt, setAttempt] = useState(0)
-  const schedule = useCatalogueShowtimes(scheduleActive, date, attempt)
+  const schedule = useCatalogueShowtimes(date, attempt)
   const [result, setResult] = useState<{ status: string; attempt: number; movies: MovieDetails[] | null } | null>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -223,7 +225,7 @@ export default function MovieListPage() {
               const detailParams = new URLSearchParams()
               if (scheduleActive) {
                 const first = scheduled.find((showtime) => showtime.movieId === movie.id && (!filters.formats.length || filters.formats.includes(showtime.format)))
-                if (first) detailParams.set('date', date || dateKey(first.startsAt))
+                if (first) detailParams.set('date', date)
                 if (time) detailParams.set('time', time)
                 filters.formats.forEach((format) => detailParams.append('format', format))
               }

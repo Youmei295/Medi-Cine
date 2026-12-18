@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react'
 import { listAllShowtimesApi } from '../../api/discovery'
 import type { Showtime } from '../../types/api'
 
-/** Catalogue schedule data: fetched only with an active filter, one day at a time when a date is picked. */
-export function useCatalogueShowtimes(enabled: boolean, date: string, attempt: number) {
+/** Catalogue schedule data: one day, fetched only when a date (YYYY-MM-DD) is being filtered. */
+export function useCatalogueShowtimes(date: string, attempt: number) {
+  const enabled = date !== ''
   const key = `${date}|${attempt}`
   const [result, setResult] = useState<{ key: string; items: Showtime[] | null } | null>(null)
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    listAllShowtimesApi({ date: date || undefined }, controller.signal)
+    listAllShowtimesApi({ date }, controller.signal)
       .then((items) => {
         if (!controller.signal.aborted) setResult({ key, items })
       })
