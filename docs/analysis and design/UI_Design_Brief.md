@@ -8,8 +8,8 @@ confirmation page has seven simulation presets. See the
 
 | | |
 |---|---|
-| Version | 0.12 |
-| Date | 15/12/2026 |
+| Version | 0.15 |
+| Date | 18/12/2026 |
 | Author | Vân Hoàng Nhật (24120209), Group 04 |
 | Scope | PA4-b UI prototype: UC01 Browse Movies and View Movie Details, UC02 Select Seats, UC03 Book Movie Tickets (+ login prompt from UC06) |
 | Sources | Use-Case Specification v1.1, SAD v1.1 §4.1, Vision v1.2, `docs/api/openapi.yaml`, `PRODUCT.md`, `CLAUDE.md` (D10–D23) |
@@ -22,6 +22,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.15 | Phase 9 (D37, D38): §3.1 adds `berry`, `pine`, `snow` with ratios and two exceptions to the amber rule; §8 allows a self-changing Home hero with a pause button; §9 real promotion codes. Christmas layer and logo: `DESIGN.md`. |
 | 0.14 | §13 no longer rejects pop-ups (user, 18/12/2026). |
 | 0.13 | §3.2 adds the section-heading rule (D36 rule 4, option B): a short sky bar, moss for now showing. |
 | 0.12 | Phase 8 UI refresh (D36): §3.1 lighter `wall`, new `raised` and `sky` tokens with ratios, page-top glow; §3.2 display face Be Vietnam Pro; §3.3 depth for floating layers; §9 short "·" meta lines allowed. |
@@ -88,6 +89,9 @@ instead. The seat page keeps its small blurred band behind the map.
 | `--color-velvet` | Ghế nhung (velvet seat) | `#E07280` | Errors, conflicts, expiring hold (≤ 60 s) |
 | `--color-moss` | Rêu (moss) | `#6EC49C` | Confirmed, valid or successful states only: `SUCCESS`, `UNUSED`, `VALID`, `ACTIVE`, `NOW_SHOWING`, and success notices |
 | `--color-sky` | Trời (sky) | `#86B9EA` | Information and waiting (v0.12): `PENDING` and `COMING_SOON` badges, info notices, admin chart bars. Never an action |
+| `--color-berry` (`-deep`) | Quả mọng (berry) | `#D8364C` (`#8F1429`) | Logo ribbon and seasonal red (v0.15). A fill, never text on the dark surfaces, never an error |
+| `--color-pine` | Thông (pine) | `#134A42` | Seasonal green surface (v0.15). Never a status |
+| `--color-snow` | Tuyết (snow) | `#F4F8F8` | Snow, fur trim, film holes of the logo (v0.15) |
 
 Contrast, computed with the WCAG 2.1 formula:
 
@@ -101,6 +105,8 @@ Contrast, computed with the WCAG 2.1 formula:
 | `sky` on `house` / `wall` / `raised` | 8.60 / 7.42 / 6.29 | 4.5 (text) | Pass |
 | `sky` 60 % badge border on `house`; `sky` 75 % chart bar on `wall` | 3.89; 4.57 | 3.0 (graphics, 1.4.11) | Pass |
 | `seat-line` on `house` / `wall` | 4.13 / 3.31 | 3.0 (UI boundary, 1.4.11) | Pass |
+| `berry` on `house` / `wall` | 3.86 / 3.10 | 3.0 (graphics, 1.4.11) | Pass; not for text |
+| white on `berry`; `screen` on `pine` | 4.61; 8.50 | 4.5 (text) | Pass |
 | `aisle` on `house` / `wall` | 1.60 / 1.28 | 3.0 | Fails → decoration only |
 
 Revisions:
@@ -114,7 +120,8 @@ Rules:
 - Text on `house`/`wall` uses `screen` or `dust`. Text on `lamp` uses
   `house` (dark on amber).
 - `lamp` is never used for decoration; if something is amber, it is either
-  the main action, a selected seat, focus, or time.
+  the main action, a selected seat, focus, or time. Exceptions (v0.15): the
+  logo's reel and hyphen, and light sources in the Christmas layer.
 - Pending and coming-soon badges and info notices use `sky` (v0.12);
   warning notices stay neutral. Every state keeps an icon and a written
   label.
@@ -432,8 +439,10 @@ flow.
   in Phase 7) switching the movie in the Home hero: the still crossfades,
   the text fades up, never the longer page-load entrance. 150–250 ms,
   `transform` and `opacity` only.
-- Not allowed: fade-up on every section, auto-playing carousels, auto-play
-  trailers with sound.
+- Home and sign-in only (v0.15, D37): a hero that changes by itself every 7 s
+  with a visible pause button, slowly drifting rails, one opening scene.
+- Not allowed: fade-up on every section, any other auto-playing carousel,
+  auto-play trailers with sound.
 - `prefers-reduced-motion`: no movement, state changes still visible.
 - Phase 6 values (durations, curves, what stays still): `DESIGN.md`,
   section "Motion (Phase 6)".
@@ -441,7 +450,8 @@ flow.
 ## 9. Do not
 
 - Copy the look of CGV, Lotte, Galaxy, BHD or Moveek.
-- Invent ratings, reviews, promotions or audience numbers.
+- Invent ratings, reviews or audience numbers, or show a promotion whose code
+  does not exist in the system (v0.15).
 - Use cream backgrounds, terracotta accents, neon green, card grids with
   identical grey shadows, ALL-CAPS eyebrows, "→" in button text, monospace
   data labels, or long meta strings joined with middle dots (a short line of

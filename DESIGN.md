@@ -13,6 +13,10 @@ colors:
   velvet: "#e07280"
   moss: "#6ec49c"
   sky: "#86b9ea"
+  berry: "#d8364c"
+  berry-deep: "#8f1429"
+  pine: "#134a42"
+  snow: "#f4f8f8"
 typography:
   display:
     fontFamily: "Be Vietnam Pro, Commissioner, system-ui, sans-serif"
@@ -83,7 +87,7 @@ components:
 
 # Design System: MEDI-CINE Customer Web App
 
-> Status: v0.4, 17/12/2026 (Phase 8 UI refresh, D36; section-heading rule). Written from the shipped code in
+> Status: v0.5, 18/12/2026 (Phase 9 Christmas layer and logo, D37, D38; built step by step, see "Christmas layer"). Written from the shipped code in
 > `src/frontend/` (tokens: `src/index.css` `@theme`), not from intentions.
 > Rules and their sources: `docs/analysis and design/UI_Design_Brief.md`.
 > Product context: `PRODUCT.md`. Home = the Taste Skill variant with the
@@ -108,7 +112,7 @@ icons and small drawings mark navigation and empty states. References measured
 (three surface tiers, a lit top edge, quiet multi-colour accents).
 
 Anti-references: CGV, Lotte, Galaxy, BHD, Moveek, Cinestar looks (brief §9,
-§13); promo carousels; any "AI-made" default (cream + terracotta,
+§13); any "AI-made" default (cream + terracotta,
 near-black + one neon accent, card kits with grey shadows, ALL-CAPS eyebrows,
 long middle-dot meta strings, "→" in buttons).
 
@@ -136,6 +140,18 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
   the admin charts (75 %, 4.57:1 on `wall`). 8.60:1 on `house`, 7.42:1 on
   `wall`, 6.29:1 on `raised`. Never an action: that stays amber.
 
+### Season and logo
+
+- **Quả mọng / berry `#d8364c` (`berry`)** — the logo's film ribbon and the red
+  of the Christmas layer. A fill only: 3.86:1 on `house`, 3.10:1 on `wall`
+  (enough for graphics, not for text). White text on it 4.61:1. Never an error:
+  errors stay `velvet` with an icon and words. `berry-deep` `#8f1429` is its
+  shade side.
+- **Thông / pine `#134a42` (`pine`)** — seasonal green surface; `screen` text on
+  it 8.50:1. Never a status: confirmed states stay `moss`.
+- **Tuyết / snow `#f4f8f8` (`snow`)** — snow, fur trim and the film holes of the
+  logo (16.65:1 on `house`).
+
 ### Neutral
 
 - **Khán phòng / auditorium `#0b1a1c` (`house`)** — page background.
@@ -144,7 +160,7 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
   Phase 8), so a panel reads as a layer without a border doing all the work.
   `screen` 12.07:1, `dust` 6.59:1, `lamp` 7.68:1 on it.
 - **Bục / raised `#1a3539` (`raised`)** — the third tier: icon wells, the
-  current admin menu item, hovered shortcut tiles, the brand mark. Never a
+  current admin menu item, hovered shortcut tiles; never a
   control fill: `seat-line` is only 3.02:1 on it. `screen` 11.0:1, `dust`
   6.01:1.
 - **Lối đi / aisle `#24403f` (`aisle`)** — decorative dividers, SOLD seat fill,
@@ -160,7 +176,10 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
 ### Named Rules
 
 - **The Lamp Rule.** If something is amber it is an action, a selection,
-  focus or time. Never decoration, never a heading colour.
+  focus or time. Never decoration, never a heading colour. Two exceptions (D37,
+  D38): the reel and hyphen of the logo, and light sources in the Christmas layer
+  (bulbs, lanterns, the projector in a scene). A seasonal light never sits on or
+  beside a control where it could pass for the action.
 - **Sky means "for your information" or "waiting".** Pending and coming-soon
   badges, info notices and chart bars are `sky`; warning notices stay neutral
   (`seat-line` border, triangle icon). Every state still has an icon and words.
@@ -354,9 +373,7 @@ destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
 
 ### Navigation
 
-Header: brand mark (a silver screen arc over an armchair, `components/ui/Icon.tsx`
-`BrandMark`, from 640 px) and the wordmark "MEDI-CINE" (Be Vietnam Pro 800),
-main links, login / account on
+Header: the logo (`components/ui/Logo.tsx`, D38), main links, login / account on
 the right; the current page is underlined in `lamp`. Skip link first in the
 tab order. "Đang chiếu" and "Sắp chiếu" open the two catalogue tabs (one
 "Phim" link below 640 px); a search field (≥ 1024 px, hidden on the catalogue,
@@ -419,6 +436,41 @@ row fits; hidden on phones, where the row is swiped. No auto-scroll, no visible 
 scrolling still work. Used for now showing and coming soon (release date in
 place of duration).
 
+### Logo (D38)
+
+A capsule, because the name sounds like "medicine", holding cinema instead: a
+film reel (`lamp`), a ribbon of film (`berry`) and a play sign (`screen`) inside a
+`screen` outline. Next to it the name in Be Vietnam Pro 800 with a `lamp` hyphen.
+
+- Mark 28 px high in the customer header (from 640 px), 24 px in admin and staff;
+  the name alone below 640 px. Set `--logo-back` to the surface colour when the
+  logo is not on `house`.
+- Christmas season: the ribbon becomes a candy cane, the reel a snowflake, and a
+  Santa hat sits on the capsule. `lib/season.ts` turns this on and off by date
+  (01/12/2026 to 03/01/2027); `?season=off` forces it off for tests and screenshots.
+- Pointer on the logo: the reel turns once (900 ms); nothing under reduced motion.
+- Tab icon (`public/favicon.svg`): a tilted two-part capsule, reel half and play
+  half, because the ribbon does not survive 16 px.
+- Never add a cross, a pill face or other medical signs to it.
+
+### Christmas layer (D37)
+
+Phase 9 builds this in steps (`lib/season.ts` is the one on/off switch). It covers
+the customer, admin and staff apps; after the last day the app looks as before.
+
+- **One night sky** behind the whole page (a single Milky Way band over teal
+  `house`), no per-section velvet or snow slabs. Text keeps a dark layer behind it
+  (Scrim Rule), and panels, tables and forms stay opaque `wall`.
+- **Garland, hung ornaments and lights** along the top of the header; falling snow
+  on every page, drawn **behind** panels, seats, tables, QR codes and the scanner.
+  Fewer flakes on seat selection, payment, admin and staff.
+- **Customer only:** the sleigh, bells, the campaign pop-up (once per session, from
+  Home) and the opening scene of the sign-in page. Admin and staff get the sky,
+  garland, lights, snow and logo, nothing that flies over a table or makes a sound.
+- Promotions shown anywhere use codes that exist in the system (D4). Snacks are
+  information only ("mua tại quầy").
+- Everything that moves stops under reduced motion and while the tab is hidden.
+
 ### Home hero (screen 0)
 
 Fills the first screen alone. The selected movie's still (1600 px) sits
@@ -443,7 +495,7 @@ px first; under 1024 the sidebar becomes a scrolling bar on top and wide
 tables scroll sideways inside their own region).
 
 - **Shell** (`app/AdminLayout.tsx`): 15 rem `wall` sidebar with an `aisle`
-  right edge, the brand mark and wordmark, a role chip (`seat-line` outline)
+  right edge, the logo, a role chip (`seat-line` outline)
   and grouped links, each with a line icon. The current page sits on a
   `raised` fill with a `lamp` icon and a 2 px `lamp` underline under the text;
   the others are `dust` and get a `raised` hover. Content sits on `house`.
@@ -523,6 +575,12 @@ which goes out and back:
 | Movie switched | Home hero (picker) | still: from `opacity 0` + `scale(1.02)`, 250 ms, over the previous still; text: from `opacity 0` + `translateY(6px)`, 200 ms |
 | Day switched | movie details showtime list | whole list from `opacity 0` + `translateY(4px)`, 200 ms, no per-chip stagger |
 | Button press | every pressable button, link-button and time chip | `scale(.985)`, 150 ms `--ease-enter` |
+| Logo hovered (D38) | `Logo` | the reel turns once, 900 ms |
+
+Phase 9 (D37) adds longer motion on Home and the sign-in page only: a hero that
+changes by itself every 7 s with a visible pause button (it also pauses on hover,
+focus and a hidden tab), slowly drifting rails, one opening scene. Booking, admin
+and staff keep the 150–250 ms rule; there only snow and lights move.
 
 Not animated on purpose: countdown digits, arrow-key moves on the seat map,
 catalogue grid on filter, the PENDING page (no success
@@ -549,7 +607,8 @@ opacity fade, no movement; the 60 s beat is dropped.
 ### Don't:
 
 - **Don't** copy the look of CGV, Lotte, Galaxy, BHD, Moveek or Cinestar.
-- **Don't** invent ratings, reviews, promotions or audience numbers.
+- **Don't** invent ratings, reviews or audience numbers. Events are written by the
+  team; a promotion must have a code that works in the system (D37).
 - **Don't** use cream backgrounds, terracotta, neon green, grey card shadows,
   ALL-CAPS eyebrows, "→" in buttons or monospace data labels. A short meta line
   of two or three items may use "·" (D36 rule 5); longer runs become a list or
@@ -557,4 +616,5 @@ opacity fade, no movement; the 60 s beat is dropped.
 - **Don't** use `aisle` as the only edge of a control.
 - **Don't** show payment success, a QR ticket or SOLD seats as a result of
   UC03; the booking stays PENDING.
-- **Don't** fade sections in on scroll or auto-play carousels or trailers.
+- **Don't** fade sections in on scroll or auto-play trailers. Only the Home hero may
+  change by itself, with a pause button (D37).
