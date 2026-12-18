@@ -75,8 +75,9 @@ export default function SeatSelectionPage() {
   const holdRetry = useRef<{ selection: string; key: string } | null>(null)
   const releaseRetry = useRef<{ holdId: Id; key: string } | null>(null)
   const [notice, setNotice] = useState<Notice>(() => noticeFromState(location.state))
-  // Seats lost to another customer in the last hold attempt (2.2.2.2): SeatMap pulses them once.
+  // Seat type picked on the price cards: SeatMap dims the others.
   const [highlight, setHighlight] = useState<SeatType | null>(null)
+  // Seats lost to another customer in the last hold attempt (2.2.2.2): SeatMap pulses them once.
   const [taken, setTaken] = useState<{ ids: ReadonlySet<Id>; key: number } | null>(null)
 
   useEffect(() => {
