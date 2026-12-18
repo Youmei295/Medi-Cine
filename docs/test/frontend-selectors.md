@@ -19,6 +19,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Đăng nhập | `id=header-login` | Guest. |
 | Menu | `id=header-menu` | Opens the side menu at every width. |
 | Đặt vé | `id=header-book` | 640 px or wider for guests, 1280 px or wider when signed in. |
+| Bắp nước | `id=header-snacks` | 1280 px or wider for guests, 1536 px or wider when signed in. Goes to `/#bap-nuoc`. |
 | Đang chiếu | `id=header-now-showing` | 768 px or wider. |
 | Sắp chiếu | `id=header-coming-soon` | 768 px or wider. |
 | Ưu đãi | `id=header-offers` | 1280 px or wider. |
@@ -98,6 +99,8 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Dừng tự chuyển | `id=hero-stop` | `aria-pressed` is true while stopped. Click it before reading a slide. |
 | Đặt vé | `id=home-movie-details` | On a film slide. Opens the film's page. |
 | Xem tất cả ưu đãi | `id=home-offers-all` | |
+| Rạp chọn trong tháng | `id=picks-list` | Film links inside use `data-movie-title`. |
+| Dịch vụ tại rạp | `id=dich-vu` | Open `/#bap-nuoc` to go straight to the snack counter. |
 | Đóng ưu đãi | `id=offer-popup-close` | In the pop-up `id=offer-popup`, once per tab, after the sleigh has landed. |
 | Sao chép mã | `xpath=//*[@data-offer-code='{code}']` | Also on /offers. |
 

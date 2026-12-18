@@ -22,6 +22,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.19 | Phase 9 (D37): §4 screen 0 adds the team's monthly picks and the services walk-through; the assistant gets its character, Lumi. |
 | 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
 | 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |
 | 0.16 | Phase 9 (D37): §5 seat types also have a colour, with ratios in §3.1; SOLD is dark with a light ✕; aisles come from empty columns. |
@@ -229,7 +230,9 @@ visitor switch between several movies):
 7 s with a pause button and shows the month's films, single films, the cinema's
 event and the current offer; each film keeps at most five showtimes, the full day
 is on its own page. Rails can be dragged and drift slowly. An offers section and a
-page `/offers` follow. As built: `DESIGN.md`, "Home hero", "Offers".
+page `/offers` follow, then the team's five picks of the month (its opinion, never a
+sales count) and the services at the cinema. As built: `DESIGN.md`, "Home hero",
+"Offers", "Monthly picks", "Services at the cinema".
 
 ### 1. Movie catalogue (UC01)
 

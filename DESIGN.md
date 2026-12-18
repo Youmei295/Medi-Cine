@@ -90,7 +90,7 @@ components:
 
 # Design System: MEDI-CINE Customer Web App
 
-> Status: v0.6, 18/12/2026 (Phase 9: Christmas layer, self-changing hero, offers, projector sign-in, D37, D38). Written from the shipped code in
+> Status: v0.7, 18/12/2026 (Phase 9: Christmas layer, self-changing hero, offers, projector sign-in, monthly picks, services, Lumi; D37, D38). Written from the shipped code in
 > `src/frontend/` (tokens: `src/index.css` `@theme`), not from intentions.
 > Rules and their sources: `docs/analysis and design/UI_Design_Brief.md`.
 > Product context: `PRODUCT.md`. Home = the Taste Skill variant with the
@@ -543,6 +543,32 @@ One file, `content/campaigns.ts`, feeds the hero, the pop-up, Home and `/offers`
 Every code exists in the database (`sql/seed/009_december_offers.sql`) and the
 server alone decides whether it applies (D4). A card says what the code gives, its
 dates and its conditions; an offer disappears by itself after its last day.
+
+### Monthly picks (D37)
+
+`pages/home/MonthlyPicks.tsx`, list in `content/picks.ts`. Five films in the team's own
+order, and the page says so: no sales or view count exists, so none is implied. An
+outlined digit (`seat-line`) stands behind each poster and fills with `lamp` from the
+bottom under the pointer or focus. Swipe row below 1024 px. The section leaves by
+itself after the month, or with fewer than three of its films on release.
+
+### Services at the cinema (D37)
+
+`pages/home/Services.tsx`, texts in `content/services.ts`, address `/#dich-vu`; "Bắp
+nước" in the header and menu goes to `/#bap-nuoc`. From 1024 px the section stands
+still while the page scrolls: the list opens one item at a time, a `lamp` line shows how
+far it is, the next picture wipes in from below (picture 1.1 s, text 650 ms). Each title
+is a button that scrolls there; folded text is `inert`. Below 1024 px, on low screens and
+with reduced motion it is a plain grid with everything visible. Snacks are information
+only ("chưa bán kèm").
+
+### Lumi, the assistant (D37)
+
+The capsule usher (`components/assistant/Lumi.tsx`) is the button of the assistant and
+stands in its panel. It has no face: the glass shows the mood. Reel = at rest, small
+screen = searching, popcorn = films found, snow = nothing found, rain = error. The same
+thing is always said in words too. It greets once per tab (7 s, from 640 px) and leans
+over on hover. 56 px wide on phones, 84 px with the label "Gợi ý phim" from 640 px.
 
 ### Admin and staff workspace (Phases 2–5)
 
