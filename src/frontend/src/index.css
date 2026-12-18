@@ -22,6 +22,12 @@
   --color-berry: #d8364c; /* logo ribbon, seasonal red (white text on it 4.61:1; 3.86:1 on house, 3.10:1 on wall) */
   --color-berry-deep: #8f1429; /* shade side of a berry shape */
   --color-pine: #134a42; /* seasonal green surface (screen text on it 8.50:1) */
+  /* Seat type fills (D37). Screen text on them >= 4.8:1; against wall they reach only
+     2.1 to 2.5:1, so a seat always carries its lighter outline (>= 5:1). Shape and mark still tell the type. */
+  --color-seat-regular: #2c6468;
+  --color-seat-vip: #3d689c;
+  --color-seat-couple: #95405a;
+
   --color-snow: #f4f8f8; /* snow, fur trim, film holes */
 
   /* Type — Be Vietnam Pro (display, D36) + Commissioner (text/UI) */

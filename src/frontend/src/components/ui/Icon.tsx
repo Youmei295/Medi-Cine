@@ -16,6 +16,8 @@ export type IconName =
   | 'seat'
   | 'money'
   | 'chart'
+  | 'clock'
+  | 'close'
 
 const PATHS: Record<IconName, string> = {
   overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -30,6 +32,8 @@ const PATHS: Record<IconName, string> = {
   seat: 'M6.5 11V6.5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2V11M4.5 11h15v4.5h-15zM6.5 15.5V19M17.5 15.5V19',
   money: 'M3.5 7h17v10h-17zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM6.5 10v4M17.5 10v4',
   chart: 'M4 20h16M7 16.5V11M12 16.5V6M17 16.5v-8',
+  clock: 'M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17ZM12 7.5V12l3 2',
+  close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
 }
 
 export function Icon({ name, className = 'size-5' }: { name: IconName; className?: string }) {
