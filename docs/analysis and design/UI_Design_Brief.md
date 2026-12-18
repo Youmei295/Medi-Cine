@@ -24,6 +24,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 |---|---|
 | 0.20 | §9: the limit on borrowing from other cinemas is lifted, this is a local course demo (D39). Final Lumi, garland and couple-seat pictures. |
 | 0.21 | Offers, event and pop-up show real photographs of their own subject; the pop-up sets its discount very large (user, 19/12/2026). |
+| 0.22 | Replaces 0.21 for the pictures: offers, event and pop-up share one rendered set with a bulb-lit sign and no people; every slide in the hero's list has a small picture (user, 19/12/2026). |
 | 0.19 | Phase 9 (D37): §4 screen 0 adds the team's monthly picks and the services walk-through; the assistant gets its character, Lumi. |
 | 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
 | 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |
