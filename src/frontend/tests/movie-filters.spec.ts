@@ -67,9 +67,11 @@ test('rating excludes unrated, format multi-select, sorting and mobile layout', 
   await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Alpha')
   await page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
   await page.getByLabel('Sắp xếp', { exact: true }).selectOption('az')
-  expect(await page.locator('[data-movie-title]').evaluateAll((els) => els.map((el) => el.getAttribute('data-movie-title')))).toEqual(['Alpha', 'Bravo', 'Delta', 'Đường về'])
+  // Sorting re-renders after the URL changes, so poll the order instead of reading it once.
+  const titles = () => page.locator('[data-movie-title]').evaluateAll((els) => els.map((el) => el.getAttribute('data-movie-title')))
+  await expect.poll(titles).toEqual(['Alpha', 'Bravo', 'Delta', 'Đường về'])
   await page.getByLabel('Sắp xếp', { exact: true }).selectOption('rating')
-  expect(await page.locator('[data-movie-title]').evaluateAll((els) => els.map((el) => el.getAttribute('data-movie-title')))).toEqual(['Alpha', 'Delta', 'Bravo', 'Đường về'])
+  await expect.poll(titles).toEqual(['Alpha', 'Delta', 'Bravo', 'Đường về'])
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: 'test-results/movie-filters-mobile.png', fullPage: true })
   await page.setViewportSize({ width: 1440, height: 1000 })
