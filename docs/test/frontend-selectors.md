@@ -253,7 +253,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Chọn ảnh mã QR từ thiết bị | `id=staff-qr-file; name=qrImage` | File input for Upload File in Katalon. |
 | Bật camera quét mã | `id=staff-start-camera` | Requires a selected showtime. |
 | Xem lịch sử phiên | `id=staff-history-toggle` |  |
-| Đăng xuất | `id=workspace-logout` |  |
+| Đăng xuất | `id=workspace-logout` | Open the account menu with `css=button[popovertarget="workspace-account"]` first. On narrow admin screens, open “Mở điều hướng” first. |
 
 ### Staff camera running
 
