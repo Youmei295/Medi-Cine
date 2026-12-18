@@ -85,7 +85,7 @@ export default function AdminLayout() {
 
   return (
     <div className={`min-h-screen text-screen ${staffOnly ? '' : 'lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
-      <SkyBackdrop />
+      <SkyBackdrop snow={0.35} />
       <a
         href="#admin-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-lamp focus:px-4 focus:py-2 focus:text-house"

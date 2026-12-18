@@ -136,3 +136,42 @@
     transform: translateY(32px) scale(0.95) rotate(-1.2deg);
   }
 }
+
+/* Sleigh ride: reindeer and sleigh are drawn pictures, moved by components/season/sleigh.ts. */
+@utility sleigh-ride {
+  position: absolute;
+  inset: 0;
+  & > canvas {
+    position: absolute;
+    inset: 0;
+  }
+}
+@utility sleigh-car {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  background-repeat: no-repeat;
+}
+@utility sleigh-sled {
+  background-image: url(/art/sleigh.webp);
+  background-size: 230px 160px;
+}
+/* Four gallop pictures side by side. */
+@utility sleigh-deer {
+  background-image: url(/art/deer.webp);
+  background-size: 680px 150px;
+}
+/* The one in front has a glowing nose. */
+@utility sleigh-lead {
+  &::after {
+    content: '';
+    position: absolute;
+    left: 129px;
+    top: 34px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #ff5a48 0 20%, rgb(255 60 50 / 0.5) 26%, transparent 70%);
+  }
+}

@@ -19,7 +19,7 @@ export default function RootLayout() {
 
   return (
     <div className={`flex min-h-dvh flex-col ${isChristmasSeason() ? '[--header-h:6rem] sm:[--header-h:7rem]' : '[--header-h:4.5rem]'}`}>
-      <SkyBackdrop />
+      <SkyBackdrop snow={booking ? 0.45 : 1} />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-lamp focus:px-4 focus:py-2 focus:text-house">
         Bỏ qua điều hướng
       </a>

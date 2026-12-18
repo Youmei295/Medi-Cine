@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import MovieRail from '../components/movie/MovieRail'
 import PosterTile from '../components/movie/PosterTile'
@@ -26,6 +26,8 @@ export default function HomePage() {
   usePageTitle(state.status === 'error' ? 'Không tải được lịch chiếu' : 'Đặt vé xem phim')
   const data = state.status === 'ready' ? state.data : null
   const [stopped, setStopped] = useState(false)
+  const [settled, setSettled] = useState(false)
+  const onSettled = useCallback(() => setSettled(true), [])
   const [enter] = useState(() => !heroHasEntered)
   useEffect(() => {
     if (data) heroHasEntered = true
@@ -40,7 +42,7 @@ export default function HomePage() {
       ) : data.showing.length === 0 ? (
         <NoShowtimes />
       ) : (
-        <HomeHero data={data} enter={enter} stopped={stopped} onStopped={setStopped} />
+        <HomeHero data={data} enter={enter} stopped={stopped} onStopped={setStopped} onSettled={onSettled} />
       )}
 
       <div className={`${WRAP} space-y-16 py-16 sm:space-y-24 sm:py-24`}>
@@ -81,7 +83,7 @@ export default function HomePage() {
         )}
         <OffersSection />
       </div>
-      <OfferPopup />
+      <OfferPopup ready={settled || data?.showing.length === 0} />
     </>
   )
 }

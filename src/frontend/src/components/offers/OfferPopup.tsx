@@ -21,17 +21,18 @@ function mayOpen(): boolean {
 }
 
 /**
- * The current offer as a printed coupon, shown once per session when Home opens (D37).
+ * The current offer as a printed coupon, shown once per session when Home opens (D37), after
+ * Santa has landed (`ready`).
  * A native modal dialog: focus moves in, Esc and the backdrop close it, focus goes back.
  */
-export function OfferPopup() {
+export function OfferPopup({ ready }: { ready: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const navigate = useNavigate()
   const [offer] = useState(() => popupOffer())
 
   useEffect(() => {
-    if (!offer || !mayOpen()) return
+    if (!offer || !ready || !mayOpen()) return
     const timer = window.setTimeout(() => {
       // Never on top of something the customer has already opened.
       if (!ref.current || document.querySelector('dialog[open]')) return
@@ -44,7 +45,7 @@ export function OfferPopup() {
       titleRef.current?.focus() // the offer is read out first, not "Đóng"
     }, DELAY_MS)
     return () => window.clearTimeout(timer)
-  }, [offer])
+  }, [offer, ready])
 
   if (!offer?.popup) return null
   const close = () => ref.current?.close()

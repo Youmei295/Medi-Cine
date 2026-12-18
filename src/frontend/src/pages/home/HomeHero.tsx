@@ -4,6 +4,9 @@ import AgeBadge from '../../components/movie/AgeBadge'
 import MoviePoster from '../../components/movie/MoviePoster'
 import { Icon, LinkButton, type IconName } from '../../components/ui'
 import { dateKey, formatDuration, formatReleaseDate, formatTime, formatWeekdayDay } from '../../lib/format'
+import { bells } from '../../components/season/bells'
+import { HeroSleigh } from '../../components/season/HeroSleigh'
+import { Snow } from '../../components/season/Snow'
 import { isChristmasSeason } from '../../lib/season'
 import { heroSlides, type HeroSlide } from './heroSlides'
 import { HERO_HEIGHT, HERO_WRAP } from './layout'
@@ -13,6 +16,8 @@ import type { HomeData } from './useHomeData'
 const SLOTS = 5
 /** How long a switch may wait for its picture before going ahead without it. */
 const DECODE_LIMIT_MS = 1500
+/** The small buttons under the list of slides; they do nothing with reduced motion, so they go away. */
+const CONTROL = 'inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-control bg-house/80 px-3 text-caption hover:bg-raised motion-reduce:hidden lg:min-h-10'
 const TILT = [-2.2, 1.4, -0.8, 2.4, 1.7, -1.6, 2.1, -1.2]
 
 interface Layer {
@@ -27,6 +32,8 @@ interface Props {
   enter: boolean
   stopped: boolean
   onStopped: (stopped: boolean) => void
+  /** The sleigh stands on the snow; nothing else should wait for it any longer. */
+  onSettled: () => void
 }
 
 /**
@@ -34,7 +41,7 @@ interface Props {
  * the pointer or keyboard focus is on it, "Dừng tự chuyển" stops it for good (WCAG 2.2.2),
  * and with reduced motion it only changes when asked.
  */
-export function HomeHero({ data, enter, stopped, onStopped }: Props) {
+export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) {
   const slides = useMemo(() => heroSlides(data), [data])
   // swap = number of switches so far; 0 means the page-load entrance still owns the hero.
   const [view, setView] = useState({ index: 0, swap: 0 })
@@ -42,6 +49,11 @@ export function HomeHero({ data, enter, stopped, onStopped }: Props) {
   const latest = useRef(0)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const season = isChristmasSeason()
+  const [ringing, setRinging] = useState(bells.on)
+
+  useEffect(() => {
+    if (!season) onSettled()
+  }, [season, onSettled])
 
   // Warm the cache, so a switch rarely waits on the network.
   useEffect(() => {
@@ -120,10 +132,16 @@ export function HomeHero({ data, enter, stopped, onStopped }: Props) {
           </div>
         ))}
       </div>
-      {season && <div aria-hidden="true" className="hero-ridge pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-26 lg:h-37.5" />}
+      {season && (
+        <>
+          <Snow className="-z-10" />
+          <div aria-hidden="true" className="hero-ridge pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-26 lg:h-37.5" />
+          <HeroSleigh fly={enter} onLand={onSettled} />
+        </>
+      )}
 
       <div
-        className={`hero-zone ${HERO_WRAP} grid grid-cols-[minmax(0,1fr)] content-end gap-6 pt-10 max-lg:pb-16 lg:content-center lg:items-center lg:pt-0 ${season ? 'lg:pb-28' : 'lg:pb-10'} ${
+        className={`hero-zone ${HERO_WRAP} grid grid-cols-[minmax(0,1fr)] content-end gap-6 pt-10 lg:content-center lg:items-center lg:pt-0 ${season ? 'pb-28' : 'pb-10'} ${
           hot ? 'lg:grid-cols-[minmax(0,1fr)_4rem] lg:gap-8' : 'lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:gap-14'
         }`}
       >
@@ -158,13 +176,26 @@ export function HomeHero({ data, enter, stopped, onStopped }: Props) {
                 )
               })}
             </ul>
+            {season && (
+              <button
+                type="button"
+                id="hero-bells"
+                aria-pressed={ringing}
+                aria-label="Tiếng chuông xe tuần lộc"
+                onClick={() => setRinging(bells.toggle())}
+                className={`${CONTROL} ${hot ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
+              >
+                <Icon name={ringing ? 'bell' : 'bell-off'} className="size-4.5" />
+                <span aria-hidden="true" className={`max-lg:hidden ${hot ? 'lg:hidden' : ''}`}>{ringing ? 'Tắt tiếng chuông' : 'Bật tiếng chuông'}</span>
+              </button>
+            )}
             <button
               type="button"
               id="hero-stop"
               aria-pressed={stopped}
               aria-label="Dừng tự chuyển"
               onClick={() => onStopped(!stopped)}
-              className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-control bg-house/80 px-3 text-caption hover:bg-raised motion-reduce:hidden lg:mt-1 ${hot ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
+              className={`${CONTROL} ${hot ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
             >
               <Icon name={stopped ? 'play' : 'pause'} className="size-4.5" />
               <span aria-hidden="true" className={`max-lg:hidden ${hot ? 'lg:hidden' : ''}`}>{stopped ? 'Chạy tự chuyển' : 'Dừng tự chuyển'}</span>

@@ -45,7 +45,7 @@
 }
 /* Moonlit snow at the foot of the hero. */
 @utility hero-ridge {
-  background: url(/art/ridge.webp) -620px 0 / auto 100% repeat-x;
+  background: url(/art/ridge.webp) var(--ridge-x, -620px) 0 / auto 100% repeat-x;
   mask: linear-gradient(#000 52%, transparent);
 }
 

@@ -16,6 +16,7 @@ const TEAM = [
 /** Pictures that are not the team's own; their licences ask for the author's name and a link. */
 const CREDITS = [
   { what: 'Ánh đèn ở trang chủ', by: 'Susanne Nilsson', licence: 'CC BY-SA 2.0', url: 'https://commons.wikimedia.org/wiki/File:Christmas_bokeh_(23448153092).jpg' },
+  { what: 'Tiếng chuông xe trượt tuyết', by: 'The Midnite Wolf', licence: 'CC0', url: 'https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav' },
   { what: 'Dải Ngân Hà', by: 'ESO/S. Brunier', licence: 'CC BY 4.0', url: 'https://www.eso.org/public/images/eso0932a/' },
   { what: 'Tinh vân ở menu', by: 'NASA, ESA, CSA, STScI', licence: 'CC BY 4.0', url: 'https://esawebb.org/images/weic2205a/' },
 ]
@@ -108,7 +109,7 @@ export function SiteFooter() {
         <p>Đồ án môn học, không kinh doanh. Tên phim, áp phích và hình ảnh phim thuộc về nhà phát hành.</p>
         <details className="mt-1">
           <summary className="inline-flex min-h-11 cursor-pointer items-center underline decoration-seat-line underline-offset-4 hover:text-screen sm:min-h-8">
-            Nguồn ảnh trang trí
+            Nguồn ảnh và âm thanh trang trí
           </summary>
           <ul className="space-y-1 pb-2">
             {CREDITS.map((credit) => (
@@ -117,7 +118,7 @@ export function SiteFooter() {
                 <a href={credit.url} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-screen">
                   {credit.licence}
                 </a>
-                , đã chỉnh màu và cắt.
+                , đã cắt và chỉnh.
               </li>
             ))}
           </ul>
