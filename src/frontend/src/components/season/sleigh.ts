@@ -185,7 +185,8 @@ export interface RideOptions {
 }
 
 export interface Ride {
-  fly: () => void
+  /** `quiet`: without bells, for a ride nobody asked for. */
+  fly: (quiet?: boolean) => void
   /** A short trot on the spot, with bells. */
   nudge: () => void
   /** Where the sleigh stands, relative to the host; null while it flies. */
@@ -223,6 +224,7 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
   let gait = 0
   let flying = false
   let trotLeft = 0
+  let silent = false
   let bell = 0
   let nextGift = 0
   const gifts: Gift[] = []
@@ -425,7 +427,7 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
     bell += dt * 4.3
     if (bell < 1) return
     bell %= 1
-    bells.trot(level)
+    if (!silent) bells.trot(level)
   }
 
   function advance(dt: number) {
@@ -450,7 +452,7 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
       }
     }
     ring(dt)
-    bells.place(0.9 * Math.min(1, left / 200 + 0.35), (cars[0].x / width) * 2 - 1)
+    if (!silent) bells.place(0.9 * Math.min(1, left / 200 + 0.35), (cars[0].x / width) * 2 - 1)
     const share = distance / path.total
     nextGift -= dt
     if (share > options.gifts[0] && share < options.gifts[1] && nextGift <= 0 && gifts.length < maxGifts) {
@@ -463,7 +465,7 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
   function land() {
     flying = false
     distance = path.total
-    bells.shake(1, LAST_SHAKE)
+    if (!silent) bells.shake(1, LAST_SHAKE)
     window.setTimeout(() => !flying && bells.place(0, 0), 1100)
     options.onLand?.()
   }
@@ -516,7 +518,7 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
   document.addEventListener('visibilitychange', visibility)
 
   return {
-    fly() {
+    fly(quiet = false) {
       if (still) {
         options.onLand?.()
         return
@@ -527,11 +529,13 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
       trotLeft = 0
       bell = 0.6
       nextGift = 0
-      bells.ready()
+      silent = quiet
+      if (!quiet) bells.ready()
       run()
     },
     nudge() {
       if (still || flying) return
+      silent = false
       trotLeft = 1.8
       bells.ready()
       bells.place(0.7, 0.4)
