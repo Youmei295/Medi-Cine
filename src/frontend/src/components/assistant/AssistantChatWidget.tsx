@@ -62,7 +62,7 @@ function moodOf(messages: ChatMessage[], loading: boolean): LumiMood {
   if (loading) return 'think'
   const last = messages.at(-1)
   if (last?.role !== 'assistant') return 'idle'
-  if (last.error) return 'sad'
+  if (last.error) return 'oops'
   return last.recommendations.length > 0 ? 'happy' : 'calm'
 }
 
@@ -397,7 +397,7 @@ export default function AssistantChatWidget() {
           className="animate-panel-in fixed inset-x-3 bottom-20 flex max-h-[min(36rem,calc(100svh-6.5rem))] flex-col overflow-hidden rounded-panel border border-seat-line bg-wall shadow-float inset-shadow-edge sm:inset-x-auto sm:right-6 sm:bottom-21 sm:max-h-[min(36rem,calc(100svh-7.5rem))] sm:w-[25rem]"
         >
           <header className="flex items-start justify-between gap-3 border-b border-aisle px-4 py-3.5">
-            <Lumi mood={mood} className="-my-1 w-13" />
+            <Lumi mood={mood} className="-my-2 -mr-1 -ml-3 w-22" />
             <div className="min-w-0 flex-1 self-center">
               <h2 id={headingId} className="text-step-0 font-bold text-screen">
                 Trợ lý gợi ý phim
@@ -699,12 +699,12 @@ export default function AssistantChatWidget() {
         ) : (
           <>
             {hello && (
-              <span aria-hidden="true" className="lumi-hello pointer-events-none absolute right-full bottom-10 mr-1 w-46 rounded-panel rounded-br-none bg-screen px-3.5 py-2.5 text-left text-caption font-semibold text-house shadow-float max-sm:hidden">
+              <span aria-hidden="true" className="lumi-hello pointer-events-none absolute right-full bottom-16 mr-3 w-46 rounded-panel rounded-br-none bg-screen px-3.5 py-2.5 text-left text-caption font-semibold text-house shadow-float max-sm:hidden">
                 Bạn muốn xem phim thế nào? Kể Lumi nghe.
               </span>
             )}
-            <Lumi mood={mood} className="lumi-lean w-14 sm:w-21" />
-            <span className="-mt-2 hidden rounded-full bg-lamp px-3 py-1 text-caption text-house sm:block">Gợi ý phim</span>
+            <Lumi mood={hello ? 'wave' : mood} className="lumi-lean -mx-4 w-22 sm:-mx-6 sm:w-33" />
+            <span className="-mt-1 hidden rounded-full bg-lamp px-3 py-1 text-caption text-house sm:block">Gợi ý phim</span>
           </>
         )}
       </button>

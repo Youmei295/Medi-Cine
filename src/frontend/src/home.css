@@ -91,7 +91,12 @@
 
 /* Lumi, the assistant's usher (F9-13). It leans over to listen; the greeting comes once and leaves. */
 @utility lumi-mood {
-  animation: enter-opacity 300ms both;
+  animation: enter-opacity 200ms both;
+}
+/* The resting frame leaves once the new one covers it, or its other arm would show through. */
+@utility lumi-rest {
+  opacity: 0;
+  transition: opacity 120ms 100ms;
 }
 @utility lumi-lean {
   filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.45));

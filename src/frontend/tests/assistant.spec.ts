@@ -25,7 +25,7 @@ test('Lumi opens the assistant and shows how the search is going', async ({ page
   let release = () => {}
   await open(page, () => new Promise((resolve) => { release = () => resolve(reply) }))
   const toggle = page.getByRole('button', { name: 'Mở trợ lý gợi ý phim' })
-  await expect(toggle.locator('[data-lumi="idle"]')).toBeVisible()
+  await expect(toggle.locator('[data-lumi="wave"]')).toBeVisible()
   await toggle.click()
   const lumi = page.getByRole('dialog', { name: 'Trợ lý gợi ý phim' }).locator('[data-lumi]')
   await expect(lumi).toHaveAttribute('data-lumi', 'idle')
@@ -39,7 +39,7 @@ test('Lumi opens the assistant and shows how the search is going', async ({ page
   }
   await turn('Phim hài', { json: { message: 'Có một phim hợp với bạn.', recommendations: [{ movieId: 'm', showtimeId: null, reason: 'Vui.' }] } }, 'happy')
   await turn('Phim câm', { json: { message: 'Chưa thấy phim nào.', recommendations: [] } }, 'calm')
-  await turn('Phim gì', apiError(503, 'AI_UNAVAILABLE', 'Down'), 'sad')
+  await turn('Phim gì', apiError(503, 'AI_UNAVAILABLE', 'Down'), 'oops')
   await page.keyboard.press('Escape')
   await expect(toggle).toBeFocused()
 })
