@@ -20,6 +20,13 @@ export type IconName =
   | 'close'
   | 'screen'
   | 'play'
+  | 'menu'
+  | 'arrow'
+  | 'user'
+  | 'github'
+  | 'pause'
+  | 'bell'
+  | 'bell-off'
 
 const PATHS: Record<IconName, string> = {
   overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
@@ -38,6 +45,13 @@ const PATHS: Record<IconName, string> = {
   close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
   screen: 'M3.5 5.5h17v10.5h-17zM8.5 19.5h7M12 16v3.5',
   play: 'M8 5.5v13l10.5-6.5z',
+  menu: 'M4 7h16M4 12h16M4 17h10',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  user: 'M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM5.5 20v-1a6.5 6.5 0 0 1 13 0v1',
+  github: 'M9 19c-4 1.3-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21',
+  pause: 'M8.5 5.5v13M15.5 5.5v13',
+  bell: 'M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21.5h4',
+  'bell-off': 'M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21.5h4M4 4l16 16',
 }
 
 export function Icon({ name, className = 'size-5' }: { name: IconName; className?: string }) {

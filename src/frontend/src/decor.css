@@ -1,0 +1,138 @@
+/* Decorative layer (D37): sky, garland, side menu and the red button sweep.
+   Nothing here carries information; every animation stands still with reduced motion. */
+
+/* Primary button whose seasonal red sweeps in from the left. White on it is >= 4.6:1. */
+@utility sweep {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition: color 300ms;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(100deg, var(--color-berry), var(--color-berry-deep));
+    transform: translateX(-112%) skewX(-14deg);
+    transition: transform 420ms var(--ease-enter);
+  }
+  @media (hover: hover) {
+    &:hover {
+      color: white;
+    }
+    &:hover::before {
+      transform: scaleX(1.02);
+    }
+  }
+}
+
+/* The sky drifts a little slower than the page (scroll-driven, so it costs nothing at rest). */
+@utility sky-drift {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: sky-drift linear both;
+    animation-timeline: scroll(root);
+  }
+}
+@keyframes sky-drift {
+  to {
+    translate: -3% -7%;
+  }
+}
+
+/* Lights in the garland: opacity and scale only. */
+@utility garland-glow {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin-left: -13px;
+  margin-top: -13px;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  opacity: 0.6;
+  background: radial-gradient(circle, #fff 0 7%, var(--glow) 16%, color-mix(in srgb, var(--glow) 45%, transparent) 38%, transparent 70%);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: garland-glow 2.8s var(--ease-in-out) infinite;
+  }
+}
+@keyframes garland-glow {
+  0%,
+  100% {
+    opacity: 0.2;
+    scale: 0.75;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.12;
+  }
+}
+
+/* Side menu: a modal dialog that slides from the left edge, both ways. */
+@utility side-menu {
+  translate: -102% 0;
+  transition:
+    translate 260ms var(--ease-enter),
+    overlay 260ms allow-discrete,
+    display 260ms allow-discrete;
+  &[open] {
+    translate: 0 0;
+    @starting-style {
+      translate: -102% 0;
+    }
+  }
+  &::backdrop {
+    background: rgb(2 8 10 / 0.55);
+    backdrop-filter: blur(5px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* Lower half of a printed offer: two notches and a perforation along its top edge. */
+@utility ticket-stub {
+  position: relative;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  background:
+    radial-gradient(circle 9px at 0 0, transparent 97%, #17383b) 0 0 / 51% 100% no-repeat,
+    radial-gradient(circle 9px at 100% 0, transparent 97%, #17383b) 100% 0 / 51% 100% no-repeat;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -1px 16px auto;
+    border-top: 2px dashed rgb(228 238 236 / 0.4);
+  }
+}
+
+/* The pop-up coupon: a notch at each end of the fold between picture and code (from 640 px). */
+@utility coupon {
+  overflow: hidden;
+  background: #17383b;
+  @media (width >= 40rem) {
+    mask:
+      radial-gradient(circle 13px at 48.5% 0, transparent 97%, #000) 0 0 / 100% 51% no-repeat,
+      radial-gradient(circle 13px at 48.5% 100%, transparent 97%, #000) 0 100% / 100% 51% no-repeat;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 22px auto 22px 48.5%;
+      border-left: 3px dotted #17383b;
+      translate: -3px 0;
+    }
+  }
+}
+@utility offer-popup {
+  &::backdrop {
+    background: rgb(3 8 9 / 0.78);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &[open] {
+      animation: coupon-in 420ms var(--ease-enter);
+    }
+  }
+}
+@keyframes coupon-in {
+  from {
+    opacity: 0;
+    transform: translateY(32px) scale(0.95) rotate(-1.2deg);
+  }
+}

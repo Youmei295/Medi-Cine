@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './decor.css';
 
 /* Design tokens from docs/analysis and design/UI_Design_Brief.md (§3).
    Every screen, Home included (D20), uses only these values.

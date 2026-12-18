@@ -1,6 +1,9 @@
 import { Suspense, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { AmbientGlow, Button, Icon, Logo, type IconName } from '../components/ui'
+import { Button, Icon, Logo, type IconName } from '../components/ui'
+import { Garland } from '../components/layout/Garland'
+import { SkyBackdrop } from '../components/layout/SkyBackdrop'
+import { isChristmasSeason } from '../lib/season'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
 import { useSession } from '../lib/session'
 import type { Role } from '../types/api'
@@ -65,6 +68,7 @@ export default function AdminLayout() {
   const role: Role = session?.user.role ?? 'STAFF'
   const staffOnly = role === 'STAFF'
   const groups = NAV_GROUPS.filter((group) => group.roles.includes(role))
+  const season = isChristmasSeason()
   const area = pathname.startsWith('/admin') ? 'Quản trị hệ thống' : 'Tác nghiệp tại rạp'
 
   const [signingOut, setSigningOut] = useState(false)
@@ -80,7 +84,8 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className={`min-h-screen bg-house text-screen ${staffOnly ? '' : 'lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
+    <div className={`min-h-screen text-screen ${staffOnly ? '' : 'lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]'}`}>
+      <SkyBackdrop />
       <a
         href="#admin-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-lamp focus:px-4 focus:py-2 focus:text-house"
@@ -88,7 +93,8 @@ export default function AdminLayout() {
         Bỏ qua điều hướng
       </a>
 
-      {!staffOnly && <aside className="border-b border-aisle bg-wall lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r">
+      {!staffOnly && <aside className={`relative border-b border-aisle bg-wall lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-b-0 lg:border-r ${season ? 'pt-10' : ''}`}>
+        {season && <Garland />}
         <div className="flex items-center gap-3 px-4 pt-3 lg:flex-col lg:items-start lg:gap-2 lg:px-5 lg:pb-2 lg:pt-6">
           <Link to={role === 'ADMIN' ? '/admin' : '/staff/check-in'} className="display-wide inline-flex items-center py-2 text-step-1 font-extrabold tracking-tight">
             <Logo markClassName="h-6 [--logo-back:var(--color-wall)]" />
@@ -130,7 +136,9 @@ export default function AdminLayout() {
       </aside>}
 
       <div className="flex min-w-0 flex-col">
-        <header className="border-b border-aisle bg-wall">
+        <header className={`relative border-b border-aisle bg-wall ${season ? (staffOnly ? 'pt-10' : 'lg:pt-10') : ''}`}>
+          {/* One garland across the top: on wide screens the header continues the sidebar's (15rem). */}
+          {season && <div className={staffOnly ? '' : 'max-lg:hidden'}><Garland offset={staffOnly ? 0 : 240} /></div>}
           <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
             {staffOnly ? (
               <Link to="/" className="display-wide text-step-1 font-extrabold tracking-tight"><Logo markClassName="h-6 [--logo-back:var(--color-wall)]" /></Link>
@@ -160,7 +168,6 @@ export default function AdminLayout() {
 
         {/* tabIndex -1: focus lands here after a page change; no ring on the whole area. */}
         <main id="admin-main" ref={mainRef} tabIndex={-1} className={`relative isolate min-w-0 flex-1 px-4 focus:outline-none sm:px-6 ${pathname.startsWith('/staff') ? 'mx-auto w-full max-w-[90rem] py-4' : 'py-6 lg:py-8'}`}>
-          <AmbientGlow className="h-[22rem]" />
           <Suspense fallback={<div aria-busy="true" aria-label="Đang tải trang" className="min-h-[50vh]" />}>
             <Outlet />
           </Suspense>
