@@ -10,6 +10,7 @@ const sleighInSight = (page: Page) => page.locator('.sleigh-sled').evaluate((sle
 })
 
 test('the star sends Santa out: pulled, tapped or with the keyboard', async ({ page }) => {
+  test.slow() // Waits for three whole rides across the sky.
   const clean = watchConsole(page)
   await mockApi(page, null, () => undefined)
   await page.goto('/login')
