@@ -17,6 +17,7 @@ const TEAM = [
 const CREDITS = [
   { what: 'Ánh đèn ở trang chủ', by: 'Susanne Nilsson', licence: 'CC BY-SA 2.0', url: 'https://commons.wikimedia.org/wiki/File:Christmas_bokeh_(23448153092).jpg' },
   { what: 'Tiếng chuông xe trượt tuyết', by: 'The Midnite Wolf', licence: 'CC0', url: 'https://commons.wikimedia.org/wiki/File:Sleigh_bells.wav' },
+  { what: 'Ảnh ưu đãi và sự kiện', by: 'nhiều tác giả', licence: 'Pexels', url: 'https://www.pexels.com/license/' },
   { what: 'Phòng chiếu ở mục dịch vụ', by: 'Razgrad', licence: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:RZ_Century_Cinema_lobby_2019-09.jpg' },
   { what: 'Ghế đôi ở mục dịch vụ', by: 'GSC Furniture', licence: 'bài trên Tinh tế', url: 'https://tinhte.vn/thread/ghe-doi-rap-chieu-phim-cgv-lotte-beta-duoc-yeu-thich-nhat.3958610/' },
   { what: 'Máy bắp rang', by: 'MatthewHoobin', licence: 'CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Popcorn_machine_inside_Sun-Ray_Cinema_in_Tampa,_Florida,_US,_on_24_August_2026.jpg' },

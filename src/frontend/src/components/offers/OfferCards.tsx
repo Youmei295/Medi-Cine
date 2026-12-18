@@ -14,7 +14,7 @@ export function OfferCard({ offer, headingLevel = 3, detailed = false }: { offer
           width={900}
           height={675}
           loading="lazy"
-          className="size-full object-cover object-[50%_78%] transition-transform duration-500 ease-(--ease-enter) motion-safe:group-hover:scale-105"
+          className="size-full object-cover object-[50%_45%] transition-transform duration-500 ease-(--ease-enter) motion-safe:group-hover:scale-105"
         />
         <div aria-hidden="true" className="absolute inset-0 bg-linear-to-r from-house/80 to-transparent to-70%" />
         <p className="absolute bottom-4 left-4.5 text-white">
@@ -47,7 +47,7 @@ export function OfferCard({ offer, headingLevel = 3, detailed = false }: { offer
 export function EventCard({ event, headingLevel = 3, wide = false }: { event: CinemaEvent; headingLevel?: 2 | 3; wide?: boolean }) {
   const Heading = `h${headingLevel}` as const
   return (
-    <article id={event.id} className="group relative isolate flex h-full min-h-96 items-end overflow-hidden rounded-panel bg-wall">
+    <article id={event.id} className="group relative isolate flex h-full min-h-120 items-end lg:min-h-96 overflow-hidden rounded-panel bg-wall">
       <img
         src={event.image}
         alt=""
@@ -56,9 +56,9 @@ export function EventCard({ event, headingLevel = 3, wide = false }: { event: Ci
         loading="lazy"
         className="absolute inset-0 -z-20 size-full object-cover object-[70%_20%] transition-transform duration-700 ease-(--ease-enter) motion-safe:group-hover:scale-[1.03]"
       />
-      <div aria-hidden="true" className={`absolute inset-0 -z-10 bg-linear-to-t from-house/95 from-10% via-house/60 via-45% to-transparent to-75% ${wide ? 'lg:bg-linear-to-r lg:from-house/90 lg:via-house/40 lg:to-60%' : ''}`} />
+      <div aria-hidden="true" className={`absolute inset-0 -z-10 bg-linear-to-t from-house/95 from-10% via-house/78 via-50% to-transparent to-80% ${wide ? 'lg:bg-linear-to-r lg:from-house/90 lg:via-house/40 lg:to-60%' : ''}`} />
       <div className="p-6 sm:p-7">
-        <p className="font-semibold text-sky">{event.period}</p>
+        <p className="font-semibold text-screen">{event.period}</p>
         <Heading className="display-wide mt-1.5 text-step-3 font-extrabold">{event.title}</Heading>
         <p className="mt-2 max-w-[42ch] text-screen">{event.summary}</p>
         <LinkButton to={event.link.to} className="sweep mt-5">
