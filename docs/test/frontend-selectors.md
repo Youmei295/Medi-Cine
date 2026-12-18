@@ -502,9 +502,12 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Phim | `id=admin-showtimes-movie; name=movieId` |  |
 | Định dạng | `id=admin-showtimes-format; name=format` |  |
 | Trạng thái | `id=admin-showtimes-status; name=status` |  |
-| Thêm suất chiếu mới | `id=admin-showtime-create` |  |
+| Thêm suất chiếu | `id=admin-showtime-create` |  |
+| Ngày trước / Ngày tiếp theo | `aria-label=Ngày trước`, `aria-label=Ngày tiếp theo` | Vietnam calendar days. |
+| Danh sách / Timeline | `aria-label=Chế độ xem` | Timeline shows one day. |
+| Thao tác khác | `css=[data-row-action="more"]` | Details, duplicate or cancel. |
 | Sửa suất | `xpath=//*[@data-row-key='{showtime-row}']//*[@data-row-action='edit']` | Row key joins Vietnam date, time, room and film with a spaced middle dot. |
-| Huỷ suất | `xpath=//*[@data-row-key='{showtime-row}']//*[@data-row-action='cancel']` | A cancellable showtime. |
+| Huỷ suất | `xpath=//*[@data-row-key='{showtime-row}']//*[@data-row-action='cancel']` | Open the more menu first for a future showtime. |
 
 ### New showtime form
 
@@ -512,12 +515,12 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Phim chiếu | `id=admin-showtime-movie; name=movieId` |  |
+| Phim | `id=admin-showtime-movie; name=movieId` |  |
 | Phòng chiếu | `id=admin-showtime-room; name=roomId` |  |
 | Ngày chiếu | `id=admin-showtime-date; name=date` |  |
 | Giờ bắt đầu (UTC+7) | `id=admin-showtime-time; name=time` |  |
-| Khung giá vé | `id=admin-showtime-pricing; name=pricingCategory` |  |
-| Trạng thái ban đầu | `id=admin-showtime-status; name=status` | Create form. The draft edit form uses the same ID and `name=activateDraft` for its checkbox. |
+| Khung giá | `id=admin-showtime-pricing; name=pricingCategory` |  |
+| Trạng thái | `id=admin-showtime-status; name=status` | Radio buttons in the create and draft edit forms. |
 | Tạo suất chiếu / Lưu thay đổi | `id=admin-showtime-save` | Changes with the editor mode. |
 | Huỷ | `id=admin-showtime-close-form` |  |
 

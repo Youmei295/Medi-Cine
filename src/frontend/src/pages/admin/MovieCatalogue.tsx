@@ -8,7 +8,7 @@ import type { Movie, MovieDetails, MovieStatus } from '../../types/api'
 
 const PAGE_SIZE = 10
 
-function Poster({ src, large = false }: { src: string | null; large?: boolean }) {
+export function Poster({ src, large = false }: { src: string | null; large?: boolean }) {
   const [failed, setFailed] = useState(false)
   return (
     <span className={`grid aspect-[2/3] shrink-0 place-items-center overflow-hidden rounded-poster bg-aisle text-dust ${large ? 'w-24' : 'w-9'}`}>

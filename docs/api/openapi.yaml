@@ -6277,7 +6277,7 @@ paths:
       tags:
       - UC09
       summary: listAdminShowtimes
-      description: 'PROPOSED TARGET. Admin sees inactive/drafts; all lists cursor order createdAt desc,id desc.
+      description: 'PROPOSED TARGET. Admin sees inactive/drafts; cursor order startsAt asc,id asc.
         Effects: Read-only. Domain state is unchanged by the read. GET may be retried. For mutations, follow the
         operation guards and version rules in API_GUIDE.md.'
       security:
@@ -6290,7 +6290,7 @@ paths:
       x-ownership: NONE
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §9.2-9.5; PDF pp35-37
-      x-preconditions: Admin sees inactive/drafts; all lists cursor order createdAt desc,id desc.
+      x-preconditions: Admin sees inactive/drafts; cursor order startsAt asc,id asc.
       x-effects: Read-only
       x-idempotency: DOMAIN_OR_READ
       parameters:
@@ -6330,6 +6330,14 @@ paths:
           type: string
           format: date
         description: date
+      - name: windowDays
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 8
+        description: Requires date. Return intervals overlapping these Vietnam calendar days, including overnight cleaning. Without windowDays, date filters start dates only.
       - name: format
         in: query
         required: false
@@ -6357,8 +6365,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ShowtimePage'
+                $ref: '#/components/schemas/AdminShowtimePage'
               example:
+                cleaningMinutes: 15
+                serverTime: '2026-11-21T11:00:00Z'
                 items:
                 - id: shw_demo_01
                   version: 1
@@ -13332,6 +13342,37 @@ components:
       required:
       - items
       - nextCursor
+    AdminShowtimePage:
+      type: object
+      additionalProperties: false
+      properties:
+        serverTime:
+          type: string
+          format: date-time
+        cleaningMinutes:
+          description: Current cleaning setting for new or edited screenings. Null if invalid or missing.
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 180
+          - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Showtime'
+          minItems: 0
+          maxItems: 100
+        nextCursor:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 512
+          - type: 'null'
+      required:
+      - items
+      - nextCursor
+      - cleaningMinutes
+      - serverTime
     StaffShowtimePage:
       allOf:
       - $ref: '#/components/schemas/ShowtimePage'
