@@ -501,7 +501,7 @@ the customer, admin and staff apps; after the last day the app looks as before.
 - **Bells** (`season/bells.ts`): a real recording, downloaded only for the first ride.
   A button beside the hero's pause button switches them off and the choice is kept.
 - **Pop-up** (`components/offers/OfferPopup.tsx`): the current offer as a paper coupon
-  under the fir garland: the campaign's sign on one half, dates, terms and code on the other. Once per session on Home, only after Santa has landed. `?popup=off` for tests.
+  under the fir garland: the offer's picture on one half, dates, terms and code on the other. Once per session on Home, only after Santa has landed. `?popup=off` for tests.
 - **Customer only:** the sleigh, the bells, the pop-up and the sign-in scene. Admin and staff get the sky,
   garland, lights, snow and logo, nothing that flies over a table or makes a sound.
 - Promotions shown anywhere use codes that exist in the system (D4). Snacks are
@@ -543,13 +543,15 @@ One file, `content/campaigns.ts`, feeds the hero, the pop-up, Home and `/offers`
 Every code exists in the database (`sql/seed/009_december_offers.sql`) and the
 server alone decides whether it applies (D4). A card says what the code gives, its
 dates and its conditions; an offer disappears by itself after its last day.
-All campaign pictures are one set, rendered from one 3D scene: a snowy teal stage, lit trees and a
-red bulb-lit sign carrying the number people remember (10%, 30K, 40K, 2027, 24.12), with the one prop
-that tells the offers apart (couple sofa, family of popcorn buckets, fireworks). No people. Each comes
-wide (sign right, words left), upright (phones, event card), as a card strip and as a thumbnail for
-the hero's list, where every slide has a picture: a poster, the month's posters fanned out, or the
-sign. The sign is decoration (`alt=""`): the exact discount is always written as text too, and no
-text lies over the sign.
+The Christmas pair, code NOEL26 and the evening of 24 December, share one set of pictures rendered from
+one 3D scene: a snowy teal stage, lit trees and a red bulb-lit sign (10%, 24.12), no people. It is used
+in the hero, the Christmas pop-up and the event card: wide (sign right, words left), upright (phones,
+event card) and as a thumbnail. The sign is decoration (`alt=""`), the discount is always written as
+text too, and no text lies over the sign. The ticket cards and the New Year pop-up keep a real
+photograph of what the offer is about: a film by the Christmas tree, a couple on a couple seat, a
+family with popcorn, fireworks. No face or bright detail under the text.
+In the hero's list every slide has a picture: a poster, the sign, or for the month's films its number in
+neon on the same fairy lights as the slide.
 
 ### Monthly picks (D37)
 
