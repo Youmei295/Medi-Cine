@@ -106,6 +106,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Ngày chiếu | `xpath=//*[@data-showtime-day='{showtime-date}']` | Choose an available day. |
+| Khung giờ | `id=showtimes-time` | Optional filter. |
 | Suất chiếu | `xpath=//a[@data-showtime-date='{showtime-date}' and @data-showtime-time='{showtime-time}' and @data-showtime-format='{showtime-format}']` | If two rooms have the same slot, also match `data-showtime-room` where the API supplies it. Sold-out slots are display text. |
 
 ### Trailer on movie detail

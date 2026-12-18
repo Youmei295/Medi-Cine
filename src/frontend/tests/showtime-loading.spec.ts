@@ -54,6 +54,34 @@ test('a film with 140 showtimes opens with a handful of calls and the server sea
   api.expectNoUnexpectedCalls()
 })
 
+test('movie page groups slots by part of the day and names few, sold-out and early ones', async ({ page }) => {
+  const shows = schedule('2027-03-02', 1, 10).map((s, i) => (i === 2 ? { ...s, availableSeats: 9 } : s))
+  const credited = { ...movie, releaseDate: '2027-03-05', directors: ['Đạo Diễn Một'], cast: ['Diễn Viên Một', 'Diễn Viên Hai'], durationMinutes: null }
+  const answer = serve(shows)
+  const api = await mockApi(page, null, (call) => (call.path === '/movies/film' ? { json: credited } : answer(call)))
+  await page.goto('/movies/film')
+  const section = page.getByRole('region', { name: 'Lịch chiếu' })
+  await expect(section.getByRole('heading', { level: 3 })).toHaveText([/^Sáng/, /^Chiều/, /^Tối/])
+  await expect(section.locator('[data-showtime-time="11:00"]')).toContainText('Chỉ còn 9 ghế')
+  await expect(section.getByText('Hết vé', { exact: true })).toHaveCount(1)
+  await expect(section.locator('[data-showtime-time="10:00"]')).toHaveCount(0)
+  await expect(section.getByText('Suất chiếu sớm. Phim khởi chiếu chính thức ngày 05/03/2027.')).toBeVisible()
+  await expect(page.getByText('Thời lượng đang cập nhật')).toBeVisible()
+  await expect(page.getByText('Diễn Viên Một, Diễn Viên Hai')).toBeVisible()
+  await expect(page.getByText('Từ đủ 13 tuổi trở lên')).toBeVisible()
+  api.expectNoUnexpectedCalls()
+})
+
+test('a day opened from a link is in view on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApi(page, null, serve(schedule('2027-03-01', 14, 2)))
+  await page.goto('/movies/film?date=2027-03-12')
+  const day = page.locator('[data-showtime-day="2027-03-12"]')
+  await expect(day).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(async () => { const box = await day.boundingBox(); return !!box && box.x >= 0 && box.x + box.width <= 390 }).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
 test('Home reads one day only, and every page of a busy day', async ({ page }) => {
   const api = await mockApi(page, null, serve(schedule('2027-03-01', 3, 13)))
   await page.goto('/')
