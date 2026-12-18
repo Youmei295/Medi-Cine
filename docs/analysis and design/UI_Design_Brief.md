@@ -8,7 +8,7 @@ confirmation page has seven simulation presets. See the
 
 | | |
 |---|---|
-| Version | 0.15 |
+| Version | 0.17 |
 | Date | 18/12/2026 |
 | Author | Vân Hoàng Nhật (24120209), Group 04 |
 | Scope | PA4-b UI prototype: UC01 Browse Movies and View Movie Details, UC02 Select Seats, UC03 Book Movie Tickets (+ login prompt from UC06) |
@@ -22,6 +22,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |
 | 0.16 | Phase 9 (D37): §5 seat types also have a colour, with ratios in §3.1; SOLD is dark with a light ✕; aisles come from empty columns. |
 | 0.15 | Phase 9 (D37, D38): §3.1 adds `berry`, `pine`, `snow` with ratios and two exceptions to the amber rule; §8 allows a self-changing Home hero with a pause button; §9 real promotion codes. Christmas layer and logo: `DESIGN.md`. |
 | 0.14 | §13 no longer rejects pop-ups (user, 18/12/2026). |
@@ -257,19 +258,25 @@ visitor switch between several movies):
 │ └────────┘                                                            │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Lịch chiếu                                                            │
-│ [Hôm nay 20/11] [T7 21/11] [CN 22/11] [T2 23/11]   ← date strip        │
-│ 2D   [14:30 Phòng 1]  [17:00 Phòng 1]  [19:30 Phòng 1]                  │
-│ IMAX [21:45 Phòng IMAX — Hết vé]                                       │
+│  Hôm nay  Thứ 7   CN     Thứ 2   ← date strip, line under the open day  │
+│  18/12    19/12   20/12  21/12                                         │
+│ Sáng    [09:50 đến 12:22 / IMAX, Phòng 3 / Còn 96 ghế]                  │
+│ Tối     [19:55 đến 22:27 / 3D, Phòng 5 / Hết vé]  [20:20 …]             │
 └──────────────────────────────────────────────────────────────────────┘
 ```
-- Showtimes grouped by date, then format. Each time chip shows start time
-  and room; selecting one → screen 4 (or screen 3 if not logged in).
-- Sold-out showtime: chip disabled with the text "Hết vé" (not colour only).
+- Showtimes grouped by date, then part of the day: Sáng (before 12:00),
+  Chiều (12:00 to 18:00), Tối (from 18:00). Each slot shows start and end
+  time, format, room and free seats; selecting one → screen 4 (or screen 3 if
+  not logged in). Under 10 free seats: "Chỉ còn n ghế".
+- A showtime before the release date is announced as "Suất chiếu sớm".
+- Length, release date, formats and genres are pills; length and release date
+  say so when they are not announced. Directors and cast appear when known.
+- Sold-out showtime: slot disabled with the text "Hết vé" (not colour only).
 - Age rating: badge plus its meaning written out on the page, not only in a
   tooltip (tooltips do not work on touch). Example: "T18: Phim dành cho khán
   giả từ đủ 18 tuổi trở lên" (pattern seen on Cinestar, §13).
-- Format chips (2D / 3D / IMAX) carry a one-line explanation the first time
-  they appear on the page (pattern seen on Alamo Drafthouse, §13).
+- The formats of the day (2D / 3D / IMAX) are explained in one line each under
+  the slots (pattern seen on Alamo Drafthouse, §13).
 - The first date in the strip is labelled "Hôm nay".
 
 ### 3. Login / register (UC06, UC02 alt 2.2.2.1)

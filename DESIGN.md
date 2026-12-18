@@ -301,14 +301,22 @@ ring: 2 px `lamp`, 2 px offset, on every focusable element.
 
 ### Chips
 
-- **Showtime chip:** start time (tabular, bold) + format (Home) or room
-  (details page), 8 px radius, `seat-line` border, `lamp` border on hover.
+- **Showtime chip (Home):** start time (tabular, bold) + format, 8 px radius, `seat-line` border, `lamp` border on hover.
   Goes straight to the seat map. A sold-out showtime is not a link: dashed
   border, time struck through, and the words "Hết vé" (not colour only).
-- **Date strip (details page):** one button per day with showtimes
-  (`aria-pressed`); first line "Hôm nay" or the weekday, second line
-  "dd/mm, n suất"; the pressed day is `lamp` filled with `house` text. The
-  day lives in the URL (`?date=`). Swipes sideways on phones.
+- **Showtime slot (details page, F9-03):** a `wall` card, 12 px radius,
+  `seat-line` border (3.31:1 on `wall`): start time, "đến HH:mm", format +
+  room, free seats. Under 10 seats it says "Chỉ còn n ghế" in `lamp`
+  (7.68:1). Hover: `raised` fill, `lamp` border, 2 px lift. Sold out: as above.
+  Slots are grouped by Sáng / Chiều / Tối, two per row on phones.
+- **Date strip (details page):** one column per day with showtimes
+  (`aria-pressed`): "Hôm nay" or the short weekday, then dd/mm. The open day
+  has a `wall` fill and a 3 px `lamp` line that slides to it. The day lives in
+  the URL (`?date=`). 14 days fit from 1024 px; below that the strip scrolls
+  and brings the open day into view.
+- **Fact pill (details page):** 36 px high, full radius: length, release date and
+  formats with an icon on `raised`; genres as an outline; the age rating with its
+  meaning written out on `pine` (8.50:1).
 - **Age badge:** rating text in a 1 px `seat-line` box; screen-reader text
   spells out the meaning ("Phân loại T16. Phim dành cho khán giả từ đủ 16 tuổi
   trở lên"). The details page writes the meaning out on screen.
@@ -589,7 +597,7 @@ which goes out and back:
 | Hold starts | seat page panel | timer + actions from `opacity 0` + `scale(.98)`, 200 ms |
 | 60 s left | timer boxes (seat page panel, checkout panel) | one beat `scale(1.03)`, 240 ms `--ease-in-out`; text-only timers change colour only (200 ms), a 1.03 beat on small text is invisible |
 | Movie switched | Home hero (picker) | still: from `opacity 0` + `scale(1.02)`, 250 ms, over the previous still; text: from `opacity 0` + `translateY(6px)`, 200 ms |
-| Day switched | movie details showtime list | whole list from `opacity 0` + `translateY(4px)`, 200 ms, no per-chip stagger |
+| Day switched | movie details showtime list | whole list from `opacity 0` + `translateY(4px)`, 200 ms, no per-slot stagger; the line under the day slides 300 ms |
 | Button press | every pressable button, link-button and time chip | `scale(.985)`, 150 ms `--ease-enter` |
 | Logo hovered (D38) | `Logo` | the reel turns once, 900 ms |
 
