@@ -11,13 +11,19 @@ const room = {
 }
 const endpoint = '/admin/rooms/room-a/layout'
 
-async function design(page: Page) {
+async function design(page: Page, fromMovies = false) {
   const api = await mockApi(page, 'ADMIN', ({ method, path, body }) => {
+    if (path.startsWith('/admin/movies?')) return { json: { items: [], nextCursor: null } }
     if (path.startsWith('/admin/rooms?')) return { json: { items: [room], nextCursor: null } }
     if (path === '/admin/rooms/room-a') return { json: room }
     if (method === 'PUT' && path === endpoint) return { json: { ...room, ...(body as object), version: 5 } }
   })
-  await page.goto('/admin/rooms')
+  if (fromMovies) {
+    await page.goto('/admin/movies')
+    await page.locator('.admin-rail a[href="/admin/rooms"]').click()
+  } else {
+    await page.goto('/admin/rooms')
+  }
   await page.getByRole('button', { name: 'Sơ đồ ghế Phòng A' }).click()
   await page.locator('#admin-room-design').click()
   await expect(page.locator('#admin-room-grid')).toBeVisible()
@@ -194,4 +200,30 @@ test('pair preview, one-click merge and VIP split respect boundaries and undo', 
   await page.keyboard.press('Control+z')
   await expect(second).toHaveText('A4')
   await expect(page.locator('#admin-room-layout-save')).toBeDisabled()
+})
+
+test('large layouts start at a usable size and fit on demand', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 })
+  await design(page)
+  await page.locator('#admin-room-layout-rows').fill('25')
+  await page.locator('#admin-room-layout-columns').fill('25')
+  await page.locator('#admin-room-layout-apply-size').click()
+  await expect(cell(page, 'Y25')).toHaveCount(1)
+  expect((await cell(page, 'A1').boundingBox())!.height).toBeGreaterThanOrEqual(40)
+  await page.getByRole('button', { name: 'Vừa khung' }).click()
+  await expect(cell(page, 'A1')).toBeInViewport({ ratio: 1 })
+  await expect(cell(page, 'Y25')).toBeInViewport({ ratio: 1 })
+})
+
+test('Back keeps pending room dimensions when the admin stays', async ({ page }) => {
+  await design(page, true)
+  const columns = page.locator('#admin-room-layout-columns')
+  await columns.fill('8')
+  await page.evaluate(() => history.back())
+  await page.getByRole('button', { name: 'Ở lại' }).click()
+  await expect(columns).toHaveValue('8')
+  await page.locator('#admin-room-layout-apply-size').click()
+  await page.evaluate(() => history.back())
+  await page.getByRole('button', { name: 'Ở lại' }).click()
+  await expect(cell(page, 'B8')).toBeVisible()
 })

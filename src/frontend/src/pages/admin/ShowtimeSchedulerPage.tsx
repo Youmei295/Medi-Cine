@@ -171,17 +171,17 @@ export default function ShowtimeSchedulerPage() {
                   <MovieSearch id="admin-showtimes-movie" movies={movies} query={query} value={movieId}
                     onChange={(id, text) => { setMovieId(id); setQuery(text) }} />
                 </div>
-                <select className={`${select} flex-1 sm:max-w-56`} aria-label="Phòng chiếu" name="roomId" id="admin-showtimes-room"
+                <select className={`${select} flex-[1_1_9.5rem] sm:max-w-56`} aria-label="Phòng chiếu" name="roomId" id="admin-showtimes-room"
                   value={roomId} onChange={(e) => setRoomId(e.target.value)}>
                   <option value="">Tất cả phòng</option>
                   {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </select>
-                <select className={`${select} flex-1 sm:max-w-48`} aria-label="Định dạng" name="format" id="admin-showtimes-format"
+                <select className={`${select} flex-[1_1_7.5rem] sm:max-w-48`} aria-label="Định dạng" name="format" id="admin-showtimes-format"
                   value={format} onChange={(e) => setFormat(e.target.value)}>
                   <option value="">Định dạng</option>
                   {['2D', '3D', 'IMAX'].map((fmt) => <option key={fmt}>{fmt}</option>)}
                 </select>
-                {hasFilters && <Button variant="ghost" size="sm" onClick={clear}>Xoá bộ lọc</Button>}
+                {hasFilters && <Button variant="ghost" size="sm" className="max-sm:basis-full" onClick={clear}>Xoá bộ lọc</Button>}
               </div>
             </div>
             {timeline && tracks.length ? (

@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router'
 import { useEffect, useState } from 'react'
 import { getReport, type ReportQuery } from '../../api/adminReports'
 import { listAdminMoviesApi } from '../../api/adminMovies'
@@ -123,12 +124,12 @@ function DateField({ id, label, name, value, onChange, error }: {
 export default function ReportsPage() {
   const [lookupOpen, setLookupOpen] = useState(false)
   usePageTitle('Báo cáo doanh thu và vận hành')
-  const [period, setPeriod] = useState(1)
+  const days = useLocation().state?.days
+  const [period, setPeriod] = useState<number>(days === 7 || days === 30 ? days : 1)
   const [dialog, setDialog] = useState<'dates' | 'scope' | null>(null)
   const [sort, setSort] = useState<Sort>({ key: 'label', ascending: true })
   const [filters, setFilters] = useState<Filters>(() => {
-    const today = dateKey(new Date())
-    return { start: today, end: today, groupBy: 'DAY', movieId: '', roomId: '', showtimeId: '' }
+    return { ...dates(period), groupBy: 'DAY', movieId: '', roomId: '', showtimeId: '' }
   })
   const [draft, setDraft] = useState(filters)
   const [query, setQuery] = useState<ReportQuery>(() => toQuery(filters) as ReportQuery)

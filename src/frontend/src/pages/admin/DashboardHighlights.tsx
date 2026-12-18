@@ -130,7 +130,8 @@ function Upcoming({ preview, refresh, movies }: { preview: boolean; refresh: num
   )
 }
 
-export default function DashboardHighlights({ report, preview, refresh }: {
+export default function DashboardHighlights({ days, report, preview, refresh }: {
+  days: number
   report: Report
   preview: boolean
   refresh: number
@@ -154,7 +155,7 @@ export default function DashboardHighlights({ report, preview, refresh }: {
       <Panel compact className="min-w-0">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h2 className="display-wide heading-rule text-base font-bold">Phim bán chạy</h2>
-          <Link to="/admin/reports" className="text-caption text-lamp hover:underline">Xem báo cáo</Link>
+          <Link to="/admin/reports" state={{ days }} className="text-caption text-lamp hover:underline">Xem báo cáo</Link>
         </div>
         <BestSellers key={report.from} report={report} movies={movies} preview={preview} />
       </Panel>

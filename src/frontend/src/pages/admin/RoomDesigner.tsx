@@ -33,7 +33,7 @@ const menuItem = 'w-full rounded-control px-3 py-2 text-left text-caption hover:
 
 function useCanvasZoom(rows: number, columns: number) {
   const canvas = useRef<HTMLDivElement>(null)
-  const [manual, setManual] = useState<number>()
+  const [manual, setManual] = useState<number | 'fit'>()
   const [fit, setFit] = useState<number>()
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => {
@@ -44,7 +44,14 @@ function useCanvasZoom(rows: number, columns: number) {
     observer.observe(canvas.current!)
     return () => observer.disconnect()
   }, [rows, columns])
-  const zoom = manual ?? fit ?? 1
+  // Keep large layouts editable until the user explicitly requests an overview.
+  const zoom = manual === 'fit' ? fit ?? 1 : manual ?? Math.max(0.75, fit ?? 1)
+  const fitted = fit !== undefined && zoom <= fit
+  function fitToView() {
+    setManual('fit')
+    canvas.current?.scrollIntoView({ block: 'center' })
+  }
+
   const controls = (
     <div role="group" aria-label="Thu phóng sơ đồ" className="flex items-center gap-1 text-caption">
       <button className={iconButton} aria-label="Thu nhỏ" disabled={zoom <= 0.1}
@@ -53,10 +60,10 @@ function useCanvasZoom(rows: number, columns: number) {
       <button className={iconButton} aria-label="Phóng to" disabled={zoom >= 2}
         onClick={() => setManual(Math.min(2, zoom + 0.1))}><span className="text-xl">+</span></button>
       <button className="ml-1 border-l border-seat-line pl-3 font-semibold hover:text-lamp"
-        aria-pressed={manual === undefined && fit !== undefined} onClick={() => setManual(undefined)}>Vừa khung</button>
+        aria-pressed={fitted} onClick={fitToView}>Vừa khung</button>
     </div>
   )
-  return { canvas, zoom, controls, fit: manual === undefined }
+  return { canvas, zoom, controls, fit: fitted }
 }
 
 export default function RoomDesigner({ room, onSaved, onClose, onEditInfo, onReload, loading }: Props) {
@@ -225,7 +232,7 @@ export default function RoomDesigner({ room, onSaved, onClose, onEditInfo, onRel
 
   return (
     <>
-      <dialog ref={dialog} aria-label={`Thiết kế sơ đồ ghế · ${room.name}`} onKeyDown={shortcuts}
+      <dialog ref={dialog} data-unsaved={dirty || undefined} aria-label={`Thiết kế sơ đồ ghế · ${room.name}`} onKeyDown={shortcuts}
         onCancel={(event) => {
           event.preventDefault()
           if (more) { setMore(false); moreButton.current?.focus() }
