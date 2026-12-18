@@ -15,6 +15,9 @@ colors:
   sky: "#86b9ea"
   berry: "#d8364c"
   berry-deep: "#8f1429"
+  seat-regular: "#2c6468"
+  seat-vip: "#3d689c"
+  seat-couple: "#95405a"
   pine: "#134a42"
   snow: "#f4f8f8"
 typography:
@@ -163,11 +166,16 @@ All pairs below were computed with the WCAG 2.1 formula (brief §3.1).
   current admin menu item, hovered shortcut tiles; never a
   control fill: `seat-line` is only 3.02:1 on it. `screen` 11.0:1, `dust`
   6.01:1.
-- **Lối đi / aisle `#24403f` (`aisle`)** — decorative dividers, SOLD seat fill,
+- **Lối đi / aisle `#24403f` (`aisle`)** — decorative dividers, SOLD seat edge,
   disabled button fill. 1.60:1, so **never** the only edge of a control.
-- **Tay vịn / armrest `#5e807f` (`seat-line`)** — every UI boundary: AVAILABLE
-  seat outline, input and secondary-button borders, age badge box (4.13:1 on
+- **Tay vịn / armrest `#5e807f` (`seat-line`)** — every UI boundary: HELD
+  and closed seat outline, input and secondary-button borders, age badge box (4.13:1 on
   `house`, 3.31:1 on `wall`, WCAG 1.4.11).
+- **Seat types `#2c6468` / `#3d689c` / `#95405a` (`seat-regular`, `seat-vip`,
+  `seat-couple`)** — seat fills only (D37). `screen` numbers on them read 5.67 /
+  4.85 / 5.62:1. Against `wall` the fills reach only 2.13 / 2.49 / 2.15:1, so
+  each seat keeps an outline of the same hue mixed half with white (6.27 / 6.66
+  / 6.17:1). Shape and the VIP diamond still say the type without colour.
 - **Màn bạc / silver screen `#e4eeec` (`screen`)** — primary text, the screen
   arc (15.05:1).
 - **Bụi sáng / dust in the beam `#9db5b2` (`dust`)** — secondary text,
@@ -244,10 +252,10 @@ drop the top two steps.
   1024 px the panel becomes a fixed bottom bar (count, total, countdown,
   main button) and the page gets bottom padding so nothing hides under it.
 - Below 768 px the seat map and its row letters scroll together when needed.
-  Zoom − / + switches between 28, 36 and 44 px seats. From 768 px seats are
-  32 px; from 1024 px a room of up to 14 columns gets 40 px seats and one of up
-  to 8 columns 48 px, so a small room fills its column instead of floating in
-  it (F8-08).
+  Zoom − / + switches between 28, 36 and 44 px seats. From 768 px the seat
+  size comes from the width of the frame and the number of columns: never under
+  28 px, at most 40 px, or 48 px in a room of up to 8 columns. The 16-column
+  room gets 37 px seats at 1440 and 29 px at 1024, with no sideways scroll.
 - Poster grids: 6 columns at 1440, 4 at 1024, 3 at 768, 2 at 375 (catalogue,
   brief §4 screen 1).
 
@@ -402,28 +410,36 @@ outlet holds 60 vh while that happens.
 - **Projector beam:** one soft amber gradient, clipped to a trapezoid, falling
   from under the label across the rows (low opacity, decoration allowed only
   here).
-- **Seats** are drawn front-on as armchairs in a 32 × 32 SVG (SWEETBOX
-  70 × 32). **Type by shape:** REGULAR backrest + cushion; VIP taller
-  backrest, outline only, with a small diamond mark in it (`dust`, or `house`
+- **Seats** are drawn front-on as armchairs in a 40 × 42 SVG (SWEETBOX
+  88 × 42). **Type by shape, repeated by colour:** REGULAR backrest + cushion;
+  VIP taller backrest with a small diamond mark in it (`screen`, or `house`
   on a selected seat); SWEETBOX one couple sofa (long backrest, long cushion,
   an armrest at each end) **two columns wide**: one seat, one price for two
   people (`seatSpan()`, UI convention until the API has a width, OQ-05).
   **State by fill + pattern +
-  icon:** AVAILABLE `seat-line` outline + number; selected `lamp` fill + ✓;
-  HELD hatch + clock; SOLD `aisle` fill + ✕; OUT_OF_SERVICE dashed outline,
+  icon:** AVAILABLE type colour + number; selected `lamp` fill + ✓;
+  HELD hatch + clock; SOLD `house` fill + `dust` ✕; OUT_OF_SERVICE dashed outline,
   no number, skipped by the keyboard.
 - Every seat has a spoken label: "Ghế D7, ghế VIP, 95.000 ₫, còn trống".
 - Keyboard: one tab stop (roving tabindex), arrows move between seats and
   skip gaps (up / down picks the seat whose centre is nearest, so a couple
   seat lines up with the two seats above it), Space / Enter toggles.
-- Legend: two h2 groups ("Trạng thái ghế", "Loại ghế và giá"); the couple seat
-  is drawn wide there too and reads "Ghế đôi (2 người)".
+- **Aisles:** `number` is the real column in the room, the printed number comes
+  from `label`. A column no seat touches in any row is an aisle and is 0.6 of a
+  seat wide.
+- **Type cards** above the map (`SeatTypeCards`): drawing, name and the price the
+  server sent. Pressing one dims the other types to 25 %; they stay for sale, and
+  selected seats never dim. `aria-pressed`, `lamp` border.
+- The map sits in a solid `wall` panel so the season's snow never crosses a seat.
+  The state legend is one row under the seats, inside that panel.
 - Phones: when seats are hidden past an edge of the scroll frame, that side
-  gets a 40 px `house` fade. Row letters scroll with the seats to avoid overlap. The zoom
+  gets a 40 px `wall` fade. Row letters scroll with the seats to avoid overlap. The zoom
   row reads "Vuốt ngang để xem thêm ghế". The fade is a scroll cue, not
   decoration, so it is the third allowed gradient (brief §3.1).
-- The D24 weaknesses are fixed (Phase 3): the VIP headrest is no longer
-  filled, so only SOLD seats are solid; SWEETBOX is double width.
+- Page header: small poster, title, age badge, then room, date and time as
+  icon facts (tiles from 640 px, plain lines on phones). The summary lists each
+  seat with a bar in its type colour, its price and a button that drops it;
+  an empty summary shows the `seats` drawing.
 
 ### Poster rail
 

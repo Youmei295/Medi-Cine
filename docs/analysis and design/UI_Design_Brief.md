@@ -22,6 +22,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.16 | Phase 9 (D37): §5 seat types also have a colour, with ratios in §3.1; SOLD is dark with a light ✕; aisles come from empty columns. |
 | 0.15 | Phase 9 (D37, D38): §3.1 adds `berry`, `pine`, `snow` with ratios and two exceptions to the amber rule; §8 allows a self-changing Home hero with a pause button; §9 real promotion codes. Christmas layer and logo: `DESIGN.md`. |
 | 0.14 | §13 no longer rejects pop-ups (user, 18/12/2026). |
 | 0.13 | §3.2 adds the section-heading rule (D36 rule 4, option B): a short sky bar, moss for now showing. |
@@ -107,6 +108,9 @@ Contrast, computed with the WCAG 2.1 formula:
 | `seat-line` on `house` / `wall` | 4.13 / 3.31 | 3.0 (UI boundary, 1.4.11) | Pass |
 | `berry` on `house` / `wall` | 3.86 / 3.10 | 3.0 (graphics, 1.4.11) | Pass; not for text |
 | white on `berry`; `screen` on `pine` | 4.61; 8.50 | 4.5 (text) | Pass |
+| `screen` on `seat-regular` / `seat-vip` / `seat-couple` | 5.67 / 4.85 / 5.62 | 4.5 (text) | Pass |
+| Seat outline (type colour mixed half with white) on `wall` | 6.27 / 6.66 / 6.17 | 3.0 (graphics, 1.4.11) | Pass |
+| Seat fill alone on `wall` | 2.13 / 2.49 / 2.15 | 3.0 | Fails → always drawn with its outline |
 | `aisle` on `house` / `wall` | 1.60 / 1.28 | 3.0 | Fails → decoration only |
 
 Revisions:
@@ -362,16 +366,17 @@ After "Tiếp tục thanh toán" → **booking created** page:
 
 | State | Fill / outline | Extra cue | Interactive | Screen-reader label (example) |
 |---|---|---|---|---|
-| AVAILABLE | `seat-line` outline, transparent fill | seat label visible | yes | "Ghế D7, ghế VIP, 95.000 ₫, còn trống" |
+| AVAILABLE | type colour with a lighter outline | seat label visible | yes | "Ghế D7, ghế VIP, 95.000 ₫, còn trống" |
 | Selected (mine) | `lamp` fill, `house` text | ✓ check mark | yes (deselect) | "… đang chọn" |
-| HELD (others) | diagonal hatch in `aisle` | small clock icon | no | "… đang được người khác giữ" |
-| SOLD | solid `aisle`, dimmed | ✕ mark | no | "… đã bán" |
+| HELD (others) | diagonal hatch in `seat-line` | small clock icon | no | "… đang được người khác giữ" |
+| SOLD | solid `house`, `aisle` edge | `dust` ✕ mark | no | "… đã bán" |
 | OUT_OF_SERVICE | dashed outline, no label | — | no, skipped by keyboard | "Ghế D9 tạm ngưng phục vụ" |
 
-Seat types use **shape**, not colour:
+Seat types use **shape**; colour repeats it (v0.16, D37), so the map still reads
+with colour removed:
 - REGULAR "Ghế thường": square with a slightly rounded top (backrest).
 - VIP "Ghế VIP": same footprint, taller backrest with a small diamond mark
-  in it. Outline only when available: a solid band would read as SOLD.
+  in it. SOLD is the only near-black seat, so a filled VIP no longer reads as SOLD.
 - SWEETBOX "Ghế đôi": one double-width couple sofa (two grid columns wide,
   one seat in data, one price for two people). `SeatView` has no width, so
   the UI treats a SWEETBOX as covering columns `number` and `number + 1`
@@ -388,7 +393,7 @@ keep this rule and change the drawing): (1) the VIP headrest is outlined
 with a diamond mark instead of filled, so only SOLD seats are solid;
 (2) SWEETBOX is drawn double-width; the sample data now stores each couple
 seat once (`SS` in `rooms.json` = one seat) with one price for the pair
-(180.000 ₫ on weekdays).
+(180.000 ₫ on weekdays). v0.16 replaces the outline-only rule of (1).
 
 ## 6. States to design (alternative flows, UCS v1.1)
 

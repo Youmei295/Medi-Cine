@@ -126,6 +126,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Ghế theo nhãn | `xpath=//*[@data-seat='{seat-label}']` | Select a free seat to enable the hold button. |
+| Làm nổi loại ghế | `xpath=//*[@data-seat-type='{REGULAR\|VIP\|SWEETBOX}']` | Card with the type's price. Other types dim and stay selectable. |
 | Giữ ghế | `id=seats-hold` | Desktop. For guests this control starts sign-in. |
 | Giữ ghế (mobile) | `id=seats-hold-compact` | Visible below 1024 px. |
 
