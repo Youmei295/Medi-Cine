@@ -1,16 +1,16 @@
 import { useState } from 'react'
-import { Panel } from '../../components/ui'
+import { Button, Panel } from '../../components/ui'
 import { dateKey, formatReleaseDate, formatVnd } from '../../lib/format'
 import type { Report } from '../../types/api'
-import { keys, metrics, type Metric, type NamedRow, type Sort, type SortKey } from './reportData'
-
+import { keys, metrics, tableMetrics, tableValue, type TableMetric, type Metric, type NamedRow, type Sort, type SortKey } from './reportData'
 
 const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 const compact = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 })
 
-function display(key: Metric, value: number) {
+function display(key: TableMetric, value: number | null) {
+  if (value === null) return '—'
   if (key === 'revenue') return formatVnd(value)
-  return number.format(value) + (key === 'occupancyPercent' ? '%' : '')
+  return number.format(value) + (key === 'occupancyPercent' || key === 'share' ? '%' : '')
 }
 
 function DailyChart({ report, metric }: { report: Report; metric: Metric }) {
@@ -49,7 +49,6 @@ function DailyChart({ report, metric }: { report: Report; metric: Metric }) {
 
 function ReportChart({ report, rows, group }: { report: Report; rows: NamedRow[]; group: string }) {
   const [metric, setMetric] = useState<Metric>('revenue')
-  if (rows.length < 2 || !rows.some((row) => keys.some((key) => row[key] > 0))) return null
   const daily = report.groupBy === 'DAY'
   const ranked = daily ? [] : [...rows].sort((a, b) => b[metric] - a[metric]).slice(0, 5)
   return <Panel compact>
@@ -84,51 +83,63 @@ interface Props {
 }
 
 export default function ReportResults({ report, rows, group, sort, onSort }: Props) {
-  const columns: SortKey[] = ['label', ...keys]
-  const heading = (key: SortKey) => key === 'label' ? group : metrics[key]
+  const [showChart, setShowChart] = useState(false)
+  const canChart = rows.length > 1 && rows.some((row) => keys.some((key) => row[key] > 0))
+  const columns: SortKey[] = ['label', ...tableMetrics]
+  const heading = (key: SortKey) => key === 'label' ? group : key === 'share' ? 'Tỉ trọng' : metrics[key]
   const toggle = (key: SortKey) => onSort({ key, ascending: key === sort.key ? !sort.ascending : key === 'label' })
-  return <>
-    <dl className="grid grid-cols-2 gap-4 rounded-panel border border-aisle bg-wall p-4 md:grid-cols-4">
-      {keys.map((key) => <div key={key} className="min-w-0 md:border-l md:border-aisle md:pl-5 md:first:border-0 md:first:pl-0">
-        <dt className="text-sm text-dust">{metrics[key]}</dt>
-        <dd className="mt-1 wrap-anywhere text-lg font-bold tabular-nums sm:text-step-1">{display(key, report[key])}</dd>
-      </div>)}
-    </dl>
-    {!rows.length ? <p role="status" className="py-8 text-center text-dust">Không có dữ liệu trong phạm vi đã chọn.</p> : <>
-      <ReportChart key={report.from + report.to} report={report} rows={rows} group={group} />
-      <section className="@container space-y-3">
+
+  function cells(row: NamedRow | Report) {
+    return tableMetrics.map((key) => <td key={key} className="wrap-anywhere @min-[50rem]:p-3">
+      <span className="block text-xs font-normal text-dust @min-[50rem]:hidden">{heading(key)}</span>
+      {display(key, tableValue(row, key, report.revenue))}
+    </td>)
+  }
+
+  if (!rows.length) return <p role="status" className="py-8 text-center text-dust">Không có dữ liệu trong phạm vi đã chọn.</p>
+
+  return (
+    <section className="@container space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="display-wide font-bold">Chi tiết theo {group.toLowerCase()} <span className="ml-2 text-sm text-dust">({rows.length})</span></h2>
-        <div className="flex gap-2 @min-[44rem]:hidden">
-          <select aria-label="Sắp xếp theo" className="h-10 min-w-0 flex-1 rounded-control border border-seat-line bg-house px-3 text-sm"
-            value={sort.key} onChange={(e) => toggle(e.target.value as SortKey)}>
-            {columns.map((key) => <option key={key} value={key}>{heading(key)}</option>)}
-          </select>
-          <button className="rounded-control border border-seat-line px-3 text-sm" onClick={() => toggle(sort.key)}>
-            {sort.ascending ? 'Tăng dần ↑' : 'Giảm dần ↓'}
-          </button>
-        </div>
-        <div className="@min-[44rem]:overflow-hidden @min-[44rem]:rounded-panel @min-[44rem]:border @min-[44rem]:border-aisle">
-          <table className="block w-full text-right text-sm tabular-nums @min-[44rem]:table @min-[44rem]:bg-wall">
-            <caption className="sr-only">Bảng báo cáo theo {group.toLowerCase()}</caption>
-            <thead className="@max-[44rem]:hidden"><tr>
-              {columns.map((key) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.ascending ? 'ascending' : 'descending' : 'none'}
-                className="whitespace-nowrap px-3 text-dust first:text-left">
-                <button onClick={() => toggle(key)} className="py-3 hover:text-screen">
-                  {heading(key)} <span aria-hidden="true" className={key === sort.key ? 'text-lamp' : ''}>{key !== sort.key ? '↕' : sort.ascending ? '↑' : '↓'}</span>
-                </button>
-              </th>)}
-            </tr></thead>
-            <tbody className="block space-y-2 @min-[44rem]:table-row-group">
-              {rows.map((row) => <tr key={row.groupId} className="grid grid-cols-2 gap-3 border-aisle text-left @max-[44rem]:rounded-panel @max-[44rem]:border @max-[44rem]:bg-wall @max-[44rem]:p-4 @min-[44rem]:table-row @min-[44rem]:border-t @min-[44rem]:text-right">
-                <th scope="row" className="col-span-full text-left wrap-anywhere @min-[44rem]:p-3">{row.label}</th>
-                {keys.map((key) => <td key={key} className="wrap-anywhere @min-[44rem]:p-3">
-                  <span className="block text-xs text-dust @min-[44rem]:hidden">{metrics[key]}</span>{display(key, row[key])}
-                </td>)}
-              </tr>)}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </>}
-  </>
+        {canChart && <Button size="sm" variant="secondary" aria-expanded={showChart}
+          onClick={() => setShowChart(!showChart)}>{showChart ? 'Ẩn biểu đồ' : 'Xem biểu đồ'}</Button>}
+      </div>
+      {canChart && showChart && <ReportChart report={report} rows={rows} group={group} />}
+      <div className="flex gap-2 @min-[50rem]:hidden">
+        <select aria-label="Sắp xếp theo" className="h-10 min-w-0 flex-1 rounded-control border border-seat-line bg-house px-3 text-sm"
+          value={sort.key} onChange={(e) => toggle(e.target.value as SortKey)}>
+          {columns.map((key) => <option key={key} value={key}>{heading(key)}</option>)}
+        </select>
+        <button className="rounded-control border border-seat-line px-3 text-sm" onClick={() => toggle(sort.key)}>
+          {sort.ascending ? 'Tăng dần ↑' : 'Giảm dần ↓'}
+        </button>
+      </div>
+      <div className="@min-[50rem]:overflow-hidden @min-[50rem]:rounded-panel @min-[50rem]:border @min-[50rem]:border-aisle">
+        <table className="block w-full text-right text-sm tabular-nums @min-[50rem]:table @min-[50rem]:bg-wall">
+          <caption className="sr-only">Bảng báo cáo theo {group.toLowerCase()}</caption>
+          <thead className="@max-[50rem]:hidden"><tr>
+            {columns.map((key) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.ascending ? 'ascending' : 'descending' : 'none'}
+              className="whitespace-nowrap px-3 text-dust first:text-left">
+              <button onClick={() => toggle(key)} className="py-3 hover:text-screen">
+                {heading(key)} <span aria-hidden="true" className={key === sort.key ? 'text-lamp' : ''}>{key !== sort.key ? '↕' : sort.ascending ? '↑' : '↓'}</span>
+              </button>
+            </th>)}
+          </tr></thead>
+          <tbody className="block space-y-2 @min-[50rem]:table-row-group">
+            {rows.map((row) => <tr key={row.groupId} className="grid grid-cols-2 gap-3 border-aisle text-left @max-[50rem]:rounded-panel @max-[50rem]:border @max-[50rem]:bg-wall @max-[50rem]:p-4 @min-[50rem]:table-row @min-[50rem]:border-t @min-[50rem]:text-right">
+              <th scope="row" className="col-span-full text-left wrap-anywhere @min-[50rem]:p-3">{row.label}</th>
+              {cells(row)}
+            </tr>)}
+          </tbody>
+          <tfoot className="block @max-[50rem]:mt-2 @min-[50rem]:table-footer-group">
+            <tr className="grid grid-cols-2 gap-3 border-seat-line bg-aisle text-left font-bold @max-[50rem]:rounded-panel @max-[50rem]:p-4 @min-[50rem]:table-row @min-[50rem]:border-t @min-[50rem]:text-right">
+              <th scope="row" className="col-span-full text-left @min-[50rem]:p-3">Tổng</th>
+              {cells(report)}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  )
 }
