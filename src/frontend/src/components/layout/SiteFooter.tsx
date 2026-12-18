@@ -15,6 +15,7 @@ const TEAM = [
 
 /** Pictures that are not the team's own; their licences ask for the author's name and a link. */
 const CREDITS = [
+  { what: 'Ánh đèn ở trang chủ', by: 'Susanne Nilsson', licence: 'CC BY-SA 2.0', url: 'https://commons.wikimedia.org/wiki/File:Christmas_bokeh_(23448153092).jpg' },
   { what: 'Dải Ngân Hà', by: 'ESO/S. Brunier', licence: 'CC BY 4.0', url: 'https://www.eso.org/public/images/eso0932a/' },
   { what: 'Tinh vân ở menu', by: 'NASA, ESA, CSA, STScI', licence: 'CC BY 4.0', url: 'https://esawebb.org/images/weic2205a/' },
 ]

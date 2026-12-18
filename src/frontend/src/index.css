@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './decor.css';
+@import './hero.css';
 
 /* Design tokens from docs/analysis and design/UI_Design_Brief.md (§3).
    Every screen, Home included (D20), uses only these values.
@@ -66,24 +67,12 @@
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   /* On-the-spot motion that goes out and back (the 60 s timer beat). */
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --animate-enter-rise: enter-rise 700ms var(--ease-enter) both;
   --animate-enter-fade: enter-fade 520ms var(--ease-enter) both;
-  --animate-enter-settle: enter-settle 1100ms var(--ease-enter) both;
 
-  @keyframes enter-rise {
-    from {
-      transform: translateY(105%);
-    }
-  }
   @keyframes enter-fade {
     from {
       opacity: 0;
       transform: translateY(12px);
-    }
-  }
-  @keyframes enter-settle {
-    from {
-      transform: scale(1.05);
     }
   }
 
@@ -96,10 +85,6 @@
   --animate-panel-in: panel-in 200ms var(--ease-enter) both; /* hold timer + actions appear */
   --animate-timer-beat: timer-beat 240ms var(--ease-in-out); /* one beat at 60 s left */
   --animate-list-in: list-in 200ms var(--ease-enter) both; /* one day's showtimes swap in */
-  /* Home movie switch (Phase 7, approved exception to brief §8's list): a short
-     cousin of the page-load entrance, never the 0.7–1.1 s original. */
-  --animate-backdrop-in: backdrop-in 250ms var(--ease-enter) both; /* new still crossfades over the old */
-  --animate-hero-swap: hero-swap 200ms var(--ease-enter) both; /* the movie's text fades up */
   /* Logo reel: one turn when the pointer is on the logo (D38). */
   --animate-reel-turn: reel-turn 900ms var(--ease-enter);
 
@@ -142,18 +127,6 @@
   @keyframes timer-beat {
     50% {
       transform: scale(1.03);
-    }
-  }
-  @keyframes backdrop-in {
-    from {
-      opacity: 0;
-      transform: scale(1.02);
-    }
-  }
-  @keyframes hero-swap {
-    from {
-      opacity: 0;
-      transform: translateY(6px);
     }
   }
   @keyframes list-in {
@@ -313,16 +286,10 @@
    rule: same timing, opacity only; the 60 s timer beat is dropped (its colour
    change stays). */
 @media (prefers-reduced-motion: reduce) {
-  .animate-enter-rise,
   .animate-enter-fade,
-  .animate-enter-settle,
   .animate-panel-in,
-  .animate-list-in,
-  .animate-hero-swap {
+  .animate-list-in {
     animation: enter-opacity 200ms var(--ease-enter) both;
-  }
-  .animate-backdrop-in {
-    animation: enter-opacity 250ms var(--ease-enter) both;
   }
   .animate-seat-mark {
     animation: enter-opacity 150ms var(--ease-enter) both;

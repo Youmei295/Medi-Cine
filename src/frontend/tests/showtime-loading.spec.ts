@@ -86,7 +86,9 @@ test('Home reads one day only, and every page of a busy day', async ({ page }) =
   const api = await mockApi(page, null, serve(schedule('2027-03-01', 3, 13)))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Suất chiếu hôm nay' })).toBeVisible()
-  await expect(page.locator('[data-showtime-time]')).toHaveCount(13)
+  // The slide prints five and says how many there are (D37).
+  await expect(page.getByText('5 trong 13 suất')).toBeVisible()
+  await expect(page.locator('[data-showtime-time]')).toHaveCount(5)
   for (const call of api.to('GET', /^\/showtimes/)) expect(call.path).toContain('date=2027-03-01')
   api.expectNoUnexpectedCalls()
 })
@@ -95,7 +97,8 @@ test('Home moves to the nearest day when today has no showtime left', async ({ p
   await mockApi(page, null, serve(schedule('2027-03-03', 2, 6)))
   await page.goto('/')
   await expect(page.getByText(/Chưa còn suất hôm nay/)).toBeVisible()
-  await expect(page.locator('[data-showtime-date="2027-03-03"]')).toHaveCount(6)
+  await expect(page.getByText('5 trong 6 suất')).toBeVisible()
+  await expect(page.locator('[data-showtime-date="2027-03-03"]')).toHaveCount(5)
   await expect(page.locator('[data-showtime-date="2027-03-04"]')).toHaveCount(0)
 })
 

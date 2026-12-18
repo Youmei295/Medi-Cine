@@ -17,6 +17,8 @@ export interface Campaign {
   startsAt: string
   endsAt: string
   image: string
+  /** Wide picture for the Home hero, subject on the right; `image` is used when there is none. */
+  wideImage?: string
 }
 
 export interface Offer extends Campaign {
@@ -46,6 +48,7 @@ const OFFERS: Offer[] = [
     startsAt: '2026-12-20T00:00:00+07:00',
     endsAt: '2026-12-26T00:00:00+07:00',
     image: '/art/offer-noel26.webp',
+    wideImage: '/art/hero-noel26.webp',
     popup: { title: 'Giảm 10% vé Giáng sinh', image: '/art/popup-noel26.webp' },
   },
   {
@@ -96,6 +99,7 @@ const EVENTS: CinemaEvent[] = [
     startsAt: '2026-12-24T18:00:00+07:00',
     endsAt: '2026-12-25T00:00:00+07:00',
     image: '/art/event-24-12.webp',
+    wideImage: '/art/hero-event-24-12.webp',
     link: { to: '/movies?date=2026-12-24&time=evening', label: 'Xem lịch đêm 24/12' },
   },
 ]
