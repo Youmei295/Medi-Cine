@@ -26,8 +26,8 @@ export interface Offer extends Campaign {
   /** What comes off, printed large on the ticket: "10%", "30.000 ₫". */
   discount: string
   conditions: string[]
-  /** Headline and picture of the pop-up; only offers that have one are announced there. */
-  popup?: { title: string; image: string }
+  /** Picture of the pop-up and the line under its large discount; only offers that have one are announced. */
+  popup?: { line: string; image: string }
 }
 
 export interface CinemaEvent extends Campaign {
@@ -49,7 +49,7 @@ const OFFERS: Offer[] = [
     endsAt: '2026-12-26T00:00:00+07:00',
     image: '/art/offer-noel26.webp',
     wideImage: '/art/hero-noel26.webp',
-    popup: { title: 'Giảm 10% vé Giáng sinh', image: '/art/popup-noel26.webp' },
+    popup: { line: 'vé Giáng sinh', image: '/art/popup-noel26.webp' },
   },
   {
     id: 'ghedoi',
@@ -86,7 +86,7 @@ const OFFERS: Offer[] = [
     startsAt: '2026-12-31T00:00:00+07:00',
     endsAt: '2027-01-04T00:00:00+07:00',
     image: '/art/offer-chao2027.webp',
-    popup: { title: 'Giảm 27.000 ₫, chào năm mới', image: '/art/offer-chao2027.webp' },
+    popup: { line: 'chào năm mới', image: '/art/popup-chao2027.webp' },
   },
 ]
 
