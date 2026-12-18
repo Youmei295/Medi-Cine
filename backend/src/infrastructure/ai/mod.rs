@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Duration,
+};
 
 use chrono::{DateTime, FixedOffset, Utc};
 use reqwest::{Client, StatusCode, redirect};
@@ -185,9 +188,35 @@ impl AiProvider for GroqProvider {
                 .and_then(|choice| choice.message.content)
                 .ok_or(AiProviderError::InvalidResponse)?;
 
-            parse_provider_content(&content)
+            parse_provider_content(&content).map(|answer| restore_ids(answer, &request.catalogue))
         })
     }
+}
+
+/// Maps the short ids of `build_system_prompt` back to catalogue ids. Anything else is left as it
+/// is and fails the grounding check that follows.
+fn restore_ids(mut answer: ProviderAnswer, catalogue: &CatalogueSnapshot) -> ProviderAnswer {
+    fn position(id: &str, prefix: char) -> Option<usize> {
+        id.trim()
+            .strip_prefix(prefix)?
+            .parse::<usize>()
+            .ok()?
+            .checked_sub(1)
+    }
+    for item in &mut answer.recommendations {
+        if let Some(movie) =
+            position(&item.movie_id, 'm').and_then(|index| catalogue.movies.get(index))
+        {
+            item.movie_id.clone_from(&movie.id);
+        }
+        if let Some(id) = &mut item.showtime_id
+            && let Some(showtime) =
+                position(id, 's').and_then(|index| catalogue.showtimes.get(index))
+        {
+            id.clone_from(&showtime.id);
+        }
+    }
+    answer
 }
 
 pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) -> String {
@@ -198,29 +227,82 @@ pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) ->
         .format("%A %Y-%m-%d %H:%M (UTC+7)")
         .to_string();
 
-    let showtimes_with_local: Vec<serde_json::Value> = catalogue
-        .showtimes
+    // Short ids (m1, s1) and one text line per movie and per movie-day keep the prompt small: a UUID
+    // alone costs more than 20 tokens. `restore_ids` turns the answer back into real ids.
+    let movies: Vec<String> = catalogue
+        .movies
         .iter()
-        .map(|s| {
-            let local_time = s
-                .starts_at
-                .with_timezone(&vn_offset)
-                .format("%a %Y-%m-%d %H:%M")
-                .to_string();
-            serde_json::json!({
-                "id": s.id,
-                "movieId": s.movie_id,
-                "startsAtVietnamTime": local_time,
-                "format": s.format,
-                "pricingCategory": s.pricing_category,
-            })
+        .enumerate()
+        .map(|(index, m)| {
+            let mut line = format!(
+                "m{} | {} | {} | {} | {}",
+                index + 1,
+                m.title,
+                m.genres.join(", "),
+                m.age_rating,
+                if m.status == "COMING_SOON" {
+                    "coming soon"
+                } else {
+                    "now showing"
+                },
+            );
+            if let Some(minutes) = m.duration_minutes {
+                line.push_str(&format!(" | {minutes} min"));
+            }
+            if let Some(rating) = m.average_rating {
+                line.push_str(&format!(
+                    " | rated {rating:.1}/5 by {} viewers",
+                    m.review_count
+                ));
+            }
+            line
+        })
+        .collect();
+
+    let movie_numbers: HashMap<&str, usize> = catalogue
+        .movies
+        .iter()
+        .enumerate()
+        .map(|(index, m)| (m.id.as_str(), index + 1))
+        .collect();
+    // Day -> movie -> its shows. ISO days sort in order, so the weekday follows the date.
+    let mut days: BTreeMap<String, BTreeMap<usize, Vec<String>>> = BTreeMap::new();
+    for (index, s) in catalogue.showtimes.iter().enumerate() {
+        let Some(&movie) = movie_numbers.get(s.movie_id.as_str()) else {
+            continue;
+        };
+        let local = s.starts_at.with_timezone(&vn_offset);
+        let early = if s.pricing_category == "EARLY" {
+            " early-price"
+        } else {
+            ""
+        };
+        days.entry(local.format("%Y-%m-%d %A").to_string())
+            .or_default()
+            .entry(movie)
+            .or_default()
+            .push(format!(
+                "s{} {} {}{early}",
+                index + 1,
+                local.format("%H:%M"),
+                s.format
+            ));
+    }
+    let showtimes: BTreeMap<String, Vec<String>> = days
+        .into_iter()
+        .map(|(day, movies)| {
+            let lines = movies
+                .into_iter()
+                .map(|(movie, shows)| format!("m{movie}: {}", shows.join(", ")))
+                .collect();
+            (day, lines)
         })
         .collect();
 
     let catalogue_json = serde_json::json!({
         "asOfVietnamTime": as_of_vn,
-        "movies": catalogue.movies,
-        "upcomingShowtimes": showtimes_with_local,
+        "movies": movies,
+        "startsAtVietnamTime": showtimes,
     });
 
     format!(
@@ -228,9 +310,10 @@ pub fn build_system_prompt(catalogue: &CatalogueSnapshot, now: DateTime<Utc>) ->
          Rules:\n\
          1. Only recommend movies and upcoming showtimes present in the AUTHORITATIVE_CATALOGUE JSON below.\n\
          2. NEVER invent, guess, or alter any movieId or showtimeId. If a movie has no matching upcoming showtime, set showtimeId to null.\n\
+         A movies line is \"movieId | title | genres | age rating | status | length\". startsAtVietnamTime lists, per day, \"movieId: showtimeId start format, ...\"; it is a sample, more showtimes are on the movie's page.\n\
          3. You cannot hold seats, create bookings, process payments, or modify any data.\n\
          4. If no movie in AUTHORITATIVE_CATALOGUE matches the user's request, return an empty recommendations array [].\n\
-         5. When mentioning showtime hours, use Vietnam local time (UTC+7, e.g. 21:10) from startsAtVietnamTime.\n\
+         5. When mentioning showtime hours, use Vietnam local time (UTC+7, e.g. 21:10) from startsAtVietnamTime. Morning ends at 12:00, afternoon at 18:00, then evening.\n\
          6. Never show internal codes such as NOW_SHOWING, COMING_SOON, WEEKDAY or any id in the message or reasons; describe them in plain words.\n\
          7. Reply in the same language as the user's query (Vietnamese or English) and return ONLY a valid JSON object matching this exact structure (at most {MAX_RECOMMENDATIONS} recommendations):\n\
          {{\"message\":\"<concise answer>\",\"recommendations\":[{{\"movieId\":\"<exact id>\",\"showtimeId\":\"<exact id or null>\",\"reason\":\"<short reason grounded in catalogue>\"}}]}}\n\
@@ -365,6 +448,29 @@ mod tests {
             parse_provider_content("not json at all"),
             Err(AiProviderError::InvalidResponse)
         );
+    }
+
+    #[test]
+    fn prompt_uses_short_ids_that_map_back_to_the_catalogue() {
+        let request = sample_request();
+        let prompt = build_system_prompt(&request.catalogue, request.now);
+        assert!(prompt.contains("m1 | Interstellar Dawn") && prompt.contains("m1: s1 "));
+        assert!(!prompt.contains("mov_demo_01") && !prompt.contains("shw_demo_01"));
+
+        let answer = parse_provider_content(
+            r#"{"message":"OK","recommendations":[
+                {"movieId":"m1","showtimeId":"s1","reason":"a"},
+                {"movieId":"m9","showtimeId":"s0","reason":"b"},
+                {"movieId":"m1","showtimeId":null,"reason":"c"}]}"#,
+        )
+        .unwrap();
+        let found = restore_ids(answer, &request.catalogue).recommendations;
+        assert_eq!(found[0].movie_id, "mov_demo_01");
+        assert_eq!(found[0].showtime_id.as_deref(), Some("shw_demo_01"));
+        // Ids outside the catalogue stay unknown, so grounding drops them.
+        assert_eq!(found[1].movie_id, "m9");
+        assert_eq!(found[1].showtime_id.as_deref(), Some("s0"));
+        assert_eq!(found[2].showtime_id, None);
     }
 
     #[tokio::test]
