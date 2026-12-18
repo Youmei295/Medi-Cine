@@ -284,7 +284,7 @@ export default function ShowtimeSchedulerPage() {
   const roomById = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms])
 
   const schedulableMovies = useMemo(() => movies.filter((m) => m.status !== 'INACTIVE'), [movies])
-  const activeRooms = useMemo(() => rooms.filter((r) => r.operationalStatus !== 'INACTIVE'), [rooms])
+  const activeRooms = useMemo(() => rooms.filter((r) => r.operationalStatus === 'ACTIVE'), [rooms])
 
   const referenceResult = references?.attempt === attempt ? references : null
   const canCreate = Boolean(referenceResult && !referenceResult.error && schedulableMovies.length && activeRooms.length)

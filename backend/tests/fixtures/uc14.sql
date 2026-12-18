@@ -4,8 +4,8 @@ SELECT md5('uc14/movie/'||v.name)::uuid,'UC14 '||v.name,90,'P',ARRAY['2D'],v.sta
 FROM (VALUES('film','NOW_SHOWING'),('other','NOW_SHOWING'),('history','INACTIVE')) v(name,status);
 INSERT INTO genres(name) VALUES('UC14 Drama');
 INSERT INTO movie_genres SELECT m.id,g.id FROM movies m CROSS JOIN genres g;
-INSERT INTO rooms(public_id,name,format,row_count,column_count)
-VALUES(md5('uc14/room')::uuid,'UC14 Room','2D',1,2);
+INSERT INTO rooms(public_id,name,format,row_count,column_count,status)
+VALUES(md5('uc14/room')::uuid,'UC14 Room','2D',1,2,'ACTIVE');
 INSERT INTO seats(public_id,room_id,seat_type_id,row_index,col_index,label)
 SELECT md5('uc14/seat/'||n)::uuid,r.id,t.id,1,n,'A'||n FROM rooms r CROSS JOIN seat_types t
 CROSS JOIN generate_series(1,2) n WHERE t.name='REGULAR';

@@ -47,6 +47,21 @@ SAD PENDING_PAYMENT maps to PENDING, CONFIRMED maps to SUCCESS, and ticket ACTIV
 | UNUSED -> CANCELLED | cancelled showtime resolution worker | Immediate showtime fence already blocks admission; no reactivation. USED history remains USED and validation rejects by cancelled showtime. |
 | ACTIVE showtime -> CANCELLED | `cancelShowtime`, Admin with SHOWTIME_CANCEL and an explicit current impact token | Fence immediately and release room slot; cancellationStatus PROCESSING until release/expiry/ticket/notification intents durable; then COMPLETED. Paid financial record stays SUCCESS, SOLD history retained, resolution REQUIRED (Q-03). |
 
+## Room lifecycle (UC08)
+
+| Operation | Allowed changes |
+| --- | --- |
+| Create | A room starts in DRAFT with regular seats. Only ACTIVE rooms can be scheduled. |
+| DRAFT → ACTIVE | Check the saved layout and require at least one working seat. |
+| ACTIVE → MAINTENANCE | Block if any ACTIVE session still occupies the room, including future sessions and cleanup. |
+| MAINTENANCE → ACTIVE | Reopen with at least one working seat. A room cannot return to DRAFT. |
+| Update layout or format | DRAFT and MAINTENANCE allow design changes. ACTIVE permits only seat service-status changes with no occupying session and at least one working seat remaining. Renaming remains possible. |
+
+The read-only `hasActiveShowtimes` flag reflects ACTIVE sessions whose `occupied_until` is later than server time.
+Writes recheck occupancy under the shared scheduling lock and require the current room version.
+An occupied room returns `409 LAYOUT_IN_USE`. An illegal transition, a locked structure or no working seats on activation returns `409 ROOM_STATE_CONFLICT`.
+Existing showtime capacity, past layout snapshots and issued tickets stay unchanged.
+
 ## Showtime update transition matrix
 
 Source UCS §9.2.1 step4b PDF p35, §9.2.2.3/§9.3.3 p36; proposal narrows unsafe edits, preserves the permitted warned cancellation. `ShowtimeUpdate.status` admits ACTIVE only; source state checked authoritatively at commit, not trusted client value.

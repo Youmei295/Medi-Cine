@@ -968,7 +968,7 @@ Find the applicable examples under `paths./admin/rooms.get` in `openapi.yaml`. T
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34.
 
-Security/ownership: ADMIN / NONE. Preconditions: Unique room name; generate grid stable IDs; capacity rows*columns.
+Security/ownership: ADMIN / NONE. Preconditions: Unique room name. Generate a DRAFT with stable seat IDs and rows*columns seats.
 
 Effects: Persist validated resource; audit; no historical rewrite. Retry: REQUIRED; Follow the retry and domain rules above.
 
@@ -1014,7 +1014,7 @@ Find the applicable examples under `paths./admin/rooms/{roomId}.get` in `openapi
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34.
 
-Security/ownership: ADMIN / NONE. Preconditions: expectedVersion; format/deactivation blocked with active shows/HELD/SOLD. Name edit preserves IDs.
+Security/ownership: ADMIN / NONE. Preconditions: Require expectedVersion. Allow DRAFT to ACTIVE and ACTIVE to or from MAINTENANCE. Lock format while ACTIVE. Block maintenance during occupancy.
 
 Effects: Update room without rewriting historical capacity. Retry: REQUIRED; Follow the retry and domain rules above.
 
@@ -1023,7 +1023,7 @@ Parameters: path `roomId` (required), header `Idempotency-Key` (required). Body:
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
 | 200 | application/json / Room | Update room without rewriting historical capacity. |
-| 409 | application/json / Error | VERSION_CONFLICT / ROOM_NAME_DUPLICATE / LAYOUT_IN_USE. The response never reports an unverified success. |
+| 409 | application/json / Error | VERSION_CONFLICT / ROOM_NAME_DUPLICATE / LAYOUT_IN_USE / ROOM_STATE_CONFLICT. The response never reports an unverified success. |
 | 404 | application/json / Error | RESOURCE_NOT_FOUND. The response never reports an unverified success. |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | application/json / Error | ROLE_FORBIDDEN. The response never reports an unverified success. |
@@ -1314,7 +1314,7 @@ Find the applicable examples under `paths./admin/promotions/{promotionId}.patch`
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34.
 
-Security/ownership: ADMIN / NONE. Preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained for surviving seats. Active future showtime uses layout => block structural/type/status changes until completed or unbooked shows cancelled.
+Security/ownership: ADMIN / NONE. Preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with no occupying showtime and at least one working seat.
 
 Effects: Version new room layout; no change past showtime capacity or booking snapshots. Retry: REQUIRED; Follow the retry and domain rules above.
 
@@ -1324,7 +1324,7 @@ Parameters: path `roomId` (required), header `Idempotency-Key` (required). Body:
 | --- | --- | --- |
 | 200 | application/json / Room | Version new room layout; no change past showtime capacity or booking snapshots. |
 | 404 | application/json / Error | RESOURCE_NOT_FOUND. The response never reports an unverified success. |
-| 409 | application/json / Error | VERSION_CONFLICT / LAYOUT_IN_USE. The response never reports an unverified success. |
+| 409 | application/json / Error | VERSION_CONFLICT / LAYOUT_IN_USE / ROOM_STATE_CONFLICT. The response never reports an unverified success. |
 | 422 | application/json / Error | DUPLICATE_SEAT_LABEL / INVALID_LAYOUT / LIMIT_EXCEEDED |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | application/json / Error | ROLE_FORBIDDEN. The response never reports an unverified success. |

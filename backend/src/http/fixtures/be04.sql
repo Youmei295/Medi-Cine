@@ -5,9 +5,9 @@ INSERT INTO movies (public_id,title,duration_min,age_rating,status,supported_for
 ('04000000-0000-0000-0000-000000000003','BE04 Hidden',120,'P','INACTIVE',ARRAY['2D']);
 INSERT INTO genres (name) VALUES ('Drama');
 INSERT INTO movie_genres SELECT m.id,g.id FROM movies m CROSS JOIN genres g;
-INSERT INTO rooms (public_id,name,format,row_count,column_count) VALUES
-('04000000-0000-0000-0000-000000000010','BE04 Room','2D',1,1),
-('04000000-0000-0000-0000-000000000011','BE04 3D Room','3D',1,1);
+INSERT INTO rooms (public_id,name,format,row_count,column_count,status) VALUES
+('04000000-0000-0000-0000-000000000010','BE04 Room','2D',1,1,'ACTIVE'),
+('04000000-0000-0000-0000-000000000011','BE04 3D Room','3D',1,1,'ACTIVE');
 INSERT INTO seats (room_id,seat_type_id,col_index,row_index,label)
 SELECT r.id,t.id,1,1,'A1' FROM rooms r CROSS JOIN seat_types t WHERE t.name='REGULAR';
 INSERT INTO price_rules (seat_type_id,category,price)

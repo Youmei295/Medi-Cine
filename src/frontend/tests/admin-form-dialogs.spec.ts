@@ -77,7 +77,7 @@ test('movie dialog keeps the draft until discard is confirmed on mobile', async 
 
 test('saving room information keeps the unsaved seating layout open', async ({ page }) => {
   const room = {
-    id: 'room-a', name: 'Phòng A', format: '2D', operationalStatus: 'ACTIVE',
+    id: 'room-a', name: 'Phòng A', format: '2D', operationalStatus: 'DRAFT', hasActiveShowtimes: false,
     version: 2, rows: 3, columns: 4, seats: [],
   }
   const api = await mockApi(page, 'ADMIN', ({ method, path }) => {
@@ -89,12 +89,14 @@ test('saving room information keeps the unsaved seating layout open', async ({ p
   })
   await page.goto('/admin/rooms')
   await page.locator('[data-row-action="edit"]:visible').first().click()
+  await page.getByRole('button', { name: 'Chỉnh sửa sơ đồ' }).click()
   const rows = page.locator('#admin-room-layout-rows')
   await rows.fill('5')
-  await page.locator('[data-row-action="edit-info"]:visible').first().click()
+  await page.locator('#admin-room-more').click()
+  await page.locator('#admin-room-edit-info').click()
   await page.locator('#admin-room-name').fill('Phòng B')
   await page.locator('#admin-room-save').click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('#admin-room-save')).toHaveCount(0)
   await expect(rows).toHaveValue('5')
   await expect(page.getByRole('heading', { name: 'Phòng B', exact: true })).toBeVisible()
   expect(api.to('PATCH', '/admin/rooms/room-a')[0].body).toMatchObject({ expectedVersion: 2, name: 'Phòng B' })
