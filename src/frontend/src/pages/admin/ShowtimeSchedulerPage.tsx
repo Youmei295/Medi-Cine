@@ -281,7 +281,8 @@ export default function ShowtimeSchedulerPage() {
   const movieById = useMemo(() => new Map(movies.map((m) => [m.id, m])), [movies])
   const roomById = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms])
 
-  const schedulableMovies = useMemo(() => movies.filter((m) => m.status !== 'INACTIVE'), [movies])
+  // A movie without an announced length has no end time, so it cannot be scheduled yet.
+  const schedulableMovies = useMemo(() => movies.filter((m) => m.status !== 'INACTIVE' && m.durationMinutes !== null), [movies])
   const activeRooms = useMemo(() => rooms.filter((r) => r.operationalStatus !== 'INACTIVE'), [rooms])
 
   const referenceResult = references?.attempt === attempt ? references : null

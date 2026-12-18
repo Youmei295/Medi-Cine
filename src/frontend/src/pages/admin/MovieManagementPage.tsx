@@ -47,6 +47,8 @@ const MOVIE_STATUS_OPTIONS: { value: MovieStatus; label: string }[] = [
 interface MovieFormValues {
   title: string
   synopsis: string
+  directorsText: string
+  castText: string
   genresText: string
   durationMinutes: string
   supportedFormats: ScreenFormat[]
@@ -60,6 +62,8 @@ interface MovieFormValues {
 interface FormErrors {
   title?: string
   synopsis?: string
+  directorsText?: string
+  castText?: string
   status?: string
   genresText?: string
   durationMinutes?: string
@@ -82,6 +86,8 @@ function emptyForm(defaultAgeRating: string): MovieFormValues {
   return {
     title: '',
     synopsis: '',
+    directorsText: '',
+    castText: '',
     genresText: '',
     durationMinutes: '120',
     supportedFormats: ['2D'],
@@ -97,8 +103,10 @@ function movieToForm(movie: MovieDetails): MovieFormValues {
   return {
     title: movie.title,
     synopsis: movie.synopsis ?? '',
+    directorsText: (movie.directors ?? []).join(', '),
+    castText: (movie.cast ?? []).join(', '),
     genresText: movie.genres.length ? movie.genres.join(',') + ',' : '',
-    durationMinutes: String(movie.durationMinutes),
+    durationMinutes: movie.durationMinutes === null ? '' : String(movie.durationMinutes),
     supportedFormats: movie.supportedFormats.slice(),
     ageRating: movie.ageRating,
     status: movie.status,
@@ -108,7 +116,8 @@ function movieToForm(movie: MovieDetails): MovieFormValues {
   }
 }
 
-function parseGenres(raw: string): string[] {
+/** Comma-separated names, trimmed, without blanks or repeats. */
+function parseList(raw: string): string[] {
   const seen = new Set<string>()
   const result: string[] = []
   for (const part of raw.split(',')) {
@@ -143,13 +152,23 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
   if (!title) errors.title = 'Nhập tên phim.'
   else if (title.length > 200) errors.title = 'Tên phim không vượt quá 200 ký tự.'
 
-  const genres = parseGenres(values.genresText)
+  const genres = parseList(values.genresText)
   if (genres.length === 0) errors.genresText = 'Chọn hoặc nhập ít nhất một thể loại.'
   else if (genres.length > 10) errors.genresText = 'Tối đa 10 thể loại cho mỗi phim.'
   else if (genres.some((g) => g.length > 60)) errors.genresText = 'Mỗi thể loại không vượt quá 60 ký tự.'
 
-  const duration = Number(values.durationMinutes)
-  if (!Number.isInteger(duration) || duration < 1 || duration > 600) {
+  const directors = parseList(values.directorsText)
+  if (directors.length > 10) errors.directorsText = 'Tối đa 10 đạo diễn cho mỗi phim.'
+  else if (directors.some((name) => name.length > 120)) errors.directorsText = 'Mỗi tên không vượt quá 120 ký tự. Ngăn cách các tên bằng dấu phẩy.'
+  const cast = parseList(values.castText)
+  if (cast.length > 30) errors.castText = 'Tối đa 30 diễn viên cho mỗi phim.'
+  else if (cast.some((name) => name.length > 120)) errors.castText = 'Mỗi tên không vượt quá 120 ký tự. Ngăn cách các tên bằng dấu phẩy.'
+
+  // The length may stay open until it is announced, but never for a movie that is showing.
+  const duration = values.durationMinutes.trim() === '' ? null : Number(values.durationMinutes)
+  if (duration === null) {
+    if (values.status === 'NOW_SHOWING') errors.durationMinutes = 'Nhập thời lượng. Chỉ phim chưa chiếu mới được để trống.'
+  } else if (!Number.isInteger(duration) || duration < 1 || duration > 600) {
     errors.durationMinutes = 'Thời lượng phải là số nguyên từ 1 đến 600 phút.'
   }
 
@@ -180,6 +199,8 @@ function validateForm(values: MovieFormValues, allowedAgeRatings: string[]): { e
     parsed: {
       title,
       synopsis: values.synopsis.trim() || null,
+      directors,
+      cast,
       genres,
       durationMinutes: duration,
       supportedFormats: values.supportedFormats,
@@ -201,8 +222,10 @@ const MOVIE_ERROR_COPY = {
 const MOVIE_FIELD_ERRORS = {
   title: ['title', 'Kiểm tra tên phim.'],
   synopsis: ['synopsis', 'Kiểm tra phần tóm tắt phim.'],
+  directors: ['directorsText', 'Kiểm tra tên đạo diễn.'],
+  cast: ['castText', 'Kiểm tra tên diễn viên.'],
   genres: ['genresText', 'Kiểm tra danh sách thể loại.'],
-  durationMinutes: ['durationMinutes', 'Nhập thời lượng từ 1 đến 600 phút.'],
+  durationMinutes: ['durationMinutes', 'Nhập thời lượng từ 1 đến 600 phút. Phim đang chiếu hoặc đã có suất không được để trống.'],
   supportedFormats: ['supportedFormats', 'Chọn định dạng chiếu được hỗ trợ.'],
   ageRating: ['ageRating', 'Chọn phân loại độ tuổi hợp lệ.'],
   status: ['status', 'Chọn trạng thái phim hợp lệ.'],
@@ -610,6 +633,8 @@ export default function MovieManagementPage() {
   const genreFilterId = 'admin-movies-genre'
   const titleId = 'admin-movie-title'
   const synopsisId = 'admin-movie-synopsis'
+  const directorsId = 'admin-movie-directors'
+  const castId = 'admin-movie-cast'
   const genresId = 'admin-movie-genres'
   const durationId = 'admin-movie-duration'
   const ageId = 'admin-movie-age'
@@ -620,7 +645,7 @@ export default function MovieManagementPage() {
   const formatsId = 'admin-movie-formats'
   const errorLinks = useMemo(() => {
     const ids: Record<keyof FormErrors, string> = {
-      title: titleId, synopsis: synopsisId, genresText: genresId, durationMinutes: durationId,
+      title: titleId, synopsis: synopsisId, directorsText: directorsId, castText: castId, genresText: genresId, durationMinutes: durationId,
       supportedFormats: formatsId, ageRating: ageId, status: statusId,
       posterUrl: posterId, backdropUrl: backdropId, trailerUrl: trailerId,
     }
@@ -628,7 +653,7 @@ export default function MovieManagementPage() {
       const message = formErrors[key]
       return message ? [{ id: ids[key], message }] : []
     })
-  }, [formErrors, titleId, synopsisId, genresId, durationId, formatsId, ageId, statusId, posterId, backdropId, trailerId])
+  }, [formErrors, titleId, synopsisId, directorsId, castId, genresId, durationId, formatsId, ageId, statusId, posterId, backdropId, trailerId])
 
   return (
     <div className="grid gap-6">
@@ -713,7 +738,8 @@ export default function MovieManagementPage() {
               <Field
                 id={durationId}
                 label="Thời lượng (phút)"
-                required
+                required={formValues.status === 'NOW_SHOWING'}
+                hint={formValues.status === 'NOW_SHOWING' ? undefined : 'Để trống nếu chưa công bố.'}
                 error={formErrors.durationMinutes}
               >
                 <Input name="durationMinutes"
@@ -790,6 +816,22 @@ export default function MovieManagementPage() {
                   <p id={`${formatsId}-error`} className="mt-1.5 text-caption text-velvet">{formErrors.supportedFormats}</p>
                 )}
               </fieldset>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <Field id={directorsId} label="Đạo diễn" hint="Ngăn cách bằng dấu phẩy." error={formErrors.directorsText}>
+                <Input name="directors"
+                  value={formValues.directorsText}
+                  placeholder="Ví dụ: Victor Vũ"
+                  onChange={(e) => setFormValues((prev) => ({ ...prev, directorsText: e.target.value }))}
+                />
+              </Field>
+              <Field id={castId} label="Diễn viên" hint="Ngăn cách bằng dấu phẩy." error={formErrors.castText}>
+                <Input name="cast"
+                  value={formValues.castText}
+                  placeholder="Ví dụ: Hồng Đào, Steven Nguyễn"
+                  onChange={(e) => setFormValues((prev) => ({ ...prev, castText: e.target.value }))}
+                />
+              </Field>
             </div>
             <Field id={synopsisId} label="Tóm tắt phim" error={formErrors.synopsis}>
               <Textarea name="synopsis" className="block" rows={2} placeholder="Nhập nội dung tóm tắt phim…"

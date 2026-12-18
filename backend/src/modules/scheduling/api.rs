@@ -299,7 +299,11 @@ async fn save(
     if missing_price || capacity == 0 {
         return Err(invalid("pricingCategory/layout"));
     }
-    let ends = starts + Duration::minutes(movie.get::<i32, _>("duration_min") as i64);
+    // A coming-soon movie may have no announced length yet; it cannot be scheduled until it does.
+    let length = movie
+        .get::<Option<i32>, _>("duration_min")
+        .ok_or_else(|| invalid("movieId"))?;
+    let ends = starts + Duration::minutes(length as i64);
     let occupied = ends + Duration::minutes(cleaning as i64);
     let overlap:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM showtimes WHERE room_id=$1 AND status<>'CANCELLED' AND ($2::bigint IS NULL OR id<>$2) AND tstzrange(start_time,occupied_until) && tstzrange($3,$4))").bind(rid).bind(old).bind(starts).bind(occupied).fetch_one(&mut *db).await?;
     if overlap {

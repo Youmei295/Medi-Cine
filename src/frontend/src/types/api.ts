@@ -81,7 +81,8 @@ export interface Movie {
   releaseDate?: string | null
   title: string
   genres: string[]
-  durationMinutes: number
+  /** Null while the length of a coming-soon movie is not announced. */
+  durationMinutes: number | null
   supportedFormats: ScreenFormat[]
   posterUrl: string | null
   backdropUrl?: string | null
@@ -95,8 +96,11 @@ export interface Movie {
 export interface MovieInput {
   title: string
   synopsis?: string | null
+  directors?: string[]
+  cast?: string[]
   genres: string[]
-  durationMinutes: number
+  /** Null while the length of a coming-soon movie is not announced. */
+  durationMinutes: number | null
   supportedFormats: ScreenFormat[]
   posterUrl: string | null
   backdropUrl?: string | null
@@ -109,8 +113,10 @@ export interface MovieUpdate {
   expectedVersion: number
   title?: string
   synopsis?: string | null
+  directors?: string[]
+  cast?: string[]
   genres?: string[]
-  durationMinutes?: number
+  durationMinutes?: number | null
   supportedFormats?: ScreenFormat[]
   posterUrl?: string | null
   backdropUrl?: string | null
@@ -121,6 +127,8 @@ export interface MovieUpdate {
 
 export interface MovieDetails extends Movie {
   synopsis?: string | null
+  directors?: string[]
+  cast?: string[]
 }
 
 export interface Showtime {

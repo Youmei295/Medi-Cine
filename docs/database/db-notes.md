@@ -15,6 +15,7 @@ Tổng số bảng hiện tại: **34 bảng** (không tính `schema_migrations`
 | `014_api_tickets_notifications_push.sql` | Thêm `room_layout_versions` (snapshot bất biến theo `layout_version`, ADR-13); `tickets`: `qr_code` 2048, gỡ CHECK cũ trước khi đổi `VALID` → `UNUSED`; `ticket_scans`: `showtime_id`, `attempt_id`, `reason`, `is_admission` + partial unique 1 admission/ticket và 1 attempt/actor; thêm `notifications` (UC16), gỡ CHECK cũ trước khi đồng bộ `email_logs.type` (`BOOKING_CONFIRMATION` → `BOOKING_CONFIRMED`), thêm `push_subscriptions` (UC20) |
 | `015_api_indexes.sql` | Indexes cho các bảng và cột truy vấn mới; bỏ `ix_payments_booking_id` (đã phủ bởi `uq_payments_booking_id`) |
 | `016_user_permissions.sql` | BE-01 thêm các quyền độc lập SHOWTIME_CANCEL và REFUND_APPROVE cho tài khoản |
+| `027_movie_credits_and_open_duration.sql` | `movies`: thêm `directors`, `cast_members` (mảng tên, theo thứ tự); `duration_min` được `NULL` khi chưa công bố, trừ phim `NOW_SHOWING` (`ck_movies_showing_has_duration`); `uq_movies_identity` coi `NULL` là 0 |
 
 ## B. Việc backend phải xử lý (không làm bằng trigger DB)
 

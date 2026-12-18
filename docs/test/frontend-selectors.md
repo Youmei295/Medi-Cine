@@ -416,7 +416,9 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Tên phim | `id=admin-movie-title; name=title` |  |
-| Thời lượng (phút) | `id=admin-movie-duration; name=durationMinutes` |  |
+| Thời lượng (phút) | `id=admin-movie-duration; name=durationMinutes` | Optional unless the status is Đang chiếu. |
+| Đạo diễn | `id=admin-movie-directors; name=directors` | Names separated by commas. |
+| Diễn viên | `id=admin-movie-cast; name=cast` | Names separated by commas. |
 | Tóm tắt phim | `id=admin-movie-synopsis; name=synopsis` |  |
 | Thể loại | `id=admin-movie-genres; name=genres` |  |
 | Phân loại độ tuổi | `id=admin-movie-age; name=ageRating` |  |

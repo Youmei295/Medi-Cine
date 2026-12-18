@@ -37,11 +37,13 @@ const ratingNumber = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, 
 /** 4.5 -> "4,5" (average review score, one decimal) */
 export const formatRating = (value: number) => ratingNumber.format(value)
 
-/** 118 -> "1 giờ 58 phút" */
-export const formatDuration = (minutes: number) => {
+/** 118 -> "1 giờ 58 phút", 120 -> "2 giờ", null -> the length is not announced yet */
+export const formatDuration = (minutes: number | null) => {
+  if (minutes === null) return 'Thời lượng đang cập nhật'
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  return h > 0 ? `${h} giờ ${m} phút` : `${m} phút`
+  if (h === 0) return `${m} phút`
+  return m === 0 ? `${h} giờ` : `${h} giờ ${m} phút`
 }
 
 /** 600 -> "10:00" (hold countdown) */

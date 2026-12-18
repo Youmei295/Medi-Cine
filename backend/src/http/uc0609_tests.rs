@@ -677,6 +677,77 @@ async fn uc07_movie_admin_and_regression(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn uc07_credits_and_unannounced_length(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    let mut soon = film();
+    soon["durationMinutes"] = Value::Null;
+    app.write("POST", "/admin/movies", &admin, soon.clone(), 422)
+        .await; // NOW_SHOWING needs a length
+    soon["status"] = json!("COMING_SOON");
+    soon["directors"] = json!([" Đạo Diễn Một ", "Đạo Diễn Một", "Đạo Diễn Hai"]);
+    soon["cast"] = json!(["Diễn Viên"]);
+    let movie = app
+        .write("POST", "/admin/movies", &admin, soon.clone(), 201)
+        .await;
+    assert_eq!(movie["durationMinutes"], Value::Null);
+    assert_eq!(
+        app.write("POST", "/admin/movies", &admin, soon, 409).await["code"],
+        "MOVIE_DUPLICATE"
+    );
+    let id = movie["id"].as_str().unwrap();
+    let public = app.read(&format!("/movies/{id}"), None, 200).await;
+    assert_eq!(public["directors"], json!(["Đạo Diễn Một", "Đạo Diễn Hai"]));
+    assert_eq!(public["cast"], json!(["Diễn Viên"]));
+
+    let room = app
+        .write(
+            "POST",
+            "/admin/rooms",
+            &admin,
+            json!({"name":"Credits room","format":"2D","rows":1,"columns":2}),
+            201,
+        )
+        .await;
+    let show = json!({"movieId":id,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"});
+    app.write("POST", "/admin/showtimes", &admin, show.clone(), 422)
+        .await;
+
+    let path = format!("/admin/movies/{id}");
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":1,"status":"NOW_SHOWING"}),
+        422,
+    )
+    .await;
+    let known = app
+        .write(
+            "PATCH",
+            &path,
+            &admin,
+            json!({"expectedVersion":1,"durationMinutes":95,"cast":[]}),
+            200,
+        )
+        .await;
+    assert_eq!(known["durationMinutes"], 95);
+    assert_eq!(known["directors"], json!(["Đạo Diễn Một", "Đạo Diễn Hai"]));
+    assert_eq!(known["cast"], json!([]));
+    app.write("POST", "/admin/showtimes", &admin, show, 201)
+        .await;
+    // Its showtime has an end time computed from 95 minutes.
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":2,"durationMinutes":null}),
+        422,
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
 async fn movie_release_date_in_lists_and_details(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;

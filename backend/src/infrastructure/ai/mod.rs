@@ -320,7 +320,7 @@ mod tests {
                     id: "mov_demo_01".to_owned(),
                     title: "Interstellar Dawn".to_owned(),
                     genres: vec!["Sci-Fi".to_owned()],
-                    duration_minutes: 148,
+                    duration_minutes: Some(148),
                     age_rating: "T13".to_owned(),
                     status: "NOW_SHOWING".to_owned(),
                     supported_formats: vec!["IMAX".to_owned()],

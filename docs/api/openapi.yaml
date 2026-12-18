@@ -11204,9 +11204,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Length in minutes. Null only while it is not announced; a NOW_SHOWING movie or a movie with showtimes needs a value.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Optional director names in billing order.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Optional cast names in billing order.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
@@ -11306,9 +11323,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Length in minutes, or null for a movie whose length is not announced yet.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Director names in billing order, returned by movie detail reads. Empty when unknown.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Cast names in billing order, returned by movie detail reads. Empty when unknown.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
@@ -11400,9 +11434,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Omit to keep the current length. Null is rejected for a NOW_SHOWING movie or a movie with showtimes.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Omit to keep the current names. Send an empty array to clear them.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Omit to keep the current names. Send an empty array to clear them.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
