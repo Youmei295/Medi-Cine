@@ -1,6 +1,6 @@
 # Bàn giao frontend thanh toán — UC04
 
-Cấu hình hiện tại: Cloudflare Worker phục vụ QR-only checkout; ngrok đưa webhook
+Cấu hình ở thời điểm bàn giao: Cloudflare Worker phục vụ QR-only checkout; ngrok đưa webhook
 về backend local. Không còn nhập thẻ. Trang xác nhận trên điện thoại có mục thu gọn
 **Kịch bản mô phỏng**; trang QR trên máy tính chỉ hiển thị mã và theo dõi kết quả. Xem
 [runbook vận hành](payment-worker-ngrok.md), gồm đổi URL ngrok và kiểm tra cấp vé,

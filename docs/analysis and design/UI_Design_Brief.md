@@ -1,11 +1,10 @@
 # MEDI-CINE — UI Design Brief (Customer Web App)
 
-Current implementation addendum (2026-12-07): UC04 is now active. The original
+Implementation addendum (2026-12-17): UC04 is active. The original
 UC01–UC03 prototype screens and disabled-payment descriptions below are historical.
-Current checkout uses QR on Cloudflare Workers, with signed webhooks through ngrok
-to the local backend. The phone confirmation page has seven simulation presets;
-card entry is removed. See the [payment checklist](../test/payment-simulation-checklist.md)
-and [checkout screenshots/evidence](../test/gateway-checkout-handoff.md).
+Checkout uses a React/TypeScript QR page served by the Rust gateway. The phone
+confirmation page has seven simulation presets. See the
+[payment checklist](../test/payment-simulation-checklist.md).
 
 | | |
 |---|---|

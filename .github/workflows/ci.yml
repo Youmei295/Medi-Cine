@@ -84,6 +84,9 @@ jobs:
       - name: Typecheck and production build (tsc + Vite)
         run: npm run build
 
+      - name: Typecheck the Cloudflare Worker smoke test
+        run: npx tsc --project ../../mock-payment-gateway/cloudflare/tsconfig.json
+
   backend:
     name: Backend Format, Clippy, Compile & Tests
     runs-on: ubuntu-latest
@@ -129,11 +132,14 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
 
       - name: Restore and save Cargo dependency cache
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "backend -> target"
+          workspaces: |
+            backend -> target
+            mock-payment-gateway/cloudflare -> target
           cache-on-failure: "true"
 
       - name: Check Rust formatting (rustfmt)
@@ -147,3 +153,10 @@ jobs:
 
       - name: Run unit & PostgreSQL integration tests
         run: cargo test --locked
+
+      - name: Check the Rust Cloudflare Worker
+        working-directory: mock-payment-gateway/cloudflare
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --target wasm32-unknown-unknown --locked -- -D warnings
+          cargo test --locked

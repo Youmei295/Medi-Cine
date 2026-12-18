@@ -1,212 +1,166 @@
 # Mock Payment Gateway
 
-UC04 uses this Cloudflare Worker for initiation, checkout, signed webhook delivery,
-status polling and approved full refunds. No real money is moved. Backend operation IDs
-remain unchanged. The breaking callback contract is now
-`POST /api/v1/integrations/payments/gateway/webhook` with JSON.
+The Rust Cloudflare Worker handles payment initiation, signed callbacks,
+status queries and approved full refunds for UC04. It serves the
+React/TypeScript QR checkout built in `src/frontend`.
 
-## Configure and deploy
+## Use the deployed Worker
 
-Backend `.env` needs:
+For the project demo, set these values in the backend's root `.env` and
+restart the backend. The frontend opens the signed checkout URL returned
+by the backend.
 
 ```dotenv
-MOCK_GATEWAY_BASE_URL=https://medi-cine-mock-payment-gateway.medi-cine.workers.dev/
-MOCK_GATEWAY_WEBHOOK_SECRET=<a-random-shared-secret>
+MOCK_GATEWAY_BASE_URL=https://medi-cine-mock-payment-gateway-rust.medi-cine.workers.dev/
+MOCK_GATEWAY_WEBHOOK_SECRET=<same value as the Worker secret>
 ```
 
-Use the same secret in the Worker. From this directory:
+| Setting | Where to set it |
+| --- | --- |
+| `MOCK_GATEWAY_BASE_URL` | Repository root `.env`, read by the cinema backend. |
+| `MOCK_GATEWAY_WEBHOOK_SECRET` | Repository root `.env` and Cloudflare Worker Secrets. |
+| `BACKEND_WEBHOOK_URL` | Cloudflare Worker environment. Use the reachable HTTPS URL plus `/api/v1/integrations/payments/gateway/webhook`. |
+| `CHECKOUT_RETURN_ORIGINS` | Cloudflare Worker environment when the cinema frontend is hosted outside loopback. Use a comma-separated list of allowed origins. |
+
+For a cinema backend running on your machine, keep PostgreSQL, the backend,
+Vite and the webhook-only tunnel running. A Worker sends callbacks to one
+backend. Use a separate Worker if you need an independent end-to-end
+environment. See the [deployed Worker health check](https://medi-cine-mock-payment-gateway-rust.medi-cine.workers.dev/health)
+and [operating runbook](../docs/test/payment-worker-ngrok.md).
+
+## Deploy to Cloudflare Workers
+
+The [Worker](cloudflare/src/lib.rs) compiles to WebAssembly with
+`workers-rs` and serves the React checkout. Each provider reference has a
+SQLite-backed Durable Object. Its alarm continues scheduled callbacks and
+retries between requests.
+
+From the repository root, build the checkout and install the Wasm tooling.
 
 ```sh
-npm install
-npx wrangler login
-npx wrangler secret put MOCK_GATEWAY_WEBHOOK_SECRET
-npx wrangler deploy --durable-objects-code-update-mode immediate
+npm --prefix src/frontend ci
+npm --prefix src/frontend run build:gateway
+rustup target add wasm32-unknown-unknown
+cargo install worker-build --locked --version 0.9.0
+cd mock-payment-gateway/cloudflare
+npx --yes --package wrangler@4.171.0 wrangler deploy --dry-run
 ```
 
-Set `vars.BACKEND_WEBHOOK_URL` in `wrangler.jsonc` to the reachable backend URL,
-including `/api/v1/integrations/payments/gateway/webhook`, then deploy again.
-The current setup uses ngrok HTTPS forwarding to the local Rust backend (`ngrok http 3000`).
-See the [Worker + ngrok runbook](../docs/test/payment-worker-ngrok.md) for startup,
-URL changes, webhook probes, QR acceptance and troubleshooting. An empty
-URL keeps callbacks durably queued for manual export/replay. The Worker never
-accepts a backend destination from checkout input.
+After Wrangler authentication, deploy from `mock-payment-gateway/cloudflare`.
+Use a dedicated JSON file containing only `MOCK_GATEWAY_WEBHOOK_SECRET` with
+the same value as the backend. Keep this file outside version control.
 
-Local development: create an ignored `.dev.vars` with
-`MOCK_GATEWAY_WEBHOOK_SECRET` and optionally `BACKEND_WEBHOOK_URL`, run
-`npm run dev`, and set the backend base URL to `http://localhost:8787/`.
-The adapter permits HTTP only on loopback and HTTPS for remote gateways.
+```sh
+npx --yes --package wrangler@4.171.0 wrangler deploy --secrets-file PATH_TO_GATEWAY_SECRETS_JSON --var "BACKEND_WEBHOOK_URL:https://YOUR_NGROK_DOMAIN/api/v1/integrations/payments/gateway/webhook"
+```
 
-Storage uses a SQLite-backed Durable Object per provider reference, with durable
-alarms for delay and delivery retries. See [Cloudflare storage documentation](https://developers.cloudflare.com/durable-objects/best-practices/access-durable-objects-storage/).
-Deployment is an operator action; local test results do not imply a deployed Worker.
+Use the public backend origin in the callback URL when the cinema backend is
+already hosted. For a local backend, run this from the repository root.
+
+```sh
+ngrok http 3000 --url https://YOUR_NGROK_DOMAIN --traffic-policy-file mock-payment-gateway/cloudflare/ngrok-webhook.yml
+```
+
+The [ngrok policy](cloudflare/ngrok-webhook.yml) forwards only POST requests
+to the webhook route. If the tunnel URL changes, redeploy the existing Worker
+with the updated `--var "BACKEND_WEBHOOK_URL:..."`. Wrangler retains its
+existing secret when the secrets file flag is omitted. Without a destination,
+the Worker persists signed callbacks for later delivery and answers signed
+status queries.
+
+Verify the deployed Worker with its `/health` endpoint and [smoke test](cloudflare/smoke.ts).
+The smoke test's TypeScript project uses the Node.js types installed by
+`npm --prefix src/frontend ci` from the repository root.
+The smoke test reads the shared secret from the process environment. Against
+the public Worker it uses a fresh synthetic reference and the timeout scenario.
+
+```sh
+node smoke.ts https://YOUR_WORKER.YOUR_SUBDOMAIN.workers.dev
+```
+
+The Rust Worker has a separate storage namespace from the historical
+JavaScript Worker. Use the original gateway for any reconciliation or
+refund work on its historical records. The project backend has switched to
+the Rust Worker for new payments. See the [cutover and verification record](../docs/test/payment-worker-ngrok.md#worker-rust-đã-triển-khai).
 
 ## Protocol
 
-- `POST /payments`: register a checkout; same reference/amount/account/dates reuse
-  the existing record. The backend commits its logical payment and UUID first.
-  A timeout returns the existing backend payment with an uncertain session; retry
-  creation using that reference. The returned checkout URL is signed and contains no secret.
-- `GET /checkout?...`: Medi-Cine styled QR checkout with a fixed amount and countdown.
-  Scan on a phone or continue on the same device to confirm simulated payment.
-- `GET /checkout/mobile?...`: signed mobile session opened by QR. Scanning is
-  read-only; the customer explicitly confirms simulated payment.
-- `POST /checkout/confirm`: signed session confirmation, expiry guarded and
-  idempotent across tabs/devices. Browser confirmation defaults to success.
-  The phone confirmation page offers a collapsed **Kịch bản mô phỏng** selector.
-  Scenario and delay query parameters also remain available for API test tools.
-- `GET /checkout/status?...`: signed browser-session status, polls every three
-  seconds. Reports gateway outcome separately from backend acknowledgement;
-  neither the page nor its session token can grant tickets or invoke admin tools.
-- `POST /webhook/payment?scenario=duplicate&delaySeconds=0`: choose an outcome
-  using signed administrative controls from the Python tool below.
-- `GET /payments/{providerRef}`: authenticated signed status query, equivalent to
-  provider polling. Pending status (`01`) remains unresolved.
-- `POST /refunds`: authenticated full refund with stable `requestId` from the
-  approved refund intent UUID. Repeated submission returns the same transaction.
-  Status polling returns the refund record after submission. The backend verifies
-  its type, original reference, amount and refund identity before completing it.
-- `POST /events`: signed request exports durable events and replayable payloads.
-  Delivery diagnostics include `attempts`, `lastAttemptAt`, `lastHttpStatus`,
-  `lastAck` and, on failure, `lastError`/a bounded `lastResponsePreview`.
-  `NON_JSON_RESPONSE` distinguishes a tunnel/Cloudflare HTML error from
-  `BACKEND_REJECTED` (JSON ACK such as 97), `TIMEOUT` and `FETCH_ERROR`.
-  These fields are admin-tool diagnostics, not checkout status or payment evidence.
-- `POST /replay`: signed request schedules immediate retry of already-created,
-  undelivered payloads. Future delayed callbacks retain their original due time.
+| Endpoint | Behavior |
+| --- | --- |
+| `POST /payments` | Registers a payment. The same reference, account, amount and dates reuse the record. |
+| `GET /checkout` | Opens signed QR checkout and displays values from the registered payment. |
+| `GET /checkout/mobile` | Loads the signed session from the QR link without submitting. |
+| `POST /checkout/confirm` | Accepts a signed checkout session and one submission per payment before expiry. |
+| `GET /checkout/status` | Reports collection and backend acknowledgement separately. |
+| `GET /payments/{providerRef}` | Returns the signed collection status or the signed refund record after refund submission. |
+| `POST /refunds` | Returns a signed full refund for a collected payment. Retrying the same request ID reuses its transaction ID. |
+| `POST /webhook/payment` | Queues a scenario using a signed administrative request. |
+| `POST /events` | Returns callback payloads and delivery diagnostics to signed administrative requests. |
+| `POST /replay` | Retries undelivered callbacks with a stored payload. Delayed events that have yet to produce a payload keep their due time. |
 
-Webhook JSON fields: `accountId`, `providerRef`, `amount` (integer VND),
-`responseCode`, `statusCode`, `transactionId`, optional `paidAt`, `signature`.
-The backend rejects duplicate/unknown JSON fields. HMAC-SHA256 signatures are
-64 hexadecimal characters and verified before domain changes. Webhooks/checkout
-sign all scalar fields except `signature`, sorted by field name and form-encoded
-(`+` for spaces, `%2A` for `*`, `~` unescaped), joined with `&`.
-Query/refund requests and responses use the explicit ordered field lists in
-`src/protocol.js`, joined with `|`; the backend uses the same lists.
-Amounts represent integer VND everywhere; webhooks and responses use JSON integers, while signed registration/refund metadata use decimal strings. Signing converts values to decimal strings.
-The existing 5,000 VND business minimum is retained in backend quote/payment validation.
+Webhook JSON uses `accountId`, `providerRef`, integer VND `amount`, `responseCode`,
+`statusCode`, `transactionId`, `paidAt` and a 64-hex `signature`. Webhook and
+checkout signing sorts scalar fields by name, omits `signature`, form-encodes
+each pair (space as `+`, star as `%2A`, tilde unchanged) and joins them with `&`.
+Query and refund signatures use ordered fields joined with `|`. See
+[protocol.rs](cloudflare/src/protocol.rs) for the field lists. Checkout session signatures
+authorize the mobile page, confirmation and status of that payment.
 
-## QR checkout
+The phone checkout offers success, failure, timeout, delay, late success,
+duplicate and conflict. Delay accepts whole seconds from 1 to 86,400 in the UI.
+Late success runs at least five seconds after stored expiry. Timeout leaves
+provider status pending without a callback. Duplicate sends identical signed
+payloads. Conflict sends success followed by a failure callback while signed
+status stays successful.
 
-Checkout displays QR immediately. Card selection, bank selection and card entry
-have been removed. Scan with a phone camera and explicitly confirm simulated
-payment, or choose **Tiếp tục trên thiết bị này** to confirm on the same device.
-The amount is rendered from the stored payment and cannot be edited. Browser
-confirmation defaults to success. Open **Kịch bản mô phỏng** on the phone
-confirmation page for fail, timeout, delay, late success, duplicate or conflict.
-Delay accepts whole seconds from 1 to 86,400. For late success, confirm before
-expiry; the Worker schedules the result at least five seconds after its stored
-expiry, independently of the phone clock. Selecting a preset alone does not submit.
-The desktop QR page keeps polling; it has no scenario selector. Each payment
-accepts its first confirmation only; reload does not switch the submitted preset.
-Use a new booking for another case. See the
-[7-case acceptance checklist](../docs/test/payment-simulation-checklist.md) for
-expected backend results, executable checks and public-test evidence limits.
+Payment state and callback batches commit together in SQLite. The gateway
+persists each signed payload before delivery. HTTP success with `RspCode` `00`
+or `02` ends delivery. Failed attempts retry after 30 seconds, including after
+a restart. Redirects are recorded as failed responses. `/events` includes
+`attempts`, `lastAttemptAt`, `lastHttpStatus`, `lastAck` and failure diagnostics
+such as `NON_JSON_RESPONSE`, `BACKEND_REJECTED`, `TIMEOUT` and `FETCH_ERROR`.
 
-QR is generated inside the Worker (no third-party QR API). Its signed link is
-scoped to one payment/session and cannot export events, replay callbacks, issue
-refunds or query another payment. The link is a bearer capability: do not share
-checkout links/screenshots for active transactions. Opening the link does not pay.
-Confirmation before expiry queues one durable event batch. Delayed batches may
-complete later; normal booking expiry/reconciliation rules still apply.
-
-Both phone and desktop poll gateway status. A queued response does not mean
-success. Gateway collection and backend receipt have separate messages. Always
-return to the Medi-Cine booking tab for authoritative booking/ticket status.
-Existing frontend polling is reused; the backend/API contract is unchanged.
-
-The result action is **Quay lại Medi-Cine để xem vé**, replacing manual status
-refresh. On click it focuses the original booking tab, requests a backend refresh,
-and closes the script-opened checkout. The original tab keeps `opener` detached;
-a message bridge validates source, origin and a per-tab nonce. No payment result
-is accepted from a message. Checkout never closes itself just because success arrived.
-
-When the original tab is gone or the link was opened manually, the validated
-`mediCineReturn` URL fragment is a fallback for navigation in the current tab.
-Loopback frontend origins are allowed by default. Other frontend origins must be
-explicitly listed in `CHECKOUT_RETURN_ORIGINS` (comma-separated exact origins,
-for example `https://cinema.example.com`; an explicit HTTP LAN origin is supported
-for local demos). Only `/bookings/{id}` paths are accepted, without credentials,
-queries or fragments. This fragment is navigation context, not signed payment
-evidence. QR does not copy a computer's localhost return URL onto the phone.
-The phone action is **Hoàn tất và đóng trang**; if closure is blocked, it explains
-how to close manually and return to the computer's Medi-Cine tab.
-
-For a phone on the same Wi-Fi as a completely local gateway, run
-`npm run dev -- --ip 0.0.0.0`, allow its port in Windows Firewall, and set this in
-the ignored `.dev.vars` (replace the address with the computer's LAN IP):
-
-```dotenv
-CHECKOUT_PUBLIC_ORIGIN=http://192.168.1.10:8787
-```
-
-This changes the QR destination only. Backend `MOCK_GATEWAY_BASE_URL` can remain
-`http://localhost:8787/`; a local gateway can call the local backend without a
-tunnel. Set `BACKEND_WEBHOOK_URL` accordingly. Without the public-origin setting,
-QR uses the origin of the checkout request: a `localhost` QR cannot be opened on
-a different phone. With the public Worker URL, no origin override is necessary.
-
-Checks: `npm test`; `node scripts/checkout-browser-smoke.js` (uses Chrome plus the
-existing frontend Playwright/jsQR dependencies; `PLAYWRIGHT_CHANNEL=msedge` is
-also supported). For browser coverage of actual Wrangler bundling, run
-`scripts/runtime-smoke.js` with `MOCK_GATEWAY_BROWSER_CHECK=1`, a running local
-gateway, and the test base URL/shared secret in the environment. See the
-[checkout handoff](../docs/test/gateway-checkout-handoff.md) for evidence.
-
-Outbound delivery regression check (real workerd and a separate local HTTP mock
-backend, no real bookings): bundle with `npx wrangler deploy --dry-run --outdir
-.wrangler/diagnostic-dry-run`, then run `node scripts/runtime-webhook-smoke.js`.
-It verifies signed delivery/ACK and that redirects are not followed. Delivery uses
-`redirect: "manual"` for the pinned compatibility date; `redirect: "error"` needs
-an additional Cloudflare flag and otherwise fails before sending any request.
-
-An ACK with `RspCode` `00` or `02` ends delivery; HTTP errors, `99` and other
-ACKs retry after 30 seconds. Callback payloads are persisted before forwarding,
-so backend downtime and Worker restarts preserve evidence. Duplicate sends the
-identical signed payload twice. Conflict sends success then failure, while the
-provider status remains success for authoritative reconciliation. Timeout sends
-nothing and leaves the provider pending; backend expiry and reconciliation jobs
-retain their existing schedules and rules. A late collection never reopens an
-expired booking; refund still requires separately audited approval.
+The React desktop and phone pages poll the gateway every three seconds. On the
+result screen, the return action asks the original Medi-Cine tab to refresh
+using the existing origin, source and nonce checks. If the original tab is
+gone, an allowed `mediCineReturn` booking URL can be used for navigation.
+The backend determines booking and ticket status from verified provider evidence.
 
 ## Exercise and replay
 
-Set the backend environment variables in your terminal too, then from repo root:
+With the gateway URL and shared secret in your shell, run from the repository root.
 
 ```sh
 python scripts/verify_mock_gateway.py scenario --ref REFERENCE --scenario duplicate
-python scripts/verify_mock_gateway.py scenario --ref REFERENCE --scenario late --delay-seconds 605
-python scripts/verify_mock_gateway.py scenario --ref REFERENCE --scenario timeout
-python scripts/verify_mock_gateway.py scenario --ref REFERENCE --scenario conflict
 python scripts/verify_mock_gateway.py events --ref REFERENCE
 python scripts/verify_mock_gateway.py replay --ref REFERENCE
 ```
 
-For an unreachable local backend, save a `payload` object from `events` output to
-an untracked JSON file. It includes its signature; do not alter it before replay.
+For manual backend replay, save the original signed `payload` from the events
+response to an untracked file.
 
 ```sh
 python scripts/verify_mock_gateway.py verify-webhook --input callback.json
-python scripts/verify_mock_gateway.py replay-backend --input callback.json --backend-url http://localhost:3000/api/v1/integrations/payments/gateway/webhook
+python scripts/verify_mock_gateway.py replay-backend --input callback.json --backend-url http://127.0.0.1:3000/api/v1/integrations/payments/gateway/webhook
 ```
 
 ## Verification
 
-`npm test` uses Node's built-in test runner with in-memory Durable Object storage;
-it checks signing, initiation/retry, scenarios, offline replay and refund behavior.
-Use `npx wrangler deploy --dry-run` to validate bundling, and `npx wrangler dev`
-for real local Durable Object persistence. Backend PostgreSQL tests exercise the
-state transitions and concurrency independently of a public Worker.
+```sh
+cargo test --locked --manifest-path mock-payment-gateway/cloudflare/Cargo.toml
+cargo check --locked --target wasm32-unknown-unknown --manifest-path mock-payment-gateway/cloudflare/Cargo.toml
+npm --prefix src/frontend run test:gateway
+```
 
-With `wrangler dev` running and the shared secret set in the terminal, run
-`node scripts/runtime-smoke.js` from this directory for a real local Durable Object
-check of initiation, checkout, signed query, queued duplicate callbacks and refund retry.
+Rust unit tests cover signing and payment scenario rules. The Playwright test
+uses the Worker URL and secret from the root `.env`. It checks the deployed QR
+checkout with a synthetic timeout and verifies that it queues no callback. It
+uses Chrome by default and accepts `PLAYWRIGHT_CHANNEL=msedge` for Edge.
 
-## Customer frontend
+## Build output and local state
 
-On the pending booking page, choose **Thanh toán giả lập**. The frontend creates
-or reuses the booking's payment and opens this Worker's checkout in another tab.
-Scan the QR and confirm simulated payment on the phone (or continue on the same
-device), then return to the original booking tab. It polls the
-backend and offers electronic tickets after backend-confirmed SUCCESS. If the
-browser blocks the new tab, use the displayed checkout link. Keep the backend and
-ngrok running for webhook delivery. See [frontend evidence](../docs/test/frontend-payment-handoff.md).
+Keep `cloudflare/src/`, `cloudflare/wrangler.jsonc`, `cloudflare/Cargo.toml`
+and `cloudflare/Cargo.lock`. Cargo and the Worker build recreate
+`cloudflare/target/` and `cloudflare/build/`.
+Wrangler working directories can contain caches, logs and local data. Check
+any `state/` and `pgdata/` directories before removing the parent `.wrangler/`.
