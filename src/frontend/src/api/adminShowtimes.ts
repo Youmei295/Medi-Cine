@@ -11,6 +11,7 @@ import type {
   ShowtimeStatus,
   ShowtimeUpdate,
 } from '../types/api'
+import { collectPages } from './adminPromotions'
 import { apiRequest, generateIdempotencyKey } from './client'
 
 export interface ListAdminShowtimesParams {
@@ -19,24 +20,29 @@ export interface ListAdminShowtimesParams {
   movieId?: Id
   roomId?: Id
   date?: string
+  windowDays?: number
   format?: ScreenFormat
   status?: ShowtimeStatus
 }
 
-const MAX_REF_PAGES = 10
+interface SchedulePage extends CursorPage<Showtime> {
+  cleaningMinutes: number | null
+  serverTime: string
+}
 
 /** Admin showtime list (UC09, operationId: listAdminShowtimes). */
 export function listAdminShowtimesApi(
   params: ListAdminShowtimesParams = {},
   signal?: AbortSignal,
-): Promise<CursorPage<Showtime>> {
-  return apiRequest<CursorPage<Showtime>>('/admin/showtimes', {
+): Promise<SchedulePage> {
+  return apiRequest<SchedulePage>('/admin/showtimes', {
     query: {
       limit: params.limit,
       cursor: params.cursor ?? undefined,
       movieId: params.movieId || undefined,
       roomId: params.roomId || undefined,
       date: params.date || undefined,
+      windowDays: params.windowDays,
       format: params.format,
       status: params.status,
     },
@@ -91,34 +97,29 @@ export function cancelShowtimeApi(
   })
 }
 
-/** Loads all admin movies for scheduler labels and dropdowns. */
-export async function listReferenceMoviesApi(signal?: AbortSignal): Promise<Movie[]> {
-  const items: Movie[] = []
-  let cursor: string | null = null
-  for (let i = 0; i < MAX_REF_PAGES; i += 1) {
-    const page: CursorPage<Movie> = await apiRequest<CursorPage<Movie>>('/admin/movies', {
-      query: { limit: 100, cursor: cursor ?? undefined },
-      signal,
-    })
-    items.push(...page.items)
-    if (!page.nextCursor) break
-    cursor = page.nextCursor
-  }
-  return items
+export function listReferenceMoviesApi(signal?: AbortSignal) {
+  return collectPages((cursor) => apiRequest<CursorPage<Movie>>('/admin/movies', {
+    query: { limit: 100, cursor }, signal,
+  }))
 }
 
-/** Loads all admin rooms for scheduler labels and dropdowns. */
-export async function listReferenceRoomsApi(signal?: AbortSignal): Promise<Room[]> {
-  const items: Room[] = []
-  let cursor: string | null = null
-  for (let i = 0; i < MAX_REF_PAGES; i += 1) {
-    const page: CursorPage<Room> = await apiRequest<CursorPage<Room>>('/admin/rooms', {
-      query: { limit: 100, cursor: cursor ?? undefined },
-      signal,
-    })
-    items.push(...page.items)
-    if (!page.nextCursor) break
-    cursor = page.nextCursor
-  }
-  return items
+export function listReferenceRoomsApi(signal?: AbortSignal) {
+  return collectPages((cursor) => apiRequest<CursorPage<Room>>('/admin/rooms', {
+    query: { limit: 100, cursor }, signal,
+  }))
+}
+
+export async function loadSchedule(date: string, windowDays: number, signal: AbortSignal) {
+  const meta: { cleaning: number | null; clockOffset: number } = { cleaning: null, clockOffset: 0 }
+  const items = await collectPages(async (cursor) => {
+    const page = await listAdminShowtimesApi({
+      date, windowDays: date ? windowDays : undefined, limit: 100, cursor,
+    }, signal)
+    if (!cursor) {
+      meta.cleaning = page.cleaningMinutes ?? null
+      if (Number.isFinite(Date.parse(page.serverTime))) meta.clockOffset = Date.parse(page.serverTime) - Date.now()
+    }
+    return page
+  })
+  return { items, ...meta }
 }

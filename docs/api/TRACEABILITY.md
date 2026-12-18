@@ -142,7 +142,7 @@ UCS §§9.1-9.6, PDF pp35-37. Actor: Admin.
 
 | Source flow / steps | Operation / event / client / job | Role | Outcome / error | Scenario |
 | --- | --- | --- | --- | --- |
-| §9.2.1 steps 1-2, pp35-37 | listAdminShowtimes | Admin | 200 schedule with statuses and occupiedUntil. | SC-U09-B01 |
+| §9.2.1 steps 1-2, pp35-37 | listAdminShowtimes | Admin | 200 schedule with statuses, occupiedUntil, server time and cleaning configuration, including overnight occupancy for windowDays. | SC-U09-B01 |
 | §9.2.1 steps 3a-3e, pp35-37 | listAdminMovies + listAdminRooms + createShowtime | Admin | 201 nonoverlapping showtime, ACTIVE inventory initialized; computed end14:00Z+15m fixture. | SC-U09-B02 |
 | §9.2.1 steps 4a-4c, pp35-37 | getAdminShowtime + updateShowtime | Admin | 200 validated room window; ACTIVE seat snapshot initialized once. | SC-U09-B03 |
 | §9.2.1 steps 5a-5b, pp35-37 | getCancellationImpact + CLIENT-CONFIRM + cancelShowtime + JOB-SHOWTIME-CANCEL | Admin | 202 CANCELLED/PROCESSING, slot released, admissions/new selection fenced, background resolution. | SC-U09-B04 |

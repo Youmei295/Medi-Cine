@@ -84,25 +84,35 @@ interface ToolbarProps<Status extends string> {
   }
 }
 
+export function StatusTabs<Status extends string>({
+  prefix, statuses, status, onStatus, compact,
+}: Pick<ToolbarProps<Status>, 'prefix' | 'statuses' | 'status' | 'onStatus'> & { compact?: boolean }) {
+  return (
+    <div id={`${prefix}-status`} role="group" aria-label="Trạng thái"
+      className={compact
+        ? 'grid grid-cols-3 gap-x-1 text-xs sm:flex sm:flex-wrap sm:gap-x-5 sm:text-sm'
+        : 'flex w-full flex-wrap justify-between gap-x-2 text-xs whitespace-nowrap min-[400px]:text-sm sm:w-auto sm:gap-x-5'}>
+      {statuses.map(({ value, label, total }) => (
+        <button key={value} type="button" name="status" value={value} aria-pressed={status === value}
+          onClick={() => onStatus(value)}
+          className={`flex items-center gap-1 border-b-2 py-2.5 max-[360px]:flex-col sm:gap-1.5 font-semibold focus-visible:-outline-offset-2 ${status === value
+            ? 'border-lamp text-lamp' : 'border-transparent text-dust hover:text-screen'}`}>
+          {value === 'INACTIVE' ? (
+            <><span className="max-sm:sr-only">{label}</span><span aria-hidden="true" className="sm:hidden">Đã ngưng</span></>
+          ) : label}
+          <span className="text-xs tabular-nums">{total}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function CatalogueToolbar<Status extends string>({
   prefix, statuses, status, onStatus, searchTerm, query, onQuery, filter,
 }: ToolbarProps<Status>) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-      <div id={`${prefix}-status`} role="group" aria-label="Trạng thái"
-        className="flex w-full flex-wrap justify-between gap-x-2 text-xs whitespace-nowrap min-[400px]:text-sm sm:w-auto sm:gap-x-5">
-        {statuses.map(({ value, label, total }) => (
-          <button key={value} type="button" name="status" value={value} aria-pressed={status === value}
-            onClick={() => onStatus(value)}
-            className={`flex items-center gap-1 border-b-2 py-2.5 max-[360px]:flex-col sm:gap-1.5 font-semibold focus-visible:-outline-offset-2 ${status === value
-              ? 'border-lamp text-lamp' : 'border-transparent text-dust hover:text-screen'}`}>
-            {value === 'INACTIVE' ? (
-              <><span className="max-sm:sr-only">{label}</span><span aria-hidden="true" className="sm:hidden">Đã ngưng</span></>
-            ) : label}
-            <span className="text-xs tabular-nums">{total}</span>
-          </button>
-        ))}
-      </div>
+      <StatusTabs prefix={prefix} statuses={statuses} status={status} onStatus={onStatus} />
       <div className="flex w-full flex-wrap items-center gap-2 xl:w-auto">
         <label className="relative min-w-0 flex-1 max-[380px]:basis-full xl:w-60">
           <span className="pointer-events-none absolute inset-y-0 left-3 grid place-items-center text-dust"><CatalogueIcon name="search" /></span>

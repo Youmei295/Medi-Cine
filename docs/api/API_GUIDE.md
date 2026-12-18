@@ -1039,15 +1039,17 @@ Find the applicable examples under `paths./admin/rooms/{roomId}.patch` in `opena
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §9.2-9.5; PDF pp35-37.
 
-Security/ownership: ADMIN / NONE. Preconditions: Admin sees inactive/drafts; all lists cursor order createdAt desc,id desc.
+Security/ownership: ADMIN / NONE. Preconditions: Admin sees inactive/drafts; cursor order startsAt asc,id asc.
 
 Effects: Read-only Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
 
-Parameters: query `limit` (optional), query `cursor` (optional), query `movieId` (optional), query `roomId` (optional), query `date` (optional), query `format` (optional), query `status` (optional). Body: none.
+Parameters: query `limit` (optional), query `cursor` (optional), query `movieId` (optional), query `roomId` (optional), query `date` (optional), query `windowDays` (optional), query `format` (optional), query `status` (optional). Body: none.
+
+With `date` alone, select start dates in Vietnam. With `date` and `windowDays` (1–8), select intervals [startsAt, occupiedUntil) overlapping the specified local days. The page supplies serverTime and the current cleaningMinutes (null if misconfigured). Each row keeps its own cleaning duration. The scheduler derives playing and finished states for ACTIVE rows from server time after loading every page. The status parameter filters stored values.
 
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
-| 200 | application/json / ShowtimePage | The operation succeeds without changing domain state. |
+| 200 | application/json / AdminShowtimePage | The operation succeeds without changing domain state. |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | application/json / Error | ROLE_FORBIDDEN. The response never reports an unverified success. |
 | 400 | application/json / Error | INVALID_QUERY / INVALID_CURSOR |
