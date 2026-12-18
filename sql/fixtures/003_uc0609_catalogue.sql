@@ -1,6 +1,6 @@
 -- Test-only UC06-09 room, films and booking history. Apply after sql/seed/003_uc0609.sql.
-INSERT INTO rooms(public_id,name,format,row_count,column_count)
-VALUES(md5('uc0609/room/aisle')::uuid,'UC0609 Aisle Room','2D',2,3) ON CONFLICT DO NOTHING;
+INSERT INTO rooms(public_id,name,format,row_count,column_count,status)
+VALUES(md5('uc0609/room/aisle')::uuid,'UC0609 Aisle Room','2D',2,3,'ACTIVE') ON CONFLICT DO NOTHING;
 INSERT INTO seats(public_id,room_id,seat_type_id,row_index,col_index,label,is_active)
 SELECT md5('uc0609/seat/'||v.label)::uuid,r.id,t.id,v.row,v.col,v.label,v.active
 FROM rooms r CROSS JOIN seat_types t CROSS JOIN

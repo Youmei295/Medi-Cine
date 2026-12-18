@@ -438,10 +438,12 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 |---|---|---|
 | Thêm phòng chiếu | `id=admin-room-create` |  |
 | Tìm theo tên phòng | `id=admin-rooms-search; name=search` |  |
-| Trạng thái | `xpath=//*[@id='admin-rooms-status']//button[@value='{status}']` | Use `ALL`, `ACTIVE` or `INACTIVE`. |
+| Trạng thái | `xpath=//*[@id='admin-rooms-status']//button[@value='{status}']` | Use `ALL`, `DRAFT`, `ACTIVE` or `MAINTENANCE`. |
 | Định dạng | `id=admin-rooms-format; name=format` |  |
 | Sửa thông tin | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit-info']` | Opens the room information dialog. |
-| Sơ đồ ghế | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit']` | Use the room name in the table. |
+| Sơ đồ ghế | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit']` | Opens a modal preview. |
+| Phòng trước / tiếp theo | `aria-label=Phòng trước`, `aria-label=Phòng tiếp theo` | Follows the filtered order at opening. |
+| Đóng sơ đồ | `aria-label=Đóng sơ đồ` | Escape returns to the catalogue. |
 
 ### New room form
 
@@ -453,7 +455,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Định dạng | `id=admin-room-create-format; name=format` |  |
 | Số hàng | `id=admin-room-create-rows; name=rowCount` |  |
 | Số cột | `id=admin-room-create-columns; name=columnCount` |  |
-| Tạo phòng chiếu | `id=admin-room-create-save` |  |
+| Tạo bản thiết kế | `id=admin-room-create-save` |  |
 | Huỷ | `id=admin-room-create-cancel` |  |
 
 ### Room and layout editor
@@ -464,22 +466,28 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 |---|---|---|
 | Tên phòng chiếu | `id=admin-room-name; name=name` |  |
 | Định dạng chiếu | `id=admin-room-format; name=format` |  |
-| Trạng thái vận hành | `id=admin-room-status; name=operationalStatus` |  |
+| Chỉnh sửa sơ đồ | `id=admin-room-design` | Only in design or maintenance. |
+| Kích hoạt / Chuyển sang bảo trì / Mở lại | `id=admin-room-transition` | Preview the room first. |
+| Xác nhận chuyển trạng thái | `id=admin-room-transition-confirm` |  |
 | Lưu thông tin phòng | `id=admin-room-save` |  |
 | Số hàng | `id=admin-room-layout-rows; name=rowCount` |  |
 | Số cột | `id=admin-room-layout-columns; name=columnCount` |  |
 | Áp dụng kích thước | `id=admin-room-layout-apply-size` |  |
-| Ghế thường | `id=admin-room-tool-regular` | Seat-map tools. The default tool paints regular seats. |
+| Ghế thường | `id=admin-room-tool-regular` | Click or drag to apply the active tool. |
 | Ghế VIP | `id=admin-room-tool-vip` |  |
-| Ghế đôi (2 người) | `id=admin-room-tool-sweetbox` |  |
-| Lối đi (xoá ghế) | `id=admin-room-tool-aisle` |  |
-| Tạm ngưng / mở lại ghế | `id=admin-room-tool-out-of-service` |  |
-| Chọn để sửa nhãn | `id=admin-room-tool-select` | Choose it before clicking a seat to edit its label, type or status. |
+| Ghế đôi | `id=admin-room-tool-sweetbox` | Click to merge with the right cell or drag an even number of columns. Regular and VIP split pairs. |
+| Lối đi | `id=admin-room-tool-aisle` |  |
+| Tạm ngưng | `id=admin-room-tool-out-of-service` | Toggle service status. |
+| Chọn | `id=admin-room-tool-select` | Default. Click to edit properties, drag to select a block. |
+| Chọn hàng / cột | `aria-label=Chọn hàng A`, `aria-label=Chọn cột 1` | Then choose a tool. |
+| Thao tác khác | `id=admin-room-more` | Room metadata, fill, relabel, reset and restore. |
+| Hoàn tác / Làm lại | `aria-label=Hoàn tác`, `aria-label=Làm lại` | Ctrl+Z / Ctrl+Y. |
 | Ô A1 | `xpath=//*[@data-seat-position='A1']` | Room grid position, independent of the editable seat label. |
 | Nhãn ghế | `id=admin-room-seat-label; name=label` | When a seat is selected. |
-| Loại ghế | `id=admin-room-seat-type; name=seatType` |  |
+| Vị trí | `id=admin-room-seat-position` | Read-only. |
+| Loại ghế | `id=admin-room-seat-type` | Read-only. Use the grid tools to change seat types. |
 | Trạng thái ghế | `id=admin-room-seat-status; name=operationalStatus` |  |
-| Lưu sơ đồ ghế | `id=admin-room-layout-save` |  |
+| Lưu sơ đồ ghế | `id=admin-room-layout-save` | Ctrl+S. |
 
 ## UC09 · Manage showtimes
 

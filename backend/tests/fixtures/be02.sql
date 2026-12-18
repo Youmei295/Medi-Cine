@@ -24,8 +24,8 @@ INSERT INTO movies (public_id, title, duration_min, age_rating, status, supporte
 VALUES (be02_demo.id('mov_demo_01'), 'Example Film', 120, 'T13', 'NOW_SHOWING', ARRAY['2D'])
 ON CONFLICT (public_id) DO NOTHING;
 
-INSERT INTO rooms (public_id, name, format, row_count, column_count, layout_version)
-VALUES (be02_demo.id('rom_demo_01'), 'TEST Demo Room', '2D', 1, 2, 1)
+INSERT INTO rooms (public_id, name, format, row_count, column_count, layout_version, status)
+VALUES (be02_demo.id('rom_demo_01'), 'TEST Demo Room', '2D', 1, 2, 1,'ACTIVE')
 ON CONFLICT (public_id) DO NOTHING;
 
 INSERT INTO seats (public_id, room_id, seat_type_id, row_index, col_index, label, is_active)

@@ -123,12 +123,12 @@ Each scenario below resets fixtures/state unless explicitly a retry/race continu
 | Scenario / flow | Operation/event/client | Prerequisite + input | Expected response/outcome | Post-state |
 | --- | --- | --- | --- | --- |
 | SC-U08-B01 / basic 1-2 | listAdminRooms | Admin authenticated | 200 configured rooms/capacity/status. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
-| SC-U08-B02 / basic 3a-3d | CLIENT-FORM + createRoom | Room A,2D,rows1,columns2 | 201 rom_demo_01 with generated stable seat_a01/seat_a02 (fixture IDs). | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
-| SC-U08-B03 / basic 4a-4d | getAdminRoom + replaceRoomLayout | Full valid same-ID layout; expectedVersion current; no active refs | 200 layout version increment; configuration not inventory. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
-| SC-U08-B04 / basic 5a-5b | updateRoom | name/format/operationalStatus, expectedVersion | 200 if safe; future/historical capacity guards, audit. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
+| SC-U08-B02 / basic 3a-3d | CLIENT-FORM + createRoom | Room A,2D,rows1,columns2 | 201 DRAFT rom_demo_01 with generated stable seat_a01/seat_a02 (fixture IDs). | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
+| SC-U08-B03 / basic 4a-4d | getAdminRoom + replaceRoomLayout | Full valid same-ID layout; expectedVersion current; no active refs | 200 layout version increment in DRAFT or MAINTENANCE. ACTIVE only allows seat service changes when unoccupied. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
+| SC-U08-B04 / basic 5a-5b | updateRoom | name/format/operationalStatus, expectedVersion | 200 DRAFT → ACTIVE ↔ MAINTENANCE with capacity guards and audit. Invalid transitions return 409 ROOM_STATE_CONFLICT. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
 | SC-U08-A01 / §8.2.2.1, p32 | createRoom + replaceRoomLayout | rows0,unknown format,duplicate label/out-of-bounds coordinate | 422 VALIDATION_ERROR/INVALID_LAYOUT/DUPLICATE_SEAT_LABEL | No partial grid/layout update. |
 | SC-U08-A02 / §8.2.2.2, p33 | createRoom + updateRoom | Room name already assigned | 409 ROOM_NAME_DUPLICATE | No conflicting name saved. |
-| SC-U08-A03 / §8.2.2.3, p33 | replaceRoomLayout + updateRoom | Active referenced showtime with HELD or SOLD seats | 409 LAYOUT_IN_USE | Existing room/seat/booking layout intact; wait completion/cancel safe shows. |
+| SC-U08-A03 / §8.2.2.3, p33 | replaceRoomLayout + updateRoom | ACTIVE showtime still occupying the room, including when no seats are sold | 409 LAYOUT_IN_USE | Existing room/seat/booking layout intact; wait completion/cancel safe shows. |
 | SC-U08-A04 / §8.2.2.4, p33 | listAdminRooms + replaceRoomLayout | Non-Admin attempts room config | 403 ROLE_FORBIDDEN | No room/seat change. |
 
 ### UC09 — Manage Showtime Schedule

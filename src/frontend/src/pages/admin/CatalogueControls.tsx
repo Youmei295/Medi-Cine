@@ -94,7 +94,7 @@ export function CatalogueToolbar<Status extends string>({
         {statuses.map(({ value, label, total }) => (
           <button key={value} type="button" name="status" value={value} aria-pressed={status === value}
             onClick={() => onStatus(value)}
-            className={`flex items-center gap-1 border-b-2 py-2.5 max-[360px]:flex-col sm:gap-1.5 font-semibold focus-visible:-outline-offset-2 ${status === value
+            className={`flex items-center gap-1 border-b-2 py-2.5 max-[380px]:flex-col sm:gap-1.5 font-semibold focus-visible:-outline-offset-2 ${status === value
               ? 'border-lamp text-lamp' : 'border-transparent text-dust hover:text-screen'}`}>
             {value === 'INACTIVE' ? (
               <><span className="max-sm:sr-only">{label}</span><span aria-hidden="true" className="sm:hidden">Đã ngưng</span></>

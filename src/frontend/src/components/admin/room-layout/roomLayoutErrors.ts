@@ -5,7 +5,8 @@ import { cellKey, gridCellId, seatPosition, type CoupleIssue } from './roomLayou
 
 const ROOM_ERROR_COPY = {
   ROOM_NAME_DUPLICATE: ['Tên phòng đã được sử dụng', 'Nhập tên khác cho phòng chiếu.'],
-  LAYOUT_IN_USE: ['Phòng đang có suất chiếu chưa kết thúc', 'Huỷ hoặc chờ các suất đó kết thúc rồi thử lại.'],
+  ROOM_STATE_CONFLICT: ['Trạng thái phòng không cho phép thay đổi này', 'Kiểm tra sơ đồ, trạng thái phòng và số ghế hoạt động.'],
+  LAYOUT_IN_USE: ['Phòng đang có suất chiếu chưa kết thúc', 'Chờ hết lịch chiếu và thời gian dọn phòng rồi thử lại.'],
   VERSION_CONFLICT: ['Thông tin phòng vừa thay đổi', 'Tải lại phòng mới nhất rồi thực hiện lại thao tác.'],
   DUPLICATE_SEAT_LABEL: ['Có nhãn ghế bị trùng', 'Đổi nhãn bị trùng hoặc bấm Đặt lại nhãn tự động.'],
   INVALID_LAYOUT: ['Sơ đồ ghế chưa hợp lệ', 'Kiểm tra kích thước và các ghế trên sơ đồ rồi lưu lại.'],
