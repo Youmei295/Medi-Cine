@@ -6469,8 +6469,8 @@ paths:
       - UC09
       summary: createShowtime
       description: Future start, compatible active movie/room, pricing configured; occupied [start,end+cleaning),
-        same room serialized overlap check. Default cleaning time is 15 minutes when no override is configured.
-        Reject an invalid cleaning setting. Use approved classification and room-format configuration. Persist validated
+        same room serialized overlap check. Migration 010 sets cleaning time to 15 minutes.
+        Reject a missing or invalid cleaning setting. Use approved classification and room-format configuration. Persist validated
         resource; audit; no historical rewrite. Each request requires Idempotency-Key. Reuse it for exact retries.
       security:
       - sessionToken: []
@@ -6483,8 +6483,8 @@ paths:
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §9.2-9.5; PDF pp35-37
       x-preconditions: Future start, compatible active movie/room, pricing configured; occupied [start,end+cleaning),
-        same room serialized overlap check. Default cleaning time is 15 minutes when no override is configured.
-        Reject an invalid cleaning setting. Use approved classification and room-format configuration.
+        same room serialized overlap check. Migration 010 sets cleaning time to 15 minutes.
+        Reject a missing or invalid cleaning setting. Use approved classification and room-format configuration.
       x-effects: Persist validated resource; audit; no historical rewrite.
       x-idempotency: REQUIRED
       parameters:
@@ -6796,7 +6796,7 @@ paths:
         status may only be ACTIVE: DRAFT->ACTIVE validates references/format/future time/prices/overlap/layout;
         ACTIVE->ACTIVE no-op unless safe unreserved field edit. DRAFT demotion rejected422. Cancellation only cancelShowtime
         explicit warning. Serialize with hold/payment/admission/cancel using authoritative showtime/version fence.
-        Default cleaning time is 15 minutes when no override is configured. Reject an invalid cleaning setting.
+        Migration 010 sets cleaning time to 15 minutes. Reject a missing or invalid cleaning setting.
         Use approved classification and room-format configuration. Update safe schedule; no overlap; active inventory
         initialized idempotently. Each request requires Idempotency-Key. Reuse it for exact retries.'
       security:
@@ -6814,7 +6814,7 @@ paths:
         status may only be ACTIVE: DRAFT->ACTIVE validates references/format/future time/prices/overlap/layout;
         ACTIVE->ACTIVE no-op unless safe unreserved field edit. DRAFT demotion rejected422. Cancellation only cancelShowtime
         explicit warning. Serialize with hold/payment/admission/cancel using authoritative showtime/version fence.
-        Default cleaning time is 15 minutes when no override is configured. Reject an invalid cleaning setting.
+        Migration 010 sets cleaning time to 15 minutes. Reject a missing or invalid cleaning setting.
         Use approved classification and room-format configuration.'
       x-effects: Update safe schedule; no overlap; active inventory initialized idempotently.
       x-idempotency: REQUIRED

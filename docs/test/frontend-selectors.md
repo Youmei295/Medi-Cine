@@ -558,6 +558,9 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Tạo mã | `id=promo-create` |  |
+| Tìm mã hoặc tên | `id=promo-search` | Filter by code or campaign name. |
+| Hình thức | `id=promo-kind` | Fixed amount or percentage. |
+| Trạng thái | `css=#promo-status button[aria-pressed="true"]` | Disabled codes always show as stopped. Otherwise the active period is [startsAt, endsAt). |
 | Chỉnh sửa mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='edit']` |  |
 | Ngừng mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='deactivate']` | Active codes only. |
 
@@ -571,13 +574,15 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Tên chương trình | `id=promo-name; name=name` |  |
 | Bắt đầu (giờ Việt Nam) | `id=promo-start; name=startsAt` |  |
 | Kết thúc (giờ Việt Nam) | `id=promo-end; name=endsAt` |  |
-| Cách giảm giá | `id=promo-type; name=discountType` |  |
+| Tạo mã ngẫu nhiên | `aria-label=Tạo mã ngẫu nhiên` | |
+| Cách giảm giá | `css=#promo-type button[name="discountType"]` | Choose FIXED_AMOUNT or PERCENTAGE by value. |
 | Mức giảm | `id=promo-value; name=value` |  |
 | Giảm tối đa (₫) | `id=promo-cap; name=maxDiscount` |  |
 | Giá trị đơn tối thiểu (₫) | `id=promo-min; name=minimumSubtotal` |  |
+| Mở danh sách phim / suất | `css=button[popovertarget="promo-options-movieIds"]` / `css=button[popovertarget="promo-options-showtimeIds"]` | Open before checking options. |
 | Phim áp dụng | `xpath=//input[@name='movieIds' and @data-option-label='{promo-movie}']` |  |
 | Suất chiếu áp dụng | `xpath=//input[@name='showtimeIds' and @data-option-label='{promo-showtime}']` | Use the visible choice caption. |
-| Loại ghế (ghế thường) | `xpath=//input[@name='seatTypes' and @value='REGULAR']` |  |
+| Loại ghế (ghế thường) | `xpath=//button[normalize-space()='Ghế thường' and @aria-pressed]` |  |
 | Lưu khuyến mãi | `id=promo-save` |  |
 | Huỷ | `id=promo-cancel` |  |
 | Xác nhận lưu | `id=promotion-edit-confirm` | Dialog on edit. |
@@ -611,13 +616,18 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Từ ngày | `id=report-start; name=from` |  |
+| Khoảng ngày | `aria-label=Khoảng thời gian` | Choose Tùy chỉnh for the date dialog. |
+| Từ ngày | `id=report-start; name=from` | Vietnam calendar days, inclusive, 1–366 days. |
 | Đến ngày | `id=report-end; name=to` |  |
-| Nhóm theo | `id=report-group; name=groupBy` |  |
+| Nhóm theo | `css=#report-group button[name="groupBy"]` | DAY, MOVIE, ROOM or SHOWTIME. |
+| Bộ lọc nâng cao | `xpath=//button[contains(.,'Bộ lọc nâng cao')]` | Choose filters and click Áp dụng. |
 | Phim | `id=report-movie; name=movieId` |  |
 | Phòng | `id=report-room; name=roomId` |  |
 | Suất chiếu | `id=report-showtime; name=showtimeId` |  |
-| Xem báo cáo | `id=report-submit` |  |
+| Xem báo cáo | `id=report-submit` | Custom date range only. |
+| Xem biểu đồ | `xpath=//button[normalize-space()='Xem biểu đồ']` | Available for multiple rows with nonzero metrics. |
+| Xuất CSV | `xpath=//button[normalize-space()='Xuất CSV']` | Includes all filtered rows in display order and server totals. Share is row revenue divided by filtered revenue, blank when the denominator is zero. |
+| Tra cứu giao dịch | `id=payment-lookup-open` | Opens the payment lookup dialog. |
 | Mã thanh toán | `id=payment-id; name=paymentId` |  |
 | Tra cứu | `id=payment-lookup-submit` |  |
 
