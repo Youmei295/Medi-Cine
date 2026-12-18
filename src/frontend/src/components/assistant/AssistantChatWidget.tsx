@@ -9,10 +9,12 @@ import { formatDuration, formatTime, formatWeekdayDay } from '../../lib/format'
 import type { Movie, Showtime } from '../../types/api'
 import AgeBadge from '../movie/AgeBadge'
 import { Button, LinkButton, LoadingSkeleton, Notice } from '../ui'
+import { Lumi, type LumiMood } from './Lumi'
 
 const MAX_QUERY_LENGTH = 1000
 const MAX_STORED_MESSAGES = 40
 const STORAGE_KEY = 'medicine.assistant.thread.v1'
+const GREETED = 'medi-cine.lumi-hello'
 const LOADING_REPLY = 'Đang tìm phim và suất chiếu phù hợp…'
 
 const EXAMPLE_PROMPTS = [
@@ -53,6 +55,24 @@ type ChatMessage =
 
 function isDiscoveryRoute(pathname: string): boolean {
   return pathname === '/' || pathname === '/movies' || /^\/movies\/[^/]+$/.test(pathname)
+}
+
+/** Lumi's mood follows the conversation: looking, found something, nothing found, something went wrong. */
+function moodOf(messages: ChatMessage[], loading: boolean): LumiMood {
+  if (loading) return 'think'
+  const last = messages.at(-1)
+  if (last?.role !== 'assistant') return 'idle'
+  if (last.error) return 'sad'
+  return last.recommendations.length > 0 ? 'happy' : 'calm'
+}
+
+/** Lumi speaks up once per tab session. */
+function isFirstMeeting(): boolean {
+  try {
+    return sessionStorage.getItem(GREETED) === null
+  } catch {
+    return false
+  }
 }
 
 function createMessageId(): string {
@@ -183,6 +203,9 @@ export default function AssistantChatWidget() {
   const [loading, setLoading] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>(loadStoredMessages)
 
+  const [hello, setHello] = useState(isFirstMeeting)
+  const mood = moodOf(messages, loading)
+
   const abortRef = useRef<AbortController | null>(null)
   const launcherRef = useRef<HTMLButtonElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -203,6 +226,15 @@ export default function AssistantChatWidget() {
   useEffect(() => {
     saveStoredMessages(messages)
   }, [messages])
+
+  useEffect(() => {
+    if (!visible) return
+    try {
+      sessionStorage.setItem(GREETED, '1')
+    } catch {
+      // Storage blocked: isFirstMeeting() already said no.
+    }
+  }, [visible])
 
   useEffect(() => {
     return () => {
@@ -365,11 +397,12 @@ export default function AssistantChatWidget() {
           className="animate-panel-in fixed inset-x-3 bottom-20 flex max-h-[min(36rem,calc(100svh-6.5rem))] flex-col overflow-hidden rounded-panel border border-seat-line bg-wall shadow-float inset-shadow-edge sm:inset-x-auto sm:right-6 sm:bottom-21 sm:max-h-[min(36rem,calc(100svh-7.5rem))] sm:w-[25rem]"
         >
           <header className="flex items-start justify-between gap-3 border-b border-aisle px-4 py-3.5">
-            <div className="min-w-0">
+            <Lumi mood={mood} className="-my-1 w-13" />
+            <div className="min-w-0 flex-1 self-center">
               <h2 id={headingId} className="text-step-0 font-bold text-screen">
                 Trợ lý gợi ý phim
               </h2>
-              <p className="mt-0.5 text-caption text-dust">Chỉ gợi ý phim và suất chiếu công khai</p>
+              <p className="mt-0.5 text-caption text-dust">Lumi chỉ gợi ý phim và suất chiếu công khai</p>
             </div>
             <div className="flex shrink-0 items-center gap-1">
               {messages.length > 0 && (
@@ -409,7 +442,7 @@ export default function AssistantChatWidget() {
             className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4"
           >
             <div className="max-w-[92%] rounded-control border border-aisle bg-house px-3.5 py-3 text-caption text-screen sm:text-step-0">
-              Xin chào! Bạn muốn tìm phim theo thể loại, khung giờ hay tâm trạng nào? Mình hỗ trợ gợi ý bằng tiếng Việt
+              Xin chào, mình là Lumi! Bạn muốn tìm phim theo thể loại, khung giờ hay tâm trạng nào? Mình hỗ trợ gợi ý bằng tiếng Việt
               hoặc tiếng Anh và không giữ ghế hay đặt vé tự động.
             </div>
 
@@ -643,11 +676,14 @@ export default function AssistantChatWidget() {
         aria-controls={open ? panelId : undefined}
         aria-label={open ? 'Đóng trợ lý gợi ý phim' : 'Mở trợ lý gợi ý phim'}
         id="assistant-toggle"
-        onClick={() => setOpen((prev) => !prev)}
-        className={`inline-flex h-13 items-center justify-center gap-2.5 rounded-full font-semibold shadow-float transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] ${
+        onClick={() => {
+          setHello(false)
+          setOpen((prev) => !prev)
+        }}
+        className={`group relative inline-flex items-center justify-center font-semibold transition-transform duration-150 ease-(--ease-enter) active:scale-[.985] ${
           open
-            ? 'w-13 border border-seat-line bg-wall text-screen hover:border-lamp'
-            : 'w-13 bg-lamp text-house ring-2 ring-house hover:brightness-105 sm:w-auto sm:px-5'
+            ? 'size-13 rounded-full border border-seat-line bg-wall text-screen shadow-float hover:border-lamp'
+            : 'flex-col rounded-panel'
         }`}
       >
         {open ? (
@@ -662,23 +698,13 @@ export default function AssistantChatWidget() {
           </svg>
         ) : (
           <>
-            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0">
-              <path
-                d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-7Z"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M8.5 9.5h7M8.5 12.5h4.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="hidden text-step-0 sm:inline">Gợi ý phim</span>
+            {hello && (
+              <span aria-hidden="true" className="lumi-hello pointer-events-none absolute right-full bottom-10 mr-1 w-46 rounded-panel rounded-br-none bg-screen px-3.5 py-2.5 text-left text-caption font-semibold text-house shadow-float max-sm:hidden">
+                Bạn muốn xem phim thế nào? Kể Lumi nghe.
+              </span>
+            )}
+            <Lumi mood={mood} className="lumi-lean w-14 sm:w-21" />
+            <span className="-mt-2 hidden rounded-full bg-lamp px-3 py-1 text-caption text-house sm:block">Gợi ý phim</span>
           </>
         )}
       </button>

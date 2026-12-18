@@ -89,6 +89,32 @@
   }
 }
 
+/* Lumi, the assistant's usher (F9-13). It leans over to listen; the greeting comes once and leaves. */
+@utility lumi-mood {
+  animation: enter-opacity 300ms both;
+}
+@utility lumi-lean {
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.45));
+  transform-origin: 50% 100%;
+  transition: rotate 350ms var(--ease-enter);
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .group:hover & {
+      rotate: -6deg;
+    }
+  }
+}
+@utility lumi-hello {
+  animation:
+    enter-opacity 300ms 2.6s both,
+    lumi-bye 250ms 10s forwards;
+}
+@keyframes lumi-bye {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 /* "Bắp nước" in the header: a few kernels jump out of the button under the pointer. */
 @utility popcorn {
   position: absolute;
