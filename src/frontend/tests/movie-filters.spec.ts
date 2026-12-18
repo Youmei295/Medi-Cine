@@ -97,6 +97,8 @@ test('retry, tab change and local pagination', async ({ page }) => {
   await page.locator('#movies-load-more').click()
   await expect(page.locator('[data-movie-title]')).toHaveCount(30)
   await page.locator('#movies-tab-coming-soon').click()
+  // Wait for the new list first: toHaveAttribute fails at once while 30 films are still shown.
+  await expect(page.locator('[data-movie-title]')).toHaveCount(1)
   await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Soon')
   await page.locator('#movies-tab-now-showing').click()
   await expect(page.locator('[data-movie-title]')).toHaveCount(24)
