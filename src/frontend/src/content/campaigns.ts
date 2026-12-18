@@ -8,8 +8,8 @@
  * promised, because none is enforced.
  */
 /**
- * One campaign, one set of pictures: the same snowy stage with its own bulb-lit sign. `wide` has the sign on the
- * right (hero, /offers), `tall` in the upper third (phones, event card), `thumb` fills a small poster.
+ * The Christmas pair (NOEL26 and 24 December) share one set: a snowy stage with a bulb-lit sign. `wide` has the sign
+ * on the right (hero, /offers), `tall` in the upper third (phones, event card), `thumb` fills a small poster.
  */
 interface Pictures {
   wide: string
@@ -31,21 +31,22 @@ export interface Campaign {
   /** Valid from (inclusive) to (exclusive), as real instants. */
   startsAt: string
   endsAt: string
-  pictures: Pictures
 }
 
 export interface Offer extends Campaign {
   code: string
   /** What comes off, printed large on the ticket: "10%", "30.000 ₫". */
   discount: string
-  /** Strip above the ticket's perforation. */
+  /** Photograph above the ticket's perforation; also the hero's picture when there are no `pictures`. */
   image: string
+  pictures?: Pictures
   conditions: string[]
   /** Picture of the pop-up and the line that follows its discount; only offers that have one are announced. */
   popup?: { line: string; image: string }
 }
 
 export interface CinemaEvent extends Campaign {
+  pictures: Pictures
   link: { to: string; label: string }
 }
 
@@ -62,7 +63,7 @@ const OFFERS: Offer[] = [
     conditions: ['Áp dụng cho mọi phim, mọi loại ghế.', 'Giảm tối đa 50.000 ₫ mỗi đơn.', ONE_CODE],
     startsAt: '2026-12-20T00:00:00+07:00',
     endsAt: '2026-12-26T00:00:00+07:00',
-    image: '/art/kv-noel-card.webp',
+    image: '/art/offer-noel26.webp',
     pictures: pictures('noel'),
     popup: { line: 'vé Giáng sinh', image: '/art/kv-noel-popup.webp' },
   },
@@ -76,8 +77,7 @@ const OFFERS: Offer[] = [
     conditions: ['Mọi ghế trong đơn phải là ghế đôi.', 'Có thêm ghế thường hoặc ghế VIP thì mã không áp dụng.', ONE_CODE],
     startsAt: '2026-12-18T00:00:00+07:00',
     endsAt: '2027-01-01T00:00:00+07:00',
-    image: '/art/kv-doi-card.webp',
-    pictures: pictures('doi'),
+    image: '/art/offer-ghedoi.webp',
   },
   {
     id: 'canha4',
@@ -89,8 +89,7 @@ const OFFERS: Offer[] = [
     conditions: ['Tổng tiền vé trước khi giảm từ 320.000 ₫.', 'Áp dụng cho mọi phim, mọi loại ghế.', ONE_CODE],
     startsAt: '2026-12-18T00:00:00+07:00',
     endsAt: '2027-01-04T00:00:00+07:00',
-    image: '/art/kv-nha-card.webp',
-    pictures: pictures('nha'),
+    image: '/art/offer-canha4.webp',
   },
   {
     id: 'chao2027',
@@ -102,9 +101,8 @@ const OFFERS: Offer[] = [
     conditions: ['Tổng tiền vé trước khi giảm từ 160.000 ₫.', 'Áp dụng cho mọi phim, mọi loại ghế.', ONE_CODE],
     startsAt: '2026-12-31T00:00:00+07:00',
     endsAt: '2027-01-04T00:00:00+07:00',
-    image: '/art/kv-nam-card.webp',
-    pictures: pictures('nam'),
-    popup: { line: 'chào năm mới', image: '/art/kv-nam-popup.webp' },
+    image: '/art/offer-chao2027.webp',
+    popup: { line: 'chào năm mới', image: '/art/popup-chao2027.webp' },
   },
 ]
 

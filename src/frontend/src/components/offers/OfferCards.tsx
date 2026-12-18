@@ -2,24 +2,28 @@ import { hasStarted, type CinemaEvent, type Offer } from '../../content/campaign
 import { Icon, LinkButton } from '../ui'
 import { CopyCode } from './CopyCode'
 
-/** One code printed like a ticket: its lit sign above the perforation, discount, terms and code below. */
+/** One code printed like a ticket: picture and discount above the perforation, terms and code below. */
 export function OfferCard({ offer, headingLevel = 3, detailed = false }: { offer: Offer; headingLevel?: 2 | 3; detailed?: boolean }) {
   const Heading = `h${headingLevel}` as const
   return (
     <article id={offer.id} className="group flex h-full flex-col drop-shadow-[0_10px_18px_rgb(0_0_0/0.28)]">
-      <div className={`relative overflow-hidden rounded-t-panel bg-wall ${detailed ? 'h-48 lg:h-72' : 'h-44'}`}>
+      <div className={`relative overflow-hidden rounded-t-panel bg-wall ${detailed ? 'h-40 lg:h-60' : 'h-40'}`}>
         <img
           src={offer.image}
           alt=""
-          width={1080}
-          height={640}
+          width={900}
+          height={675}
           loading="lazy"
-          className="size-full object-cover object-[50%_66%] transition-transform duration-500 ease-(--ease-enter) motion-safe:group-hover:scale-105"
+          className="size-full object-cover object-[50%_45%] transition-transform duration-500 ease-(--ease-enter) motion-safe:group-hover:scale-105"
         />
+        <div aria-hidden="true" className="absolute inset-0 bg-linear-to-r from-house/80 to-transparent to-70%" />
+        <p className="absolute bottom-4 left-4.5 text-white">
+          <span className="block text-caption font-semibold">Giảm</span>
+          <span className="display-wide tabular block text-step-3 font-extrabold tracking-tight">{offer.discount}</span>
+        </p>
       </div>
       <div className="ticket-stub flex flex-1 flex-col px-4.5 pb-4.5 pt-5">
-        <p className="display-wide tabular text-step-2 font-extrabold tracking-tight">Giảm {offer.discount}</p>
-        <Heading className="mt-0.5 text-step-1 font-bold">{offer.title}</Heading>
+        <Heading className="text-step-1 font-bold">{offer.title}</Heading>
         <p className="mt-1 text-caption font-semibold text-sky">
           {offer.period}
           {!hasStarted(offer) && ' (sắp mở)'}

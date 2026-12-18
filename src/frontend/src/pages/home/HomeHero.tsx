@@ -223,24 +223,17 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
   )
 }
 
-/** Small picture in the list of slides: a poster, the month's posters fanned out, or the campaign's sign. Wide screens only. */
+/** Small picture in the list of slides: a poster, the month in neon, or the campaign's picture. Wide screens only. */
 function SlideThumb({ slide }: { slide: HeroSlide }) {
   const [failed, setFailed] = useState(false)
   const box = 'h-14 w-10 shrink-0 rounded-[5px] max-lg:hidden'
   if (slide.kind === 'hot') {
     return (
-      <span aria-hidden="true" className={`${box} relative overflow-hidden bg-pine`}>
-        {slide.movies.slice(0, 3).map((movie, index) => (
-          <img
-            key={movie.id}
-            src={movie.posterUrl ?? undefined}
-            alt=""
-            width={24}
-            height={36}
-            className="absolute h-9 w-6 rounded-[3px] object-cover shadow-[0_1px_3px_rgb(0_0_0/0.6)]"
-            style={FAN[index]}
-          />
-        ))}
+      <span
+        aria-hidden="true"
+        className={`${box} display-wide tabular grid place-items-center overflow-hidden bg-pine bg-[url(/art/hero-bokeh.webp)] bg-size-[auto_260%] bg-position-[62%_40%] text-[1.55rem] font-extrabold leading-none text-[#fff6e0] [text-shadow:0_0_3px_#ffb43c,0_0_8px_#ff9a1f,0_0_14px_#ff8a00]`}
+      >
+        {slide.month}
       </span>
     )
   }
@@ -252,12 +245,6 @@ function SlideThumb({ slide }: { slide: HeroSlide }) {
     </span>
   )
 }
-
-const FAN: CSSProperties[] = [
-  { left: 1, top: 13, rotate: '-14deg' },
-  { left: 15, top: 13, rotate: '14deg' },
-  { left: 8, top: 8 },
-]
 
 const order = (n: number): CSSProperties => ({ animationDelay: `${360 + n * 80}ms` })
 const fade = (animate: boolean) => (animate ? 'animate-enter-fade' : '')

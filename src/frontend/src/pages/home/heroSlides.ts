@@ -65,10 +65,11 @@ export function heroSlides(data: HomeData, now = new Date()): HeroSlide[] {
     kind: 'campaign',
     label: 'Ưu đãi',
     icon: 'ticket',
-    title: `Giảm ${offer.discount}${offer.popup ? ` ${offer.popup.line}` : `: ${offer.title}`}`,
-    image: offer.pictures.wide,
-    tall: offer.pictures.tall,
-    thumb: offer.pictures.thumb,
+    // The amount and its ₫ stay on one line.
+    title: `Giảm ${offer.discount.replace(' ', '\u00a0')}${offer.popup ? ` ${offer.popup.line}` : `: ${offer.title}`}`,
+    image: offer.pictures?.wide ?? offer.image,
+    tall: offer.pictures?.tall ?? offer.image,
+    thumb: offer.pictures?.thumb ?? offer.image,
     facts: [
       { icon: 'calendar', text: offer.period },
       { icon: 'ticket', text: `Mã ${offer.code}` },
