@@ -12,7 +12,7 @@ export default function MovieScheduleFilter({ date, time, update }: {
   const today = dateKey(new Date(referenceTime))
   const tomorrow = dateKey(new Date(referenceTime + 86_400_000))
   const fieldClass = 'mt-2 h-11 w-full min-w-0 rounded-control border border-seat-line bg-house px-2 text-caption text-screen'
-  return <MovieFilterMenu label="Lịch chiếu" count={Number(Boolean(date)) + Number(Boolean(time))} hint="Giờ Việt Nam" alignEnd>
+  return <MovieFilterMenu label="Lịch chiếu" count={Number(Boolean(date)) + Number(Boolean(time))} hint="Giờ Việt Nam" align="end-on-mobile">
     <div className="space-y-4 px-2 pb-2">
       <div>
         <label htmlFor="movies-date" className="text-caption font-semibold">Ngày chiếu</label>

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import type { MovieDetails } from '../types/api'
 import { listAllMoviesApi } from '../api/discovery'
 import PosterTile from '../components/movie/PosterTile'
-import MovieFilterMenu from '../components/movie/MovieFilterMenu'
+import MovieFilterMenu, { MovieFilterOption } from '../components/movie/MovieFilterMenu'
 import MovieScheduleFilter from '../components/movie/MovieScheduleFilter'
 import { CursorPagination, EmptyIllustration } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
@@ -18,6 +18,7 @@ const TABS = [
 ] as const
 const PAGE_SIZE = 24
 const FILTER_KEYS = ['q', 'genre', 'age', 'format', 'rating', 'sort', 'date', 'time']
+const RATING_LEVELS = ['3', '4', '4.5']
 const SORTS: { value: MovieSort; label: string }[] = [
   { value: 'release', label: 'Ngày khởi chiếu' },
   { value: 'newest', label: 'Khởi chiếu mới nhất' },
@@ -33,14 +34,16 @@ export default function MovieListPage() {
   // A part of the day alone means its nearest day: reading every day's schedule is slow and answers less.
   const date = readShowDate(params.get('date')) || (time ? nearestDayWith(time) : '')
   const scheduleActive = Boolean(date)
+  const rating = params.get('rating') ?? ''
   const filters: MovieFilters = {
     query,
     genres: params.getAll('genre'),
     ages: params.getAll('age'),
     formats: params.getAll('format'),
-    rating: ['3', '4', '4.5'].includes(params.get('rating') ?? '') ? Number(params.get('rating')) : 0,
+    rating: RATING_LEVELS.includes(rating) ? Number(rating) : 0,
   }
-  const sort = SORTS.find((s) => s.value === params.get('sort'))?.value ?? 'release'
+  const selectedSort = SORTS.find((s) => s.value === params.get('sort')) ?? SORTS[0]
+  const sort = selectedSort.value
   usePageTitle(`Phim ${tab.label.toLowerCase()}`)
   const update = useCallback((key: string, values: string[]) => {
     setParams((prev) => {
@@ -162,18 +165,15 @@ export default function MovieListPage() {
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
           {groups.map((group, index) => {
             const values = [...new Set([...group.options, ...group.values])]
-            return <MovieFilterMenu key={group.key} label={group.label} count={group.values.length} alignEnd={index === 1}>
+            return <MovieFilterMenu key={group.key} label={group.label} count={group.values.length} align={index === 1 ? 'end-on-mobile' : 'start'}>
               <fieldset disabled={loading || failed}>
                 <legend className="sr-only">{group.label}</legend>
                 <div className="flex max-h-64 flex-col overflow-y-auto">
                   {values.map((value) => {
                     const count = loading || failed ? '…' : matchingMovies({ ...filters, [group.field]: [value] }).length
-                    return <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 text-caption hover:bg-house/60">
-                      <input type="checkbox" checked={group.values.includes(value)}
-                        onChange={(e) => update(group.key, e.target.checked ? [...group.values, value] : group.values.filter((v) => v !== value))}
-                        className="h-4 w-4 shrink-0 accent-lamp" />
-                      <span className="flex min-w-0 flex-1 items-center justify-between gap-3"><span className="break-words">{value}</span><span className="tabular text-dust">({count})</span></span>
-                    </label>
+                    const selected = group.values.includes(value)
+                    return <MovieFilterOption key={value} label={value} count={count} selected={selected}
+                      onClick={() => update(group.key, selected ? group.values.filter((v) => v !== value) : [...group.values, value])} />
                   })}
                   {values.length === 0 && <p className="px-2 py-3 text-caption text-dust">{current ? 'Chưa có dữ liệu' : 'Đang tải…'}</p>}
                 </div>
@@ -181,21 +181,18 @@ export default function MovieListPage() {
             </MovieFilterMenu>
           })}
           <MovieScheduleFilter date={date} time={time} update={update} />
-          <div className="min-w-0">
-            <label htmlFor="movies-rating" className="sr-only">Đánh giá nội bộ</label>
-            <select id="movies-rating" value={filters.rating || ''} onChange={(e) => update('rating', [e.target.value])}
-              className={`h-11 w-full rounded-control border bg-house px-3 text-caption ${filters.rating ? 'border-lamp/60 text-lamp' : 'border-seat-line text-screen'}`}>
-              <option value="">Đánh giá</option>
-              {[3, 4, 4.5].map((n) => <option key={n} value={n}>Từ {n}/5 sao</option>)}
-            </select>
-          </div>
+          <MovieFilterMenu label="Đánh giá" count={Number(Boolean(filters.rating))} hint="Chọn một mức">
+            <MovieFilterOption label="Tất cả" selected={!filters.rating} onClick={() => update('rating', [])} />
+            {RATING_LEVELS.map((level) => <MovieFilterOption key={level} label={`Từ ${level}/5 sao`}
+              selected={filters.rating === Number(level)} onClick={() => update('rating', [level])} />)}
+          </MovieFilterMenu>
         </div>
         <div className="flex items-center justify-between gap-2 lg:justify-end">
-          <label htmlFor="movies-sort" className="shrink-0 text-caption text-dust">Sắp xếp</label>
-          <select id="movies-sort" value={sort} onChange={(e) => update('sort', [e.target.value])}
-            className="h-11 min-w-0 rounded-control border border-transparent bg-house pr-2 pl-1 text-caption text-screen">
-            {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
+          <span aria-hidden="true" className="shrink-0 text-caption text-dust">Sắp xếp</span>
+          <MovieFilterMenu label="Sắp xếp" triggerLabel={selectedSort.label} hint="Chọn thứ tự" align="end">
+            {SORTS.map((option) => <MovieFilterOption key={option.value} label={option.label}
+              selected={sort === option.value} onClick={() => update('sort', [option.value])} />)}
+          </MovieFilterMenu>
         </div>
       </div>
       {(chips.length > 0 || sort !== 'release') && <div aria-label="Bộ lọc đang áp dụng" className="mt-4 flex flex-wrap items-center gap-2">
