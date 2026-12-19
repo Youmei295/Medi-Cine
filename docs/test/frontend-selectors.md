@@ -4,7 +4,7 @@ Start the PostgreSQL, Rust and Vite services using [Run the Full Stack](../../RE
 
 Prefer the Katalon **ID** strategy for `id=…`, and **XPath** for rows marked `xpath=…`. A `name=…` beside an ID identifies the form field. Use the ID when several forms share a name. Replace values in braces with the current fixture's visible label, local date or time, or booking reference. Dates and times use Vietnam time. A row marked **Many** intentionally matches a collection. Read the fixture's title, room, label or reference to narrow it before clicking.
 
-From 1 December 2026 to 3 January 2027 the site wears its Christmas look. For a quiet, repeatable run open the first page as `/?season=off&popup=off`: this switches off the sleigh, snow, seasonal hero slides and the offer pop-up for the rest of that tab. `popup=off` alone keeps the look and only stops the pop-up. The sign-in page always shows its scene; nothing in it covers the form.
+From 1 December 2026 to 3 January 2027 the site wears its Christmas look. For a quiet, repeatable run open the first page as `/?season=off&popup=off`: this switches off the sleigh, snow, music, seasonal hero slides and the offer pop-up for the rest of that tab. `popup=off` alone keeps the look and only stops the pop-up. The sign-in page always shows its scene; nothing in it covers the form.
 
 Wait for the target to be present and visible after first navigation. Lazy screens can take about 1.5 seconds to appear on a cold local run. Wait for enabled controls when a request is in progress. Login sessions are per tab, and the backend limits sign-in to 20 attempts per minute per IP. The simulated payment gateway opens in a new tab. Keep the original booking tab open for the backend's result.
 
@@ -24,6 +24,12 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Sắp chiếu | `id=header-coming-soon` | 768 px or wider. |
 | Ưu đãi | `id=header-offers` | 1280 px or wider. |
 | Tìm phim theo tên | `id=header-search; name=search` | 1024 px or wider for guests, 1344 px or wider when signed in, except on the catalogue. |
+
+### Every page, in season
+
+| UI element | Selector | Notes |
+|---|---|---|
+| Nhạc Giáng sinh | `id=season-music` | `aria-pressed` is true while the music plays, or waits for the sleigh to land. It starts with the first click on any page. |
 
 ### Customer header · signed in
 

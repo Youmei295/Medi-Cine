@@ -500,10 +500,17 @@ the customer, admin and staff apps; after the last day the app looks as before.
   flies once per page load; a click on Santa sends it round again.
 - **Bells** (`season/bells.ts`): a real recording, downloaded only for the first ride.
   A button beside the hero's pause button switches them off and the choice is kept.
+- **Music** (`season/music.ts`, `season/MusicButton.tsx`): one 30-second track on repeat, mixed down to
+  a quiet background level (-31 LUFS) in the file itself, because phones ignore a page's volume setting. It starts with
+  the visitor's first click or key press (browsers allow no sound before that), keeps playing from page to page,
+  and is silent while the tab is hidden or a trailer plays. A sleigh ride goes first: the music waits until Santa
+  has landed and the last bell has died away. The button is on every page: bottom left on customer
+  pages, opposite Lumi (above the bottom bar while booking on a small screen); in the rail or the header for admin
+  and staff. The note is struck through while silent. The choice is kept.
 - **Pop-up** (`components/offers/OfferPopup.tsx`): the current offer as a paper coupon
   under the fir garland: the offer's picture on one half, dates, terms and code on the other. Once per session on Home, only after Santa has landed. `?popup=off` for tests.
 - **Customer only:** the sleigh, the bells, the pop-up and the sign-in scene. Admin and staff get the sky,
-  garland, lights, snow and logo, nothing that flies over a table or makes a sound.
+  garland, lights, snow, logo and music, nothing that flies over a table.
 - Promotions shown anywhere use codes that exist in the system (D4). Snacks are
   information only ("mua tại quầy").
 - Everything that moves stops under reduced motion and while the tab is hidden.
@@ -514,9 +521,13 @@ the customer, admin and staff apps; after the last day the app looks as before.
 screen alone at one fixed height, so nothing below moves when a slide changes. In
 season the order is: **Phim hot tháng 12** (neon title and up to eight posters as
 stamps; only films on sale released this month), a film, the cinema's **event**, two
-more films, the current **offer**. Out of season only films. The list at the right
-(thumbnails, a progress line on the current one) picks a slide; on phones it is a row
-of bars, and the hero can be swiped.
+more films, the current **offer**. Out of season only films. The three films are the
+team's choice (`HERO_FILMS` in `content/picks.ts`); one without a screening that day gives
+its turn to the newest other film. The list at the right is the same narrow column of small
+pictures on every slide, without titles: the big title already names the slide (each button
+keeps its name for screen readers and as a tooltip). A progress line marks the current one;
+on phones the list is a row of bars, and the hero can be swiped. Between 1024 and 1376 px
+Lumi stands under the list, so the bell and pause buttons sit to its left.
 
 - A slide lasts 7 s. The clock is a CSS animation, so hover, focus, a hidden tab
   and the button "Dừng tự chuyển" stop it without losing its place. With reduced
@@ -543,15 +554,15 @@ One file, `content/campaigns.ts`, feeds the hero, the pop-up, Home and `/offers`
 Every code exists in the database (`sql/seed/009_december_offers.sql`) and the
 server alone decides whether it applies (D4). A card says what the code gives, its
 dates and its conditions; an offer disappears by itself after its last day.
-The Christmas pair, code NOEL26 and the evening of 24 December, share one set of pictures rendered from
-one 3D scene: a snowy teal stage, lit trees and a red bulb-lit sign (10%, 24.12), no people. It is used
-in the hero, the Christmas pop-up and the event card: wide (sign right, words left), upright (phones,
-event card) and as a thumbnail. The sign is decoration (`alt=""`), the discount is always written as
-text too, and no text lies over the sign. The ticket cards and the New Year pop-up keep a real
-photograph of what the offer is about: a film by the Christmas tree, a couple on a couple seat, a
-family with popcorn, fireworks. No face or bright detail under the text.
-In the hero's list every slide has a picture: a poster, the sign, or for the month's films its number in
-neon on the same fairy lights as the slide.
+The evening of 24 December and the Christmas pop-up use pictures rendered from one 3D scene: a snowy
+teal stage, lit trees and a red bulb-lit sign (24.12, 10%), no people. The event has it wide (sign
+right, words left), upright (phones, event card) and as a thumbnail. The sign is decoration (`alt=""`),
+the discount is always written as text too, and no text lies over the sign. Every offer, on its ticket
+card and in the hero, and the New Year pop-up keep a real photograph of what the offer is about: a film
+by the Christmas tree, a couple on a couple seat, a family with popcorn, fireworks. No face or bright
+detail under the text.
+In the hero's list every slide has a picture: a poster, the offer's photograph, the event's sign, or for
+the month's films its number in neon on the same fairy lights as the slide.
 
 ### Monthly picks (D37)
 
