@@ -30,9 +30,9 @@ use crate::{
 };
 
 const MAX_CATALOGUE_MOVIES: i64 = 100;
-// Each showtime costs about 100 prompt tokens (two UUIDs). The development Groq key allows
-// 8,000 tokens per minute, so the nearest 16 showtimes keep a question near 3,100 tokens.
-const MAX_CATALOGUE_SHOWTIMES: i64 = 16;
+// A full day has more than 130 showtimes, and the development Groq key allows 8,000 tokens per
+// minute. The prompt gets the first show of each movie, format and part of the day, nearest first.
+const MAX_CATALOGUE_SHOWTIMES: i64 = 80;
 const RATE_LIMIT_WINDOW_SECONDS: i64 = 60;
 
 /// Read-only data boundary for UC17 catalogue grounding and feature flag lookup.
@@ -142,20 +142,35 @@ impl AssistantCatalogueSource for PgAssistantCatalogueSource {
 
             let showtime_rows = sqlx::query(
                 r#"
+                SELECT id, movie_id, start_time, format, pricing_category
+                FROM (
                 SELECT
+                    sh.id AS showtime_key,
                     sh.public_id::text AS id,
                     m.public_id::text AS movie_id,
                     sh.start_time,
                     r.format,
-                    sh.pricing_category
+                    sh.pricing_category,
+                    row_number() OVER (
+                        PARTITION BY m.id, r.format, l.local_time::date,
+                            CASE WHEN extract(hour FROM l.local_time) < 12 THEN 1
+                                 WHEN extract(hour FROM l.local_time) < 18 THEN 2
+                                 ELSE 3 END
+                        ORDER BY sh.start_time, sh.id
+                    ) AS position
                 FROM showtimes sh
+                CROSS JOIN LATERAL (
+                    SELECT sh.start_time AT TIME ZONE 'Asia/Ho_Chi_Minh' AS local_time
+                ) l
                 JOIN movies m ON m.id = sh.movie_id
                 JOIN rooms r ON r.id = sh.room_id
                 WHERE sh.status = 'ACTIVE'
                   AND sh.start_time > $1
                   AND r.status = 'ACTIVE'
                   AND m.status IN ('NOW_SHOWING', 'COMING_SOON')
-                ORDER BY sh.start_time ASC, sh.id ASC
+                ) ranked
+                WHERE position = 1
+                ORDER BY start_time ASC, showtime_key ASC
                 LIMIT $2
                 "#,
             )

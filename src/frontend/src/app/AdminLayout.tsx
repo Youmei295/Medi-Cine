@@ -1,7 +1,11 @@
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, NavLink, Outlet, useBlocker, useLocation, useNavigate } from 'react-router'
-import { AmbientGlow, BrandMark, Button, ConfirmDialog, Icon, type IconName } from '../components/ui'
+import { Garland } from '../components/layout/Garland'
+import { MusicButton } from '../components/season/MusicButton'
+import { SkyBackdrop } from '../components/layout/SkyBackdrop'
+import { Button, ConfirmDialog, Icon, Logo, LogoMark, type IconName } from '../components/ui'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
+import { isChristmasSeason } from '../lib/season'
 import { useSession } from '../lib/session'
 
 const groups: { heading: string; items: { to: string; label: string; icon: IconName }[] }[] = [
@@ -52,7 +56,7 @@ function Account({ compact, staff = false }: { compact: boolean; staff?: boolean
   }
 
   return (
-    <div className={staff ? 'ml-auto' : 'shrink-0 mx-2 border-t border-seat-line/20 py-2'}>
+    <div className={staff ? '' : 'shrink-0 mx-2 border-t border-seat-line/20 py-2'}>
       <button popoverTarget="workspace-account" aria-label={`Tài khoản của ${name}`} title={compact ? name : undefined}
         className={`flex h-14 w-full items-center gap-2.5 rounded-panel px-2 text-left hover:bg-raised ${compact ? 'justify-center' : ''}`}>
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-aisle font-bold text-screen">
@@ -89,8 +93,8 @@ function Navigation({ pinned, onToggle, onClose }: { pinned?: boolean; onToggle?
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-16 items-center justify-between overflow-clip mx-3 border-b border-seat-line/20">
-        <Link to="/admin" aria-label="MEDI-CINE" onClick={onClose} className="display-wide flex shrink-0 items-center gap-2 pl-2.5 font-extrabold">
-          <BrandMark /><span className="rail-label">MEDI-CINE</span>
+        <Link to="/admin" aria-label="MEDI-CINE" onClick={onClose} className="display-wide flex shrink-0 items-center gap-2 pl-1 font-extrabold">
+          <LogoMark christmas={isChristmasSeason()} className="h-[1.15rem] [--logo-back:var(--color-wall)]" /><span className="rail-label">MEDI-CINE</span>
         </Link>
         <button aria-label={toggleLabel} title={toggleLabel} onClick={onClose ?? onToggle}
           className={`rail-label ${iconButton} ${pinned ? 'bg-lamp/10 text-lamp' : ''}`}>
@@ -117,6 +121,7 @@ function Navigation({ pinned, onToggle, onClose }: { pinned?: boolean; onToggle?
           </div>
         ))}
       </nav>
+      {onToggle && <MusicButton className="mb-1 ml-3.5" />}
       <Account compact={false} />
     </div>
   )
@@ -142,6 +147,7 @@ export default function AdminLayout() {
   const { pathname } = useLocation()
   const { mainRef, announcement } = useRouteAnnouncer(pathname)
   const staff = session?.user.role !== 'ADMIN'
+  const season = isChristmasSeason()
   const wide = useSyncExternalStore(subscribe, () => desktop.matches)
   const drawer = useRef<HTMLDialogElement>(null)
   const [pinned, setPinned] = useState(() => {
@@ -156,7 +162,8 @@ export default function AdminLayout() {
   useEffect(() => { drawer.current?.close() }, [pathname])
 
   return (
-    <div className={`min-h-screen bg-house text-screen ${staff || !wide ? '' : 'admin-shell'}`} data-pinned={pinned}>
+    <div className={`relative min-h-screen text-screen ${staff || !wide ? '' : 'admin-shell'}`} data-pinned={pinned}>
+      <SkyBackdrop snow={0.35} />
       {blocker.state === 'blocked' && (
         <ConfirmDialog open title="Bỏ thay đổi chưa lưu?"
           description="Các thay đổi sẽ bị mất nếu bạn rời trang."
@@ -166,19 +173,25 @@ export default function AdminLayout() {
       <a href="#admin-main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-lamp focus:px-4 focus:py-2 focus:text-house">
         Bỏ qua điều hướng
       </a>
+      {season && !staff && wide && <Garland />}
       {!staff && wide ? (
         <aside className="admin-rail sticky z-20 overflow-clip bg-wall">
           <Navigation pinned={pinned} onToggle={toggle} />
         </aside>
       ) : (
-        <header className="flex min-h-16 items-center gap-2 border-b border-aisle bg-wall px-3 sm:px-6">
+        <header className={`relative flex min-h-16 items-center gap-2 border-b border-aisle bg-wall px-3 sm:px-6 ${season ? (staff ? 'pb-1 pt-10' : 'pb-1 pt-13') : ''}`}>
+          {season && <Garland />}
           {!staff && <button className={iconButton} aria-label="Mở điều hướng" aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}>
             <Icon name="menu" />
           </button>}
           <Link to={staff ? '/staff/check-in' : '/admin'} className="display-wide inline-flex items-center gap-2 font-extrabold">
-            <BrandMark />MEDI-CINE
+            <Logo markClassName="h-6 [--logo-back:var(--color-wall)]" />
           </Link>
-          {staff ? <Account staff compact={!wide} /> : (
+          <div className="ml-auto flex items-center gap-1">
+            <MusicButton />
+            {staff && <Account staff compact={!wide} />}
+          </div>
+          {!staff && (
             <dialog ref={drawer} aria-label="Điều hướng quản trị"
               onClick={event => { if (event.target === event.currentTarget) drawer.current?.close() }}
               className="fixed inset-y-0 left-0 open:[body:has(&)]:overflow-hidden m-0 h-dvh max-h-none w-72 max-w-[90vw] bg-wall p-0 text-screen shadow-float backdrop:bg-black/60 motion-safe:open:transition-transform motion-safe:starting:open:-translate-x-full">
@@ -187,10 +200,9 @@ export default function AdminLayout() {
           )}
         </header>
       )}
-      <div className="min-w-0">
+      <div className={`min-w-0 ${season && !staff && wide ? 'pt-8' : ''}`}>
         {/* tabIndex -1: focus lands here after a page change; no ring on the whole area. */}
         <main id="admin-main" ref={mainRef} tabIndex={-1} className={`relative isolate min-w-0 flex-1 px-4 focus:outline-none sm:px-6 ${pathname.startsWith('/staff') ? 'mx-auto w-full max-w-[90rem] py-4' : 'py-6 lg:py-8'}`}>
-          <AmbientGlow className="h-[22rem]" />
           <Suspense fallback={<div aria-busy="true" aria-label="Đang tải trang" className="min-h-[50vh]" />}>
             <Outlet />
           </Suspense>

@@ -18,7 +18,8 @@ test('hover overlays content, tolerates brief exits and remembers pinning', asyn
   expect((await main.boundingBox())!.x).toBe(left)
   expect((await movies.boundingBox())!.y).toBe(top)
   await page.mouse.move(600, 300)
-  expect((await rail.boundingBox())!.width).toBe(240)
+  // The rail waits before it closes; read the delay itself, a slow machine misses a 300 ms window.
+  await expect(rail).toHaveCSS('transition-delay', '0.3s, 0.3s')
   await expect(rail).toHaveCSS('width', '72px')
   await movies.hover()
   await rail.getByRole('button', { name: 'Ghim thanh bên' }).click()

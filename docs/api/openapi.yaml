@@ -8350,7 +8350,7 @@ paths:
       - UC08
       summary: replaceRoomLayout
       description: 'PROPOSED TARGET. Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing
-        IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with no occupying showtime and at least one working seat. Effects: Version new room layout; no change past showtime capacity
+        IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with at least one working seat left; while a showtime occupies the room, a seat that is HELD or SOLD for it cannot leave service. Effects: Version new room layout; no change past showtime capacity
         or booking snapshots. Each request requires Idempotency-Key. Reuse the same key for an exact retry. The
         operation-specific rules for domain duplicates still apply. See API_GUIDE.md.'
       security:
@@ -8364,8 +8364,8 @@ paths:
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34
       x-preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained
-        for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with no occupying showtime and at least one working seat.
-      x-effects: Version new room layout; no change past showtime capacity or booking snapshots.
+        for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with at least one working seat left; while a showtime occupies the room, a seat that is HELD or SOLD for it cannot leave service.
+      x-effects: Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots.
       x-idempotency: REQUIRED
       parameters:
       - name: roomId
@@ -8404,7 +8404,7 @@ paths:
                 operationalStatus: ACTIVE
       responses:
         '200':
-          description: Version new room layout; no change past showtime capacity or booking snapshots.
+          description: Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots.
           content:
             application/json:
               schema:
@@ -11217,9 +11217,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Length in minutes. Null only while it is not announced; a NOW_SHOWING movie or a movie with showtimes needs a value.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Optional director names in billing order.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Optional cast names in billing order.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
@@ -11319,9 +11336,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Length in minutes, or null for a movie whose length is not announced yet.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Director names in billing order, returned by movie detail reads. Empty when unknown.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Cast names in billing order, returned by movie detail reads. Empty when unknown.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
@@ -11413,9 +11447,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Omit to keep the current length. Null is rejected for a NOW_SHOWING movie or a movie with showtimes.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Omit to keep the current names. Send an empty array to clear them.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Omit to keep the current names. Send an empty array to clear them.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
@@ -11722,6 +11773,11 @@ components:
           - ACTIVE
           - CANCELLED
           - COMPLETED
+        availableSeats:
+          type: integer
+          minimum: 0
+          description: Seats a customer could hold when the server answered. Included by the public listShowtimes and
+            getShowtime only. Display hint; getSeatMap and createHold remain authoritative.
       required:
       - id
       - version

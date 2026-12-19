@@ -40,7 +40,7 @@ function Track({ room, shows, now, movies, visible, date, onCreate, onDetails, c
     return free(time) ? time : undefined
   }
   return (
-    <div className="flex border-t border-aisle">
+    <div className="flex border-t border-aisle bg-house">
       <div className="sticky left-0 z-10 flex w-32 shrink-0 flex-col justify-center border-r border-aisle bg-wall px-3 py-3 text-sm">
         <strong className="wrap-anywhere">{room.name}</strong>
         <span className="text-caption text-dust">{room.format}{room.operationalStatus !== 'ACTIVE' && ' · Không xếp lịch'}</span>

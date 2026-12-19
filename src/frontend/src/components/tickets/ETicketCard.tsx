@@ -47,7 +47,7 @@ function escapeIcsText(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
 }
 
-function buildCalendarIcs(ticket: Ticket, durationMinutes?: number): string {
+function buildCalendarIcs(ticket: Ticket, durationMinutes?: number | null): string {
   const start = new Date(ticket.startsAt)
   const end = new Date(start.getTime() + (durationMinutes ?? DEFAULT_SHOW_DURATION_MIN) * 60 * 1000)
   const now = new Date()
@@ -84,7 +84,7 @@ function buildMovieMetaLine(movie: Movie | null | undefined): string | null {
   if (movie.genres.length > 0) {
     parts.push(movie.genres.slice(0, 2).join(', '))
   }
-  if (movie.durationMinutes > 0) {
+  if (movie.durationMinutes) {
     parts.push(formatDuration(movie.durationMinutes))
   }
   if (movie.ageRating) {

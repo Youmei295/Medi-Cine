@@ -4,6 +4,7 @@ import { loginApi, registerCustomerApi } from '../api/auth'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
 import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
+import { LoginScene } from '../components/season/LoginScene'
 import { Button, Field, Input, Notice, PasswordInput } from '../components/ui'
 import { getApiErrorMessage } from '../lib/apiErrorMessages'
 import { defaultRouteForRole } from '../lib/roles'
@@ -59,7 +60,6 @@ export default function LoginPage() {
     )
   }
 
-  const backdrop = booking?.context.movie.backdropUrl
   usePageTitle(session ? 'Bạn đã đăng nhập' : mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản')
   const title = session
     ? 'Bạn đã đăng nhập'
@@ -72,65 +72,48 @@ export default function LoginPage() {
       : 'Tạo tài khoản'
 
   return (
-    <div className="relative isolate">
-      {/* House lights: the still of the movie being booked (brief §4 screen 3). */}
-      {backdrop && (
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-[34rem] overflow-hidden">
-          <img src={backdrop} alt="" width={1600} height={840} className="size-full object-cover" />
-          <div className="absolute inset-0 bg-house/75" />
-          <div className="absolute inset-0 bg-linear-to-t from-house via-house/40 to-transparent" />
-          {/* Many stills carry the title art and festival logos in their top part;
-              a third scrim from the top sinks them so they do not compete with the page title. */}
-          <div className="absolute inset-x-0 top-0 h-3/5 bg-linear-to-b from-house/90 via-house/50 to-transparent" />
-        </div>
-      )}
+    <LoginScene>
+      <h1 className="display-wide text-step-3 font-bold">{title}</h1>
+      {booking && <BookingContext booking={booking} signedIn={!!session} />}
 
-      <div className="mx-auto w-full max-w-[30rem] px-4 py-12 sm:py-20">
-        <div className="rounded-panel border border-aisle bg-wall p-6 sm:p-8">
-          <h1 className="display-wide text-step-3 font-bold">{title}</h1>
-          {booking && <BookingContext booking={booking} signedIn={!!session} />}
-
-          {session ? (
-            <SignedIn name={session.user.displayName} redirect={redirect} />
-          ) : (
-            <>
-              {passwordChanged && mode === 'login' && (
-                <Notice tone="success" title="Đã đổi mật khẩu" className="mt-6">
-                  Mọi phiên đăng nhập của tài khoản đã kết thúc. Đăng nhập lại bằng mật khẩu mới.
-                </Notice>
-              )}
-              <div role="group" aria-label="Đăng nhập hoặc đăng ký" className="mt-6 flex gap-6 border-b border-aisle">
-                {(['login', 'register'] as const).map((m) => (
-                  <button
-                    key={m}
-                    id={`login-tab-${m}`}
-                    type="button"
-                    aria-pressed={mode === m}
-                    onClick={() => switchMode(m)}
-                    // Not a box inside the panel (DESIGN.md: panels never hold panels): an underline tab.
-                    className={`-mb-px border-b-2 pb-2.5 pt-1 font-semibold transition-colors duration-150 ${
-                      mode === m ? 'border-lamp text-screen' : 'border-transparent text-dust hover:text-screen'
-                    }`}
-                  >
-                    {m === 'login' ? 'Đăng nhập' : 'Đăng ký'}
-                  </button>
-                ))}
-              </div>
-              {/* key: switching mode starts a clean form */}
-              <AuthForm
-                key={mode}
-                mode={mode}
-                redirect={redirect}
-                hasExplicitRedirect={hasExplicitRedirect}
-                initialEmail={carryEmail}
-                onEmailChange={setCarryEmail}
-                onSwitch={switchMode}
-              />
-            </>
+      {session ? (
+        <SignedIn name={session.user.displayName} redirect={redirect} />
+      ) : (
+        <>
+          {passwordChanged && mode === 'login' && (
+            <Notice tone="success" title="Đã đổi mật khẩu" className="mt-6">
+              Mọi phiên đăng nhập của tài khoản đã kết thúc. Đăng nhập lại bằng mật khẩu mới.
+            </Notice>
           )}
-        </div>
-      </div>
-    </div>
+          <div role="group" aria-label="Đăng nhập hoặc đăng ký" className="mt-5 grid grid-cols-2 rounded-control bg-house p-1">
+            {(['login', 'register'] as const).map((m) => (
+              <button
+                key={m}
+                id={`login-tab-${m}`}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => switchMode(m)}
+                className={`login-tab min-h-11 rounded-control font-semibold transition-colors duration-150 ${
+                  mode === m ? 'bg-lamp text-house' : 'text-dust hover:text-snow'
+                }`}
+              >
+                {m === 'login' ? 'Đăng nhập' : 'Đăng ký'}
+              </button>
+            ))}
+          </div>
+          {/* key: switching mode starts a clean form */}
+          <AuthForm
+            key={mode}
+            mode={mode}
+            redirect={redirect}
+            hasExplicitRedirect={hasExplicitRedirect}
+            initialEmail={carryEmail}
+            onEmailChange={setCarryEmail}
+            onSwitch={switchMode}
+          />
+        </>
+      )}
+    </LoginScene>
   )
 }
 
@@ -319,22 +302,24 @@ function AuthForm({
         <Field id={ids.email} label="Email" error={errors.email}>
           <Input name="email" type="email" autoComplete="email" inputMode="email" maxLength={254} value={values.email} onChange={(e) => set('email')(e.target.value)} />
         </Field>
-        <Field
-          id={ids.password}
-          label="Mật khẩu"
-          hint={register ? `Ít nhất ${MIN_PASSWORD} ký tự.` : undefined}
-          error={errors.password}
-        >
-          <PasswordInput
-            name="password"
-            visible={passwordVisible}
-            onToggleVisibility={() => setPasswordVisible(shown => !shown)}
-            autoComplete={register ? 'new-password' : 'current-password'}
-            maxLength={128}
-            value={values.password}
-            onChange={(e) => set('password')(e.target.value)}
-          />
-        </Field>
+        <div className="torch" data-on={passwordVisible}>
+          <Field
+            id={ids.password}
+            label="Mật khẩu"
+            hint={register ? `Ít nhất ${MIN_PASSWORD} ký tự.` : undefined}
+            error={errors.password}
+          >
+            <PasswordInput
+              name="password"
+              visible={passwordVisible}
+              onToggleVisibility={() => setPasswordVisible(shown => !shown)}
+              autoComplete={register ? 'new-password' : 'current-password'}
+              maxLength={128}
+              value={values.password}
+              onChange={(e) => set('password')(e.target.value)}
+            />
+          </Field>
+        </div>
       </div>
 
       <Button

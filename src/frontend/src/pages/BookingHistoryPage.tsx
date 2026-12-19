@@ -271,7 +271,7 @@ function BookingCard({ booking: b }: { booking: Booking }) {
       <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-aisle pt-4">
         <p className="text-caption text-dust">
           Mã đơn <span className="font-semibold text-screen tabular">{bookingCode(b.id)}</span>, đặt lúc{' '}
-          <span className="tabular">
+          <span className="whitespace-nowrap tabular">
             {formatTime(b.createdAt)}, {formatDate(b.createdAt)}
           </span>
         </p>

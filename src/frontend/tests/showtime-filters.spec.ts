@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { MovieDetails, Showtime } from '../src/types/api'
-import { matchesShowtime, readShowDate } from '../src/lib/showtimeFilters'
+import { matchesShowtime, nearestDayWith, readShowDate } from '../src/lib/showtimeFilters'
 import { apiError, mockApi } from './support/api'
 
 test.use({ timezoneId: 'America/Los_Angeles' })
@@ -12,7 +12,7 @@ const movies: MovieDetails[] = ['Alpha', 'Bravo'].map((id) => ({
 }))
 const show = (id: string, movieId: string, startsAt: string, format: Showtime['format']): Showtime => ({
   id, movieId, startsAt, format, version: 1, roomId: 'room', roomName: 'Phòng 1', endsAt: startsAt, occupiedUntil: startsAt,
-  cleaningMinutes: 15, layoutVersion: 1, pricingCategory: 'EARLY', status: 'ACTIVE', cancellationStatus: 'NONE',
+  cleaningMinutes: 15, layoutVersion: 1, pricingCategory: 'EARLY', status: 'ACTIVE', cancellationStatus: 'NONE', availableSeats: 20,
 })
 const shows = [
   show('a-morning', 'Alpha', '2027-01-01T23:00:00Z', '2D'), // Jan 2, 06:00 Vietnam
@@ -34,12 +34,6 @@ async function stub(page: Page, fail: () => boolean = () => false) {
     const movie = movies.find((movie) => url.pathname === `/movies/${movie.id}`)
     if (movie) return { json: movie }
     if (/\/movies\/[^/]+\/reviews$/.test(url.pathname)) return { json: { items: [], nextCursor: null } }
-    const item = shows.find((showtime) => url.pathname === `/showtimes/${showtime.id}` || url.pathname === `/showtimes/${showtime.id}/seats`)
-    if (item) return { json: url.pathname.endsWith('/seats') ? {
-      showtimeId: item.id, layoutVersion: 1, rows: 1, columns: 1, screenPosition: 'FRONT_ROW_1',
-      streamEpoch: 'test', version: 1, serverTime: '2027-01-01T18:00:00Z', currency: 'VND',
-      seats: [{ seatId: 'seat', row: 1, number: 1, label: 'A1', type: 'REGULAR', operationalStatus: 'ACTIVE', state: 'AVAILABLE', price: 75000 }],
-    } : item }
     return undefined
   })
 }
@@ -61,6 +55,26 @@ test('Vietnam date and time boundaries, invalid dates, cancelled showtimes', () 
   expect(matchesShowtime(shows[3], day, '')).toBe(false)
   expect(readShowDate('2027-02-30')).toBe('')
   expect(readShowDate('2027-01-02')).toBe(day)
+})
+
+test('a part of the day alone means its nearest day', async ({ page }) => {
+  const at = (utc: string) => Date.parse(utc)
+  expect(nearestDayWith('morning', at('2027-01-02T04:59:00Z'))).toBe(day) // 11:59 Vietnam
+  expect(nearestDayWith('morning', at('2027-01-02T05:00:00Z'))).toBe('2027-01-03')
+  expect(nearestDayWith('afternoon', at('2027-01-02T11:00:00Z'))).toBe('2027-01-03')
+  expect(nearestDayWith('evening', at('2027-01-02T16:59:00Z'))).toBe(day)
+
+  await page.clock.setFixedTime(new Date('2027-01-02T02:00:00Z'))
+  const api = await stub(page)
+  await page.goto('/movies?time=evening')
+  await expect(page.locator('[data-movie-title]')).toHaveCount(1)
+  await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Bravo')
+  expect(api.to('GET', /\/showtimes/).every((call) => call.path.includes(`date=${day}`))).toBe(true)
+  // Without a day there is no part of the day either, so the whole schedule is never read.
+  await page.getByRole('button', { name: 'Bỏ lọc Ngày 02/01/2027', exact: true }).click()
+  await expect(page.locator('[data-movie-title]')).toHaveCount(2)
+  await expect(page).not.toHaveURL(/date=|time=/)
+  api.expectNoUnexpectedCalls()
 })
 
 test('schedule filters are optional, today/tomorrow use Vietnam date, clear restores catalogue', async ({ page }) => {

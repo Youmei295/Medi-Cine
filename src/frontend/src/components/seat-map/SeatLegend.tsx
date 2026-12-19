@@ -1,7 +1,7 @@
 import type { SeatType } from '../../types/api'
 import { formatVnd } from '../../lib/format'
 import SeatGlyph from './SeatGlyph'
-import { SEAT_TYPE_LABEL, type SeatVisualState } from './seatVisual'
+import { SEAT_TYPE_LABEL, seatSpan, type SeatVisualState } from './seatVisual'
 
 const STATES: { state: SeatVisualState; label: string }[] = [
   { state: 'available', label: 'Trống' },
@@ -11,40 +11,52 @@ const STATES: { state: SeatVisualState; label: string }[] = [
   { state: 'off', label: 'Tạm ngưng' },
 ]
 
-/**
- * Legend: states and seat types with their price for this showtime.
- * Headings are h2: the page goes h1 (movie) -> h2 (legend, summary panel).
- */
-export default function SeatLegend({ prices }: { prices: Partial<Record<SeatType, number>> }) {
-  const types = (Object.keys(SEAT_TYPE_LABEL) as SeatType[]).filter((t) => prices[t] !== undefined)
+/** What each drawing on the map means; sits under the map. */
+export function SeatStateLegend() {
   return (
-    <div className="grid gap-4 text-caption text-dust sm:grid-cols-2">
-      <div>
-        <h2 className="mb-2 font-semibold text-screen">Trạng thái ghế</h2>
-        <ul className="flex flex-wrap gap-x-4 gap-y-2">
-          {STATES.map(({ state, label }) => (
-            <li key={state} className="flex items-center gap-2">
-              <SeatGlyph type="REGULAR" state={state} className="size-6 shrink-0" />
-              {label}
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div>
-        <h2 className="mb-2 font-semibold text-screen">Loại ghế và giá</h2>
-        <ul className="flex flex-wrap gap-x-4 gap-y-2">
-          {types.map((type) => (
-            <li key={type} className="flex items-center gap-2">
-              {/* A couple seat is drawn two columns wide, as on the map (70 x 32 units). */}
-              <SeatGlyph type={type} state="available" className={`h-6 shrink-0 ${type === 'SWEETBOX' ? 'w-[3.28rem]' : 'w-6'}`} />
-              <span>
-                {SEAT_TYPE_LABEL[type]}
-                {type === 'SWEETBOX' && ' (2 người)'} <span className="tabular text-screen">{formatVnd(prices[type]!)}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+    <ul aria-label="Trạng thái ghế" className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-caption text-dust">
+      {STATES.map(({ state, label }) => (
+        <li key={state} className="flex items-center gap-2">
+          <SeatGlyph type="REGULAR" state={state} className="size-6 shrink-0" />
+          {label}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * Seat types with the price the server sent for this showtime. Pressing a card makes that
+ * type stand out on the map (the others dim); pressing it again clears it.
+ */
+export function SeatTypeCards({ prices, active, onToggle }: {
+  prices: Partial<Record<SeatType, number>>
+  active: SeatType | null
+  onToggle: (type: SeatType) => void
+}) {
+  const types = (Object.keys(SEAT_TYPE_LABEL) as SeatType[]).filter((type) => prices[type] !== undefined)
+  if (types.length === 0) return null
+  return (
+    <div role="group" aria-label="Loại ghế và giá, bấm để làm nổi trên sơ đồ" className="flex gap-2 sm:gap-3">
+      {types.map((type) => (
+        <button
+          key={type}
+          type="button"
+          data-seat-type={type}
+          aria-pressed={active === type}
+          onClick={() => onToggle(type)}
+          className={`flex min-w-0 flex-1 flex-col items-start gap-1.5 rounded-panel border bg-wall px-2.5 py-2 text-left transition-colors duration-150 hover:bg-raised sm:flex-row sm:items-center sm:gap-3 sm:px-4 ${active === type ? 'border-lamp ring-1 ring-inset ring-lamp' : 'border-seat-line'}`}
+        >
+          <SeatGlyph type={type} state="available" className={`h-8 shrink-0 ${seatSpan(type) === 2 ? 'w-16' : 'w-8'}`} />
+          <span className="min-w-0 max-w-full leading-snug">
+            <span className="block text-caption font-semibold sm:text-step-0">{SEAT_TYPE_LABEL[type]}</span>
+            <span className="tabular block text-caption text-dust">
+              {formatVnd(prices[type]!)}
+              {seatSpan(type) === 2 && <>{' '}<span className="inline-block">(2 người)</span></>}
+            </span>
+          </span>
+        </button>
+      ))}
     </div>
   )
 }

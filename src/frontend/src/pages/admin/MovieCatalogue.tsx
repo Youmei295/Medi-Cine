@@ -3,7 +3,7 @@ import { CatalogueIcon, CatalogueToolbar } from './CatalogueControls'
 import { Link } from 'react-router'
 import AgeBadge from '../../components/movie/AgeBadge'
 import { Button, EmptyState, FormDialog, StatusBadge } from '../../components/ui'
-import { formatReleaseDate } from '../../lib/format'
+import { formatDuration, formatReleaseDate } from '../../lib/format'
 import type { Movie, MovieDetails, MovieStatus } from '../../types/api'
 
 const PAGE_SIZE = 10
@@ -37,7 +37,7 @@ export function MovieSummary({ movie, onClose }: { movie: MovieDetails; onClose:
         <div className="min-w-0 space-y-2 text-sm text-dust">
           <h3 className="wrap-anywhere text-step-1 font-bold text-screen">{movie.title}</h3>
           <div className="flex flex-wrap items-center gap-2">
-            <AgeBadge rating={movie.ageRating} /><span>{movie.durationMinutes} phút</span>
+            <AgeBadge rating={movie.ageRating} /><span>{formatDuration(movie.durationMinutes)}</span>
             <StatusBadge status={movie.status} />
           </div>
           <p>{movie.genres.join(', ') || 'Chưa gắn thể loại'}</p>
@@ -173,7 +173,7 @@ export function MovieCatalogue({ movies, genres, statuses, ...actions }: Catalog
                     </div>
                   </td>
                   <td className="whitespace-nowrap"><AgeBadge rating={movie.ageRating} /></td>
-                  <td className="whitespace-nowrap tabular-nums">{movie.durationMinutes} phút</td>
+                  <td className="whitespace-nowrap tabular-nums">{movie.durationMinutes === null ? 'Chưa rõ' : `${movie.durationMinutes} phút`}</td>
                   <td><Formats movie={movie} /></td>
                   <td className="hidden tabular-nums 2xl:table-cell">{movie.releaseDate ? formatReleaseDate(movie.releaseDate) : '—'}</td>
                   <td className="whitespace-nowrap"><StatusBadge status={movie.status} /></td>

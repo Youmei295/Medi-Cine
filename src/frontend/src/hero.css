@@ -1,0 +1,261 @@
+/* Home hero and poster rails (D37, F9-06). The clock of the hero is a CSS animation, so hover,
+   keyboard focus and "Dừng tự chuyển" pause it in place, and reduced motion never starts it. */
+
+/* The picture dissolves into the sky instead of ending on a hard line. */
+@utility hero-stage {
+  mask: linear-gradient(#000 70%, transparent 97%);
+}
+@utility hero-wipe {
+  animation: hero-wipe 900ms cubic-bezier(0.65, 0, 0.2, 1) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: enter-opacity 250ms both;
+  }
+}
+@keyframes hero-wipe {
+  from {
+    clip-path: polygon(100% 0, 100% 0, 118% 100%, 118% 100%);
+  }
+  to {
+    clip-path: polygon(-18% 0, 100% 0, 118% 100%, 0 100%);
+  }
+}
+@utility hero-settle {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hero-settle 7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+@keyframes hero-settle {
+  from {
+    transform: scale(1.09);
+  }
+}
+/* House colour behind the words, clear over the subject on the right. */
+@utility hero-shade {
+  background:
+    linear-gradient(90deg, var(--color-house) 22%, color-mix(in srgb, var(--color-house) 90%, transparent) 38%, transparent 70%),
+    linear-gradient(0deg, rgb(11 26 28 / 0.75), transparent 36%);
+  @media (width < 80rem) {
+    background:
+      linear-gradient(90deg, var(--color-house) 22%, color-mix(in srgb, var(--color-house) 88%, transparent) 52%, transparent 84%),
+      linear-gradient(0deg, rgb(11 26 28 / 0.75), transparent 36%);
+  }
+  @media (width < 64rem) {
+    background: linear-gradient(0deg, var(--color-house) 30%, rgb(11 26 28 / 0.86) 62%, rgb(11 26 28 / 0.3));
+  }
+}
+@utility hero-shade-hot {
+  background:
+    linear-gradient(90deg, rgb(11 26 28 / 0.9) 4%, rgb(11 26 28 / 0.62) 42%, rgb(11 26 28 / 0.5) 100%),
+    linear-gradient(0deg, rgb(11 26 28 / 0.8), transparent 46%);
+}
+/* An offer or event: dark only under the words, the lit sign stays as bright as it is. */
+@utility hero-shade-campaign {
+  background:
+    linear-gradient(90deg, var(--color-house) 10%, rgb(11 26 28 / 0.82) 34%, transparent 54%),
+    linear-gradient(0deg, rgb(11 26 28 / 0.7), transparent 30%);
+  @media (width < 64rem) {
+    background: linear-gradient(0deg, var(--color-house) 42%, rgb(11 26 28 / 0.92) 68%, transparent 75%);
+  }
+}
+/* Moonlit snow at the foot of the hero. */
+@utility hero-ridge {
+  background: url(/art/ridge.webp) var(--ridge-x, -620px) 0 / auto 100% repeat-x;
+  mask: linear-gradient(#000 52%, transparent);
+}
+
+/* A title rises word by word; the padding keeps Vietnamese marks inside each word's window. */
+@utility hero-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-block: 0.16em;
+  margin-block: -0.16em;
+  & > span {
+    display: inline-block;
+  }
+}
+@utility hero-word-in {
+  & > span {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: hero-word-in 600ms var(--ease-enter) both;
+      animation-delay: calc(220ms + var(--i) * 45ms);
+    }
+  }
+}
+@keyframes hero-word-in {
+  from {
+    transform: translateY(128%);
+  }
+}
+
+/* Seven seconds on one slide. Its end moves the hero on. */
+@utility hero-clock {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--color-lamp);
+  transform-origin: left;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hero-clock 7s linear both;
+  }
+  @media (hover: hover) {
+    .hero-zone:hover & {
+      animation-play-state: paused;
+    }
+  }
+  .hero-zone:has(:focus-visible) &,
+  [data-stopped] & {
+    animation-play-state: paused;
+  }
+}
+@keyframes hero-clock {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* "Phim hot tháng 12": a neon sign that catches after a flicker, once.
+   Never more than three flashes within a second (WCAG 2.3.1). */
+@utility neon {
+  color: #fff8e6;
+  text-shadow:
+    0 0 1px #fff,
+    0 0 9px #ffd27a,
+    0 0 26px #ff9d3c,
+    0 0 60px rgb(255 120 40 / 0.75);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: neon 1.15s steps(1) both;
+  }
+}
+@utility neon-teal {
+  color: #e9fffc;
+  text-shadow:
+    0 0 1px #fff,
+    0 0 9px #7de9e2,
+    0 0 26px #22b5b5,
+    0 0 60px rgb(20 160 170 / 0.8);
+  animation-delay: 280ms;
+}
+@keyframes neon {
+  0% {
+    opacity: 0.12;
+  }
+  18% {
+    opacity: 1;
+  }
+  24% {
+    opacity: 0.3;
+  }
+  46%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* A poster in a perforated stamp frame, lying a little askew. */
+@utility stamp {
+  --h: 5px;
+  padding: 8px;
+  background: #f5efe2;
+  rotate: var(--r);
+  mask:
+    radial-gradient(circle 3.4px, transparent 96%, #000) calc(var(--h) * -1) calc(var(--h) * -1) / calc(var(--h) * 2) calc(var(--h) * 2),
+    linear-gradient(#000 0 0) 50% / calc(100% - 8px) calc(100% - 8px) no-repeat;
+  transition:
+    rotate 350ms var(--ease-enter),
+    translate 350ms var(--ease-enter);
+  @media (width < 40rem) {
+    padding: 6px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: stamp-deal 620ms calc(250ms + var(--i) * 70ms) var(--ease-enter) both;
+  }
+  @media (hover: hover) {
+    &:hover {
+      rotate: 0deg;
+      translate: 0 -8px;
+    }
+  }
+  &:focus-visible {
+    rotate: 0deg;
+    /* The mask would cut an outside outline away. */
+    outline-offset: -6px;
+    outline-width: 4px;
+  }
+}
+@keyframes stamp-deal {
+  from {
+    opacity: 0;
+    transform: translate(60px, -34px) rotate(9deg);
+  }
+}
+
+/* The poster under that action zooms a little further than elsewhere and goes soft. */
+@utility poster-soften {
+  & > img {
+    transition:
+      transform 500ms var(--ease-enter),
+      filter 350ms;
+  }
+  @media (hover: hover) {
+    a:hover > * > & > img {
+      scale: 1.04;
+      filter: blur(2.5px) saturate(0.85);
+    }
+  }
+}
+
+/* The action that rises over a dimmed poster; it repeats what the link already does. */
+@utility poster-veil {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(5 12 14 / 0.5);
+  opacity: 0;
+  transition: opacity 250ms;
+  & > span {
+    transform: translateY(14px) scale(0.94);
+    transition: transform 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @media (hover: hover) {
+    a:hover > * > & {
+      opacity: 1;
+    }
+    a:hover > * > & > span {
+      transform: none;
+    }
+  }
+  a:focus-visible > * > & {
+    opacity: 1;
+  }
+  a:focus-visible > * > & > span {
+    transform: none;
+  }
+}
+
+/* Each Home section has its own light in the same sky. */
+@utility band {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -90px calc(50% - 50vw);
+    z-index: -1;
+    pointer-events: none;
+    background: var(--band-light);
+    opacity: var(--band-opacity, 1);
+    mask: linear-gradient(transparent, #000 30% 70%, transparent);
+  }
+}
+@utility band-teal {
+  --band-light: radial-gradient(60% 70% at 18% 40%, rgb(46 150 150 / 0.2), transparent 70%);
+}
+@utility band-nebula {
+  --band-light: linear-gradient(90deg, rgb(11 26 28 / 0.2), rgb(11 26 28 / 0.5)), url(/art/nebula.webp) 50% 42% / cover;
+  --band-opacity: 0.22;
+}
+@utility band-bokeh {
+  --band-light: linear-gradient(rgb(11 26 28 / 0.55) 0 0), url(/art/hero-bokeh.webp) 50% 50% / cover;
+  --band-opacity: 0.26;
+}

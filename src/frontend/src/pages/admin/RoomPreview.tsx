@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { replaceRoomLayoutApi, updateRoomApi } from '../../api/adminRooms'
 import { cellKey, coveringSeat } from '../../components/admin/room-layout/roomLayoutGeometry'
-import { isRoomDimension, roomWriteError } from '../../components/admin/room-layout/roomLayoutErrors'
+import { isRoomDimension, reservedSeatError, roomWriteError } from '../../components/admin/room-layout/roomLayoutErrors'
 import { SeatTypeIcon } from '../../components/admin/SeatTypeIcon'
 import RoomLayoutGrid, { RoomLayoutLegend } from '../../components/admin/room-layout/RoomLayoutGrid'
 import { SEAT_TYPE_LABEL } from '../../components/seat-map/seatVisual'
@@ -77,7 +77,7 @@ export function RoomPreview({ room, seats, onDesign, onReload, onSaved, ids, onN
   const transition = active ? 'Chuyển sang bảo trì' : draft ? 'Kích hoạt phòng' : 'Mở lại phòng'
   const paused = seat?.operationalStatus === 'OUT_OF_SERVICE'
   const lastSeat = !paused && available === 1
-  const seatLocked = !active || locked || lastSeat
+  const seatLocked = !active || unknown || lastSeat
 
   async function save(target?: SeatConfig) {
     setBusy(true)
@@ -95,7 +95,7 @@ export function RoomPreview({ room, seats, onDesign, onReload, onSaved, ids, onN
           })
       onSaved(updated)
     } catch (err) {
-      setError(roomWriteError(err, {}).message)
+      setError((target && reservedSeatError(err, target)) ?? roomWriteError(err, {}).message)
     } finally {
       setBusy(false)
       setConfirm(false)
@@ -147,7 +147,7 @@ export function RoomPreview({ room, seats, onDesign, onReload, onSaved, ids, onN
             {feedback && <Notice tone={feedback.tone} title={feedback.title}>{feedback.message}</Notice>}
             <p className={`text-caption ${locked || !available ? 'text-lamp' : 'text-dust'}`}>
               {unknown ? 'Chưa kiểm tra được lịch chiếu. Kiểm tra lại trước khi chỉnh sửa.'
-                : locked ? 'Phòng còn lịch chiếu hoặc đang trong thời gian dọn phòng. Tạm khóa bảo trì và thay đổi ghế.'
+                : locked ? 'Phòng còn lịch chiếu nên chưa thể bảo trì hoặc đổi bố cục. Vẫn có thể chọn một ghế để tạm ngưng, nếu chưa có khách giữ hoặc mua.'
                 : !available ? 'Cần ít nhất một ghế hoạt động trước khi mở phòng.'
                 : active ? 'Chọn ghế để xem thông tin hoặc tạm ngưng phục vụ. Chuyển phòng sang bảo trì để thay đổi bố cục.'
                 : 'Kiểm tra sơ đồ trước khi mở phòng. Chỉ phòng đang hoạt động mới được xếp lịch chiếu.'}
@@ -188,10 +188,9 @@ export function RoomPreview({ room, seats, onDesign, onReload, onSaved, ids, onN
           <p>{room.name} · {SEAT_TYPE_LABEL[seat.type]} · {paused ? 'Tạm ngưng' : 'Đang hoạt động'}</p>
           <p className="text-sm text-dust">
             {unknown ? 'Chưa kiểm tra được lịch chiếu.'
-              : locked ? 'Phòng còn lịch chiếu hoặc thời gian dọn phòng. Chưa thể đổi trạng thái ghế.'
               : !active ? 'Chọn Chỉnh sửa sơ đồ để thay đổi ghế trong phòng này.'
               : lastSeat ? 'Đây là ghế hoạt động cuối cùng. Hãy chuyển phòng sang bảo trì trước.'
-              : paused ? 'Ghế sẽ có thể được bán trong các suất chiếu mới.' : 'Ghế sẽ ngừng bán cho đến khi được mở lại.'}
+              : paused ? 'Ghế sẽ được bán lại ở mọi suất chưa bắt đầu.' : 'Ghế sẽ ngừng bán ở mọi suất chưa bắt đầu cho đến khi được mở lại.'}
           </p>
         </FormDialog>
       )}

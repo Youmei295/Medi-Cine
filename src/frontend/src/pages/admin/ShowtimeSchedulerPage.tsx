@@ -69,7 +69,8 @@ export default function ShowtimeSchedulerPage() {
   const error = result?.error || (catalogue?.attempt === attempt && catalogue.error)
   const ready = !!schedule && catalogue?.attempt === attempt && !error
   const active = rooms.filter((r) => r.operationalStatus === 'ACTIVE')
-  const films = movies.filter((m) => m.status !== 'INACTIVE')
+  // A film without an announced length has no end time, so it cannot be scheduled yet.
+  const films = movies.filter((m) => m.status !== 'INACTIVE' && m.durationMinutes !== null)
   const canCreate = ready && active.some((room) => films.some((m) => m.supportedFormats.includes(room.format)))
   const hasFilters = !!(query || movieId || roomId || format || status !== 'ALL')
   const needle = fold(query.trim())

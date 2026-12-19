@@ -1,12 +1,13 @@
 import { Link } from 'react-router'
 import type { MovieDetails } from '../../types/api'
 import { formatDuration, formatReleaseDate } from '../../lib/format'
+import { Icon } from '../ui'
 import AgeBadge from './AgeBadge'
 import MoviePoster from './MoviePoster'
 
 /**
  * Poster tile (brief §4 screens 0–1): the poster is the tile, no card box.
- * Hover: poster zooms 1.03 inside its frame, 2 px amber ring, tile lifts 2 px.
+ * Hover and keyboard focus (D37): the poster dims and the action rises over it.
  * Now showing shows duration; coming soon shows the release date or its announcement status.
  */
 export default function PosterTile({ movie, comingSoon = false, detailsSearch = '' }: { movie: MovieDetails; comingSoon?: boolean; detailsSearch?: string }) {
@@ -14,9 +15,17 @@ export default function PosterTile({ movie, comingSoon = false, detailsSearch = 
     <Link
       to={{ pathname: `/movies/${movie.id}`, search: detailsSearch }}
       data-movie-title={movie.title}
-      className="group block rounded-poster outline-offset-2 transition-transform duration-[180ms] ease-out hover:-translate-y-0.5"
+      className="group block rounded-poster outline-offset-2"
     >
-      <MoviePoster title={movie.title} src={movie.posterUrl} className="ring-lamp group-hover:ring-2" />
+      <div className="relative overflow-hidden rounded-poster">
+        <MoviePoster title={movie.title} src={movie.posterUrl} className="poster-soften" />
+        <span aria-hidden="true" className="poster-veil">
+          <span className="inline-flex items-center gap-2 rounded-control bg-lamp px-4 py-2.5 font-bold text-house">
+            <Icon name={comingSoon ? 'calendar' : 'ticket'} />
+            {comingSoon ? 'Chi tiết' : 'Đặt vé'}
+          </span>
+        </span>
+      </div>
       <h3 title={movie.title} className="mt-3 line-clamp-2 font-semibold leading-snug [text-wrap:balance] sm:text-step-1">
         {movie.title}
       </h3>

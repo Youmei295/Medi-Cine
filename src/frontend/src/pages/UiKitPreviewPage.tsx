@@ -1,6 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
 import {
-  BrandMark,
   Button,
   ConfirmDialog,
   CursorPagination,
@@ -12,6 +11,7 @@ import {
   Icon,
   Input,
   LoadingSkeleton,
+  Logo,
   Notice,
   Panel,
   Select,
@@ -218,7 +218,10 @@ export default function UiKitPreviewPage() {
               {name}
             </li>
           ))}
-          <li className="grid justify-items-center gap-1.5 text-caption text-dust"><BrandMark className="size-10" />logo</li>
+        </ul>
+        <ul className="display-wide flex flex-wrap items-end gap-10 text-step-3 font-extrabold tracking-tight">
+          <li><Logo markClassName="h-12" christmas={false} /></li>
+          <li><Logo markClassName="h-12" christmas /></li>
         </ul>
       </section>
 

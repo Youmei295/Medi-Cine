@@ -39,7 +39,7 @@ pub(crate) async fn showtime(
     admin: bool,
     now: DateTime<Utc>,
 ) -> Result<Value> {
-    sqlx::query_scalar("SELECT body FROM (SELECT sh.id,sh.start_time,jsonb_build_object('id',sh.public_id,'version',sh.version,'movieId',m.public_id,'roomId',r.public_id,'roomName',r.name,'startsAt',to_char(sh.start_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'endsAt',to_char(sh.end_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'occupiedUntil',to_char(sh.occupied_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'cleaningMinutes',sh.cleaning_minutes,'format',r.format,'layoutVersion',sh.layout_version,'pricingCategory',sh.pricing_category,'status',sh.status,'cancellationStatus',sh.cancellation_status) AS body FROM showtimes sh JOIN movies m ON m.id=sh.movie_id JOIN rooms r ON r.id=sh.room_id WHERE sh.public_id::text=$1 AND ($2 OR (sh.status='ACTIVE' AND sh.start_time>$3 AND r.status='ACTIVE' AND m.status<>'INACTIVE'))) x")
+    sqlx::query_scalar("SELECT body FROM (SELECT sh.id,sh.start_time,jsonb_build_object('id',sh.public_id,'version',sh.version,'movieId',m.public_id,'roomId',r.public_id,'roomName',r.name,'startsAt',to_char(sh.start_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'endsAt',to_char(sh.end_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'occupiedUntil',to_char(sh.occupied_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'cleaningMinutes',sh.cleaning_minutes,'format',r.format,'layoutVersion',sh.layout_version,'pricingCategory',sh.pricing_category,'status',sh.status,'cancellationStatus',sh.cancellation_status) || CASE WHEN $2 THEN '{}'::jsonb ELSE jsonb_build_object('availableSeats',(SELECT count(*) FROM showtime_seats ss JOIN seats s ON s.id=ss.seat_id WHERE ss.showtime_id=sh.id AND s.is_active AND (ss.status='AVAILABLE' OR (ss.status='HELD' AND ss.held_until<=$3)))) END AS body FROM showtimes sh JOIN movies m ON m.id=sh.movie_id JOIN rooms r ON r.id=sh.room_id WHERE sh.public_id::text=$1 AND ($2 OR (sh.status='ACTIVE' AND sh.start_time>$3 AND r.status='ACTIVE' AND m.status<>'INACTIVE'))) x")
         .bind(public).bind(admin).bind(now).fetch_optional(db).await?.ok_or_else(||ApiError::new(axum::http::StatusCode::NOT_FOUND,"SHOWTIME_NOT_FOUND","Showtime not found"))
 }
 #[derive(Deserialize)]
@@ -83,7 +83,7 @@ async fn list(s: AppState, f: Filter, admin: bool) -> Result<Json<Page<Value>>> 
         .as_deref()
         .map(|c| CursorToken::decode_for_scope(c, &[&scope]))
         .transpose()?;
-    let rows=sqlx::query("SELECT sh.id,sh.start_time,jsonb_build_object('id',sh.public_id,'version',sh.version,'movieId',m.public_id,'roomId',r.public_id,'roomName',r.name,'startsAt',to_char(sh.start_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'endsAt',to_char(sh.end_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'occupiedUntil',to_char(sh.occupied_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'cleaningMinutes',sh.cleaning_minutes,'format',r.format,'layoutVersion',sh.layout_version,'pricingCategory',sh.pricing_category,'status',sh.status,'cancellationStatus',sh.cancellation_status) AS body FROM showtimes sh JOIN movies m ON m.id=sh.movie_id JOIN rooms r ON r.id=sh.room_id WHERE ($1 OR (sh.status='ACTIVE' AND sh.start_time>$2 AND m.status<>'INACTIVE' AND r.status='ACTIVE')) AND ($3::text IS NULL OR m.public_id::text=$3) AND ($4::text IS NULL OR r.public_id::text=$4) AND ($5::text IS NULL OR CASE WHEN $11::integer IS NULL THEN
+    let rows=sqlx::query("SELECT sh.id,sh.start_time,jsonb_build_object('id',sh.public_id,'version',sh.version,'movieId',m.public_id,'roomId',r.public_id,'roomName',r.name,'startsAt',to_char(sh.start_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'endsAt',to_char(sh.end_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'occupiedUntil',to_char(sh.occupied_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'cleaningMinutes',sh.cleaning_minutes,'format',r.format,'layoutVersion',sh.layout_version,'pricingCategory',sh.pricing_category,'status',sh.status,'cancellationStatus',sh.cancellation_status) || CASE WHEN $1 THEN '{}'::jsonb ELSE jsonb_build_object('availableSeats',(SELECT count(*) FROM showtime_seats ss JOIN seats s ON s.id=ss.seat_id WHERE ss.showtime_id=sh.id AND s.is_active AND (ss.status='AVAILABLE' OR (ss.status='HELD' AND ss.held_until<=$2)))) END AS body FROM showtimes sh JOIN movies m ON m.id=sh.movie_id JOIN rooms r ON r.id=sh.room_id WHERE ($1 OR (sh.status='ACTIVE' AND sh.start_time>$2 AND m.status<>'INACTIVE' AND r.status='ACTIVE')) AND ($3::text IS NULL OR m.public_id::text=$3) AND ($4::text IS NULL OR r.public_id::text=$4) AND ($5::text IS NULL OR CASE WHEN $11::integer IS NULL THEN
         (sh.start_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text=$5
       ELSE sh.occupied_until > ($5::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
         AND sh.start_time < (($5::date + $11)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
@@ -315,7 +315,11 @@ async fn save(
     if missing_price || capacity == 0 {
         return Err(invalid("pricingCategory/layout"));
     }
-    let ends = starts + Duration::minutes(movie.get::<i32, _>("duration_min") as i64);
+    // A coming-soon movie may have no announced length yet; it cannot be scheduled until it does.
+    let length = movie
+        .get::<Option<i32>, _>("duration_min")
+        .ok_or_else(|| invalid("movieId"))?;
+    let ends = starts + Duration::minutes(length as i64);
     let occupied = ends + Duration::minutes(cleaning as i64);
     let overlap:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM showtimes WHERE room_id=$1 AND status<>'CANCELLED' AND ($2::bigint IS NULL OR id<>$2) AND tstzrange(start_time,occupied_until) && tstzrange($3,$4))").bind(rid).bind(old).bind(starts).bind(occupied).fetch_one(&mut *db).await?;
     if overlap {

@@ -115,7 +115,9 @@ Public movie/showtime/seat reads do not hold; client highlight/deselect only upd
 
 PENDING booking holds HELD seats and snapshot price, no valid ticket. Price/promo changes later affect future quotes, never PENDING/SUCCESS snapshot (UCS §10.2.2.3 p39, §15.2.2.3 p52). `initiatePayment`, redirect client navigation, provider inbound callback, owner status query and internal reconciliation are separate steps. `listBookingTickets` returns202 while SUCCESS issuance pending; `getBooking` shows same issuance state. Binary PDF/PNG owner-protected no-store; historical USED ticket download changes no usage. Detailed race/recovery contract is in STATE_AND_EVENTS, including late money without seat sale.
 
-Admin movie duration edit recalculates affected occupied intervals (duration+cleaning) in room serialization, rejects overlap409. Deactivate hides from new scheduling but preserves existing active showtimes/historical snapshots; public currently inactive movie returns404, existing owner's bookings stay accessible. No hard-delete contract. Room create auto grid; layout replacement validates unique IDs/coordinates/labels and bounds. Block structural/type/status/room format/deactivation while active referenced shows exist (conservative proposal); cancel/reschedule unbooked shows first, never rewrite sold/history capacity. Room rows*columns config cap10000 and held purchase cap20 are proposals, cinema scale15-20 rooms is target not cap.
+Movie duration may be null until it is announced: a NOW_SHOWING movie, or one that has showtimes, needs a duration (422 on durationMinutes), and a showtime cannot be created for a movie without one (422 on movieId). directors and cast are ordered name lists returned by movie detail reads only. Admin movie duration edit recalculates affected occupied intervals (duration+cleaning) in room serialization, rejects overlap409. Deactivate hides from new scheduling but preserves existing active showtimes/historical snapshots; public currently inactive movie returns404, existing owner's bookings stay accessible. No hard-delete contract. Room create auto grid; layout replacement validates unique IDs/coordinates/labels and bounds. Block structural/type/status/room format/deactivation while active referenced shows exist (conservative proposal); cancel/reschedule unbooked shows first, never rewrite sold/history capacity. Room rows*columns config cap10000 and held purchase cap20 are proposals, cinema scale15-20 rooms is target not cap.
+
+A COMING_SOON movie opens by itself: once its `releaseDate` has come in Vietnam time, and it has a duration and an ACTIVE showtime still to come, the server sets it to NOW_SHOWING and raises its version. A movie with no schedule, or whose showtimes were cancelled, keeps the status the administrator chose.
 
 Showtime future startsAt, active compatible room/movie, server derives format/end/occupiedUntil and configured cleaning interval, no client price/end overrides. Occupied room interval `[startsAt,endsAt+cleaningMinutes)`; adjacent start exactly occupiedUntil allowed, less conflicts. Serialize overlap check/create/update/duration edits per room. Migration 010 initializes cleaning to 15 minutes. A missing or invalid stored setting returns 422 CLEANING_INTERVAL_UNCONFIGURED. Pricing rule unique seatType/category; active showtime cannot open bookable seats without valid price. Mapping category assignment explicit Admin, never inferred client-side timezone. Reschedule with HELD/SOLD blocked409; cancellation requires current impact warning/confirmation and works with HELD/SOLD (UCS §9.2.2.3 p36). Eligible paid cancellations enter the authorized full-refund queue.
 
@@ -1314,15 +1316,15 @@ Find the applicable examples under `paths./admin/promotions/{promotionId}.patch`
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34.
 
-Security/ownership: ADMIN / NONE. Preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with no occupying showtime and at least one working seat.
+Security/ownership: ADMIN / NONE. Preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with at least one working seat left; while a showtime occupies the room, a seat that is HELD or SOLD for it cannot leave service.
 
-Effects: Version new room layout; no change past showtime capacity or booking snapshots. Retry: REQUIRED; Follow the retry and domain rules above.
+Effects: Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots. Retry: REQUIRED; Follow the retry and domain rules above.
 
 Parameters: path `roomId` (required), header `Idempotency-Key` (required). Body: `LayoutInput`.
 
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
-| 200 | application/json / Room | Version new room layout; no change past showtime capacity or booking snapshots. |
+| 200 | application/json / Room | Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots. |
 | 404 | application/json / Error | RESOURCE_NOT_FOUND. The response never reports an unverified success. |
 | 409 | application/json / Error | VERSION_CONFLICT / LAYOUT_IN_USE / ROOM_STATE_CONFLICT. The response never reports an unverified success. |
 | 422 | application/json / Error | DUPLICATE_SEAT_LABEL / INVALID_LAYOUT / LIMIT_EXCEEDED |

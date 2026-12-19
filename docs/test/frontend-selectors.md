@@ -4,6 +4,8 @@ Start the PostgreSQL, Rust and Vite services using [Run the Full Stack](../../RE
 
 Prefer the Katalon **ID** strategy for `id=…`, and **XPath** for rows marked `xpath=…`. A `name=…` beside an ID identifies the form field. Use the ID when several forms share a name. Replace values in braces with the current fixture's visible label, local date or time, or booking reference. Dates and times use Vietnam time. A row marked **Many** intentionally matches a collection. Read the fixture's title, room, label or reference to narrow it before clicking.
 
+From 1 December 2026 to 3 January 2027 the site wears its Christmas look. For a quiet, repeatable run open the first page as `/?season=off&popup=off`: this switches off the sleigh, snow, music, seasonal hero slides and the offer pop-up for the rest of that tab. `popup=off` alone keeps the look and only stops the pop-up. The sign-in page always shows its scene; nothing in it covers the form.
+
 Wait for the target to be present and visible after first navigation. Lazy screens can take about 1.5 seconds to appear on a cold local run. Wait for enabled controls when a request is in progress. Login sessions are per tab, and the backend limits sign-in to 20 attempts per minute per IP. The simulated payment gateway opens in a new tab. Keep the original booking tab open for the backend's result.
 
 ## UC06 · Sign in, register and manage profile
@@ -15,7 +17,17 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Đăng nhập | `id=header-login` | Guest. |
-| Tìm phim theo tên | `id=header-search; name=search` | Desktop except on the catalogue. |
+| Menu | `id=header-menu` | Opens the side menu at every width. |
+| Đặt vé | `id=header-book` | 640 px or wider. |
+| Bắp nước | `id=header-snacks` | 1280 px or wider. Goes to `/#bap-nuoc`. |
+| Phim đang chiếu, Phim sắp chiếu, Ưu đãi và sự kiện | `id=header-menu`, then the link in `id=site-menu` | Not in the header itself. |
+| Tìm phim theo tên | `id=header-search; name=search` | 1024 px or wider, except on the catalogue. |
+
+### Every page, in season
+
+| UI element | Selector | Notes |
+|---|---|---|
+| Nhạc Giáng sinh | `id=season-music` | `aria-pressed` is true while the music plays, or waits for the sleigh to land. It starts with the first click on any page. |
 
 ### Customer header · signed in
 
@@ -23,10 +35,19 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Tài khoản (tên hiển thị) | `id=header-profile-desktop` | Desktop at 1024 px or wider. |
-| Tài khoản | `id=header-profile-compact` | Shown below 1024 px. |
-| Đăng xuất | `id=header-logout` | Desktop customer header. Mobile customers sign out in the profile. |
-| Vé của tôi | `id=header-bookings` | Customer only. |
+| Tài khoản (person button) | `id=header-account` | Every width. Click it first: the three rows below exist only while its menu is open. |
+| Thông tin cá nhân | `id=header-profile` | In the account menu. Customer only. |
+| Vé của tôi | `id=header-bookings` | In the account menu. Customer only. |
+| Đăng xuất | `id=header-logout` | In the account menu, every role. |
+
+### Side menu
+
+<!-- case: site-menu -->
+
+| UI element | Selector | Notes |
+|---|---|---|
+| Đóng | `id=site-menu-close` | Escape also closes it. |
+| Đăng xuất | `id=site-menu-logout` | Signed in. |
 
 ### Sign in · /login
 
@@ -40,6 +61,8 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Mật khẩu | `id=login-password; name=password` |  |
 | Hiện mật khẩu / Ẩn mật khẩu | `id=login-password-toggle` | `aria-pressed` is true while visible. Submit or switch tabs to hide. |
 | Đăng nhập | `id=login-submit` | Label changes while signing in. |
+| Kéo dây đèn để gọi xe tuần lộc | `id=login-cord` | Decoration only. Not needed in a test. |
+| Tiếng chuông xe tuần lộc | `id=login-bells` | Decoration only. `aria-pressed` is true while the bells are on. |
 
 ### Registration · /login?mode=register
 
@@ -69,6 +92,21 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Đăng xuất | `id=profile-logout` |  |
 
 ## UC01 · Browse movies and showtimes
+
+### Home · /
+
+<!-- case: home -->
+
+| UI element | Selector | Notes |
+|---|---|---|
+| Chọn slide | `xpath=//*[@data-hero-slide='{slide}']` | `hot`, an event or offer id, or a film id. Clicking one shows it. |
+| Dừng tự chuyển | `id=hero-stop` | `aria-pressed` is true while stopped. Click it before reading a slide. |
+| Đặt vé | `id=home-movie-details` | On a film slide. Opens the film's page. |
+| Xem tất cả ưu đãi | `id=home-offers-all` | |
+| Rạp chọn trong tháng | `id=picks-list` | Film links inside use `data-movie-title`. |
+| Dịch vụ tại rạp | `id=dich-vu` | Open `/#bap-nuoc` to go straight to the snack counter. |
+| Đóng ưu đãi | `id=offer-popup-close` | In the pop-up `id=offer-popup`, once per tab, after the sleigh has landed. |
+| Sao chép mã | `xpath=//*[@data-offer-code='{code}']` | Also on /offers. |
 
 ### Catalogue · /movies
 
@@ -106,6 +144,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Ngày chiếu | `xpath=//*[@data-showtime-day='{showtime-date}']` | Choose an available day. |
+| Khung giờ | `id=showtimes-time` | Optional filter. |
 | Suất chiếu | `xpath=//a[@data-showtime-date='{showtime-date}' and @data-showtime-time='{showtime-time}' and @data-showtime-format='{showtime-format}']` | If two rooms have the same slot, also match `data-showtime-room` where the API supplies it. Sold-out slots are display text. |
 
 ### Trailer on movie detail
@@ -126,6 +165,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Ghế theo nhãn | `xpath=//*[@data-seat='{seat-label}']` | Select a free seat to enable the hold button. |
+| Làm nổi loại ghế | `xpath=//*[@data-seat-type='{REGULAR\|VIP\|SWEETBOX}']` | Card with the type's price. Other types dim and stay selectable. |
 | Giữ ghế | `id=seats-hold` | Desktop. For guests this control starts sign-in. |
 | Giữ ghế (mobile) | `id=seats-hold-compact` | Visible below 1024 px. |
 
@@ -418,7 +458,9 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Tên phim | `id=admin-movie-title; name=title` |  |
-| Thời lượng (phút) | `id=admin-movie-duration; name=durationMinutes` |  |
+| Thời lượng (phút) | `id=admin-movie-duration; name=durationMinutes` | Optional unless the status is Đang chiếu. |
+| Đạo diễn | `id=admin-movie-directors; name=directors` | Names separated by commas. |
+| Diễn viên | `id=admin-movie-cast; name=cast` | Names separated by commas. |
 | Tóm tắt phim | `id=admin-movie-synopsis; name=synopsis` |  |
 | Thể loại | `id=admin-movie-genres; name=genres` |  |
 | Phân loại độ tuổi | `id=admin-movie-age; name=ageRating` |  |
