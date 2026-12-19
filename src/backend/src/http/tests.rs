@@ -74,7 +74,7 @@ async fn check_policy(actor: Actor, Path(name): Path<String>) -> Result<StatusCo
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be01"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be01"))]
 async fn session_lifecycle_and_authorization(pool: PgPool) {
     let fixture: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM showtimes s JOIN rooms r ON r.id=s.room_id
         JOIN movies m ON m.id=s.movie_id WHERE (s.public_id,r.public_id,m.public_id)=('shw_demo_01','rom_demo_01','mov_demo_01')
@@ -313,7 +313,7 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
     request(&app, "GET", SESSION, Some(&tokens[2]), "", 401).await;
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn uuid_accounts_use_shared_sessions(pool: PgPool) {
     let password = "ExampleOnly123!";
     let hash = Argon2::default()
@@ -356,7 +356,7 @@ async fn uuid_accounts_use_shared_sessions(pool: PgPool) {
     request(&app, "GET", SESSION, Some(token), "", 401).await;
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn public_routes_errors_and_probes(pool: PgPool) {
     let app = crate::bootstrap::router::router(pool.clone(), Duration::hours(8));
     assert_eq!(

@@ -270,19 +270,19 @@ async fn happy_path(server: &Server, pool: &PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc14"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc14"))]
 async fn uc14_happy_path_and_public_aggregate(pool: PgPool) {
     let server = Server::start(pool.clone()).await;
     happy_path(&server, &pool).await;
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc14"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc14"))]
 async fn uc14_integrated_binary(pool: PgPool) {
     let server = Server::binary(&pool).await;
     happy_path(&server, &pool).await;
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc14"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc14"))]
 async fn uc14_eligibility_ownership_and_payment_matrix(pool: PgPool) {
     let server = Server::start(pool.clone()).await;
     let mid = movie(&pool, "film").await;
@@ -332,7 +332,7 @@ async fn uc14_eligibility_ownership_and_payment_matrix(pool: PgPool) {
     assert_eq!(snapshot(&pool).await, before);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc14"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc14"))]
 async fn uc14_validation_authentication_and_database_failure(pool: PgPool) {
     let server = Server::start(pool.clone()).await;
     let mid = movie(&pool, "film").await;
@@ -433,7 +433,7 @@ async fn uc14_validation_authentication_and_database_failure(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc14"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc14"))]
 async fn uc14_idempotency_and_duplicate_races(pool: PgPool) {
     let server = Server::start(pool.clone()).await;
     let mid = movie(&pool, "film").await;
@@ -548,7 +548,7 @@ async fn uc14_idempotency_and_duplicate_races(pool: PgPool) {
     assert_eq!(detail["averageRating"], 4.0);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc14"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc14"))]
 async fn uc14_preview_is_advisory_and_public_pagination(pool: PgPool) {
     let server = Server::start(pool.clone()).await;
     let mid = movie(&pool, "film").await;
@@ -606,7 +606,7 @@ async fn uc14_preview_is_advisory_and_public_pagination(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc14"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc14"))]
 async fn uc14_distinct_authors_commit_without_lost_totals(pool: PgPool) {
     let server = Server::start(pool.clone()).await;
     let mid = movie(&pool, "film").await;
@@ -643,7 +643,7 @@ async fn uc14_distinct_authors_commit_without_lost_totals(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc14"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc14"))]
 async fn uc14_waiting_submission_rechecks_changed_payment(pool: PgPool) {
     let server = Server::start(pool.clone()).await;
     let mid = movie(&pool, "film").await;

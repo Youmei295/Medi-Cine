@@ -1,6 +1,6 @@
 # MEDI-CINE - TARGET API documentation
 
-This guide introduces the MEDI-CINE API for frontend and backend implementers. The four cinema PDFs provide the project requirements. The [Rust backend](../../backend/src/main.rs) exposes operational probes at `/health` and `/ready`. BE-01 implements capabilities, login, session introspection, and logout under `/api/v1`. See the [repository README](../../README.md) for the project layout and backend status.
+This guide introduces the MEDI-CINE API for frontend and backend implementers. The four cinema PDFs provide the project requirements. The [Rust backend](../../src/backend/src/main.rs) exposes operational probes at `/health` and `/ready`. BE-01 implements capabilities, login, session introspection, and logout under `/api/v1`. See the [repository README](../../README.md) for the project layout and backend status.
 
 Runtime UC06–UC09 and the four public movie/showtime read operations are implemented. Their HTTP, database, seed and concurrency evidence is recorded in the [UC06–UC09 handoff](../test/UC06-UC09-handoff.md). The operation catalogue below remains the target contract catalogue; PROPOSED labels are not runtime acceptance results.
 

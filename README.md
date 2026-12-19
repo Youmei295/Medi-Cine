@@ -12,7 +12,7 @@ Database diagrams and documentation: [`docs/database/`](docs/database/). Backend
 
 ## Backend Status
 
-The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. It serves public discovery, seat inventory and holds, quotes and bookings, payment, tickets and staff admission, accounts, reviews, notifications, and the admin APIs. The operational and identity endpoints are listed below.
+The [Rust backend](src/backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. It serves public discovery, seat inventory and holds, quotes and bookings, payment, tickets and staff admission, accounts, reviews, notifications, and the admin APIs. The operational and identity endpoints are listed below.
 
 | Endpoint | Behavior |
 | --- | --- |
@@ -28,9 +28,9 @@ The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection p
 
 **Admin room and scheduling upgrade (UC08–UC09).** Stop the old API and workers, back up PostgreSQL, run `make migrate` (`027_room_lifecycle.sql` and `028_movie_credits_and_open_duration.sql`), then start the matching backend and frontend. Existing `INACTIVE` rooms become `MAINTENANCE` and keep their seats. New rooms start in `DRAFT` and require activation before scheduling. No reset or reseed is needed. See the [upgrade and rollback notes](docs/test/UC06-UC09-handoff.md#room-lifecycle-027).
 
-Apply migrations with `make migrate` before login. Provision accounts with Argon2id PHC password hashes and assign privileged grants in `user_permissions`. Legacy seed accounts have placeholder hashes. The independent dev/test seed `sql/seed/003_uc0609.sql` provides usable accounts with stable UUIDs; see the [UC06–UC09 handoff](docs/test/UC06-UC09-handoff.md) for credentials, migrations and verification. Generate a provisioning hash by piping a password to `cargo run --locked --manifest-path backend/Cargo.toml --example dev_account_hash`; privileged account provisioning remains deployment-only. Sessions default to eight hours, configurable with `SESSION_TTL_SECONDS`. Login accepts 20 attempts per minute per direct peer per process, with four concurrent password checks. Deploy behind TLS.
+Apply migrations with `make migrate` before login. Provision accounts with Argon2id PHC password hashes and assign privileged grants in `user_permissions`. Legacy seed accounts have placeholder hashes. The independent dev/test seed `sql/seed/003_uc0609.sql` provides usable accounts with stable UUIDs; see the [UC06–UC09 handoff](docs/test/UC06-UC09-handoff.md) for credentials, migrations and verification. Generate a provisioning hash by piping a password to `cargo run --locked --manifest-path src/backend/Cargo.toml --example dev_account_hash`; privileged account provisioning remains deployment-only. Sessions default to eight hours, configurable with `SESSION_TTL_SECONDS`. Login accepts 20 attempts per minute per direct peer per process, with four concurrent password checks. Deploy behind TLS.
 
-For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with database creation privileges and run `cargo test --locked --manifest-path backend/Cargo.toml`. SQLx creates and migrates a separate database per test.
+For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with database creation privileges and run `cargo test --locked --manifest-path src/backend/Cargo.toml`. SQLx creates and migrates a separate database per test.
 
 The `/admin/movies`, `/admin/rooms` and `/admin/showtimes` collections implement versioned management with durable idempotency and audit. Room layouts retain surviving seat IDs and immutable historical snapshots. Showtime cancellation requires the separate `SHOWTIME_CANCEL` grant and a current impact token. The process runs a PostgreSQL cancellation worker; failed transactions retry without losing the durable job.
 
@@ -142,7 +142,7 @@ The three sample accounts created by `make seed` have placeholder password hashe
 **Terminal 2: Rust backend**
 
 ```bash
-cargo run --manifest-path backend/Cargo.toml     # Listen on 127.0.0.1:3000; override with BIND_ADDR
+cargo run --manifest-path src/backend/Cargo.toml     # Listen on 127.0.0.1:3000; override with BIND_ADDR
 ```
 
 The backend loads `.env` from the working directory or the nearest parent
@@ -199,7 +199,7 @@ The frontend stores only the `accessToken` in the tab's `sessionStorage`. The to
 
 ## Repository Layout
 
-- `backend/` contains the Rust crate and Cargo lockfile. [main.rs](backend/src/main.rs) starts the server, [config.rs](backend/src/bootstrap/config.rs) loads settings, [pool.rs](backend/src/infrastructure/database/pool.rs) initializes the SQLx pool, and [http/](backend/src/http) defines the router and handlers.
+- `src/backend/` contains the Rust crate and Cargo lockfile. [main.rs](src/backend/src/main.rs) starts the server, [config.rs](src/backend/src/bootstrap/config.rs) loads settings, [pool.rs](src/backend/src/infrastructure/database/pool.rs) initializes the SQLx pool, and [http/](src/backend/src/http) defines the router and handlers.
 - `src/frontend/` contains the Vite + React web app: customer screens and the Staff/Admin shell ([README](src/frontend/README.md)).
 - `mock-payment-gateway/` contains the Rust Cloudflare Worker, payment logic and deployment configuration ([README](mock-payment-gateway/README.md)).
 - `docs/api/` contains the [target API guide](docs/api/README.md), the [OpenAPI 3.1 contract](docs/api/openapi.yaml), and the use-case mappings and acceptance scenarios. The contract validator checks the specification and related documents.

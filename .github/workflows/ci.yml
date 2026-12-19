@@ -93,7 +93,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: backend
+        working-directory: src/backend
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
@@ -138,7 +138,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            backend -> target
+            src/backend -> target
             mock-payment-gateway/cloudflare -> target
           cache-on-failure: "true"
 

@@ -470,7 +470,7 @@ async fn enforces_per_ip_rate_limit_and_daily_cost_cap() {
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn capabilities_defaults_ai_disabled_and_catalogue_stays_unaffected(pool: PgPool) {
@@ -528,7 +528,7 @@ async fn capabilities_defaults_ai_disabled_and_catalogue_stays_unaffected(pool: 
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn pg_catalogue_excludes_inactive_and_past_entries_and_recommendations_open_catalogue_pages(

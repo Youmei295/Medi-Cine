@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-- `backend/` contains the Rust 2024 Axum server. `backend/src/main.rs` starts the process, `config.rs` loads settings, `db.rs` creates the SQLx PostgreSQL pool, and `http/` contains the router and handlers. The root `src/` directory contains a placeholder.
+- `src/backend/` contains the Rust 2024 Axum server. `src/backend/src/main.rs` starts the process, `config.rs` loads settings, `db.rs` creates the SQLx PostgreSQL pool, and `http/` contains the router and handlers. `src/frontend/` contains the Vite + React web app.
 - `docs/api/` contains the target cinema-booking API, its OpenAPI 3.1 contract, usage guide, state and event rules, traceability, and acceptance scenarios. Start with `docs/api/README.md`.
 - `pa/pa0/` through `pa/pa3/` contain course deliverables, including requirements, architecture, planning, and weekly reports. Use the cinema requirements baseline listed in `docs/api/DECISIONS.md`.
 - `docs/requirements/` holds supplementary requirements, and `docs/test/` is reserved for test documentation.

@@ -277,7 +277,7 @@ mod tests {
     const KEY: &str = "uc04-refund-simulation";
 
     #[sqlx::test(
-        migrations = "../sql/migrations",
+        migrations = "../../sql/migrations",
         fixtures(path = "../../tests/fixtures", scripts("be02", "be05"))
     )]
     async fn authorized_refund_survives_uncertainty_and_reconciles_without_resubmission(
