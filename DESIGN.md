@@ -526,7 +526,9 @@ season the order is: **Phim hot tháng 12** (neon title and up to eight posters 
 stamps; only films on sale released this month), a film, the cinema's **event**, two
 more films, the current **offer**. Out of season only films. The three films are the
 team's choice (`HERO_FILMS` in `content/picks.ts`); one without a screening that day gives
-its turn to the newest other film. The list at the right is the same narrow column of small
+its turn to the newest other film. A still with the face in the middle is moved right on wide
+screens (`HERO_FACE_RIGHT`), clear of the title. In windows up to 752 px high the list's
+pictures get smaller, so it never touches the header. The list at the right is the same narrow column of small
 pictures on every slide, without titles: the big title already names the slide (each button
 keeps its name for screen readers and as a tooltip). A progress line marks the current one;
 on phones the list is a row of bars, and the hero can be swiped. Between 1024 and 1376 px
