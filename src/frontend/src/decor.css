@@ -82,9 +82,58 @@
   &::backdrop {
     background: rgb(2 8 10 / 0.55);
     backdrop-filter: blur(5px);
+    opacity: 0;
+    transition:
+      opacity 260ms ease-out,
+      overlay 260ms allow-discrete,
+      display 260ms allow-discrete;
+  }
+  &[open]::backdrop {
+    opacity: 1;
+    @starting-style {
+      opacity: 0;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
-    transition: none;
+    &,
+    &::backdrop {
+      transition: none;
+    }
+  }
+}
+
+/* The menu starts like a projector: the reel in the logo turns once and slows down, the rule is
+   drawn from it, the lines arrive one after another and the account links rise in last. */
+@utility menu-row {
+  animation: menu-row-in 320ms var(--ease-enter) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@utility menu-row-up {
+  --menu-from: 0 12px;
+}
+@utility menu-rule {
+  transform-origin: left;
+  animation: menu-rule-in 520ms var(--ease-enter) 90ms backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .side-menu[open] a:not(:hover) .logo-reel {
+    animation: reel-turn 900ms var(--ease-enter);
+  }
+}
+@keyframes menu-row-in {
+  from {
+    opacity: 0;
+    translate: var(--menu-from, -18px 0);
+  }
+}
+@keyframes menu-rule-in {
+  from {
+    transform: scaleX(0);
   }
 }
 
