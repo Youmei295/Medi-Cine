@@ -585,14 +585,14 @@ season fits all of them. 88 px square on phones, 132 px with the label "Gợi ý
 ### Admin and staff workspace (Phases 2–5)
 
 The same tokens as the customer app, tuned for work at a desk (1440 and 1024
-px first; under 1024 the sidebar becomes a scrolling bar on top and wide
-tables scroll sideways inside their own region).
+px first). Under 1024 px a `wall` header with a menu button opens the
+navigation as a drawer, and lists become cards instead of wide tables.
 
-- **Shell** (`app/AdminLayout.tsx`): 15 rem `wall` sidebar with an `aisle`
-  right edge, the logo, a role chip (`seat-line` outline)
-  and grouped links, each with a line icon. The current page sits on a
-  `raised` fill with a `lamp` icon and a 2 px `lamp` underline under the text;
-  the others are `dust` and get a `raised` hover. Content sits on `house`.
+- **Shell** (`app/AdminLayout.tsx`): a floating `wall` rail, 72 px with icons
+  only, that opens to 240 px on hover or when pinned; the logo mark on top, the
+  account at the bottom. The current page is a `lamp` icon on a tinted fill; the
+  others are `dust` with a `raised` hover. Staff have a top bar, no rail. In
+  season the garland hangs clear of the logo (D37). Content sits on `house`.
 - **Panel**: the only container (`wall`, 1 px `aisle`, 12 px radius,
   `compact` padding 16–20 px). Panels never nest; a section inside a panel is
   separated by an `aisle` rule.
