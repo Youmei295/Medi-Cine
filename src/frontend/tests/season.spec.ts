@@ -77,6 +77,7 @@ test('snow lies behind the page and lets every click through', async ({ page }) 
 
 test('admin pages get the snow but no sleigh, bells or pop-up', async ({ page }) => {
   await open(page, '/admin/promotions?season=on', 'ADMIN')
+  await expect(page.locator('#admin-main h1')).toHaveText(/Quản lý khuyến mãi/)
   await expect(page.locator('[data-snow]')).toHaveCount(1)
   await expect(page.locator('.sleigh-ride, #hero-bells, #offer-popup')).toHaveCount(0)
 })
