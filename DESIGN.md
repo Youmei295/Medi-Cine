@@ -511,7 +511,7 @@ the customer, admin and staff apps; after the last day the app looks as before.
   pages, opposite Lumi (above the bottom bar while booking on a small screen); in the rail or the header for admin
   and staff. The note is struck through while silent. The choice is kept.
 - **Pop-up** (`components/offers/OfferPopup.tsx`): the current offer as a paper coupon
-  under the fir garland: the offer's picture on one half, dates, terms and code on the other. Once per session on Home, only after Santa has landed. `?popup=off` for tests.
+  under the fir garland: the offer's picture on one half, dates, terms and code on the other. Once per session on Home, before Santa flies: closing it is the click that lets browsers play his bells. `?popup=off` for tests.
 - **Customer only:** the sleigh, the bells, the pop-up and the sign-in scene. Admin and staff get the sky,
   garland, lights, snow, logo and music, nothing that flies over a table.
 - Promotions shown anywhere use codes that exist in the system (D4). Snacks are

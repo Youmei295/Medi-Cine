@@ -16,7 +16,7 @@ import { usePageTitle } from '../lib/pageTitle'
  * Screen 0 — Home (UC01), rebuilt for the Christmas season (D37, replaces D25's manual hero):
  *   - hero = month's releases, films of the day, event and offer, taking turns (HomeHero)
  *   - now showing / coming soon = poster rails, 5 per view, < > buttons, draggable
- *   - offers and the event, then the pop-up once per session
+ *   - offers and the event; the pop-up comes first, once per session, then Santa flies
  *   - the team's picks of the month and the services at the cinema (/#dich-vu, /#bap-nuoc)
  * "Dừng tự chuyển" in the hero stops everything on the page that moves by itself.
  */
@@ -29,14 +29,15 @@ export default function HomePage() {
   usePageTitle(state.status === 'error' ? 'Không tải được lịch chiếu' : 'Đặt vé xem phim')
   const data = state.status === 'ready' ? state.data : null
   const [stopped, setStopped] = useState(false)
-  const [settled, setSettled] = useState(false)
-  const onSettled = useCallback(() => setSettled(true), [])
   // A visitor sent straight to one section is not met by the sleigh or the pop-up.
   const { hash } = useLocation()
   const [enter] = useState(() => !heroHasEntered && !hash)
+  // Closing the pop-up is the click browsers ask for before they play a sound, so Santa waits for it.
+  const [popupDone, setPopupDone] = useState(false)
+  const onPopupDone = useCallback(() => setPopupDone(true), [])
   useEffect(() => {
-    if (data) heroHasEntered = true
-  }, [data])
+    if (data && popupDone) heroHasEntered = true
+  }, [data, popupDone])
   // The sections above grow when the films arrive; go to the asked one again once they are in place.
   const loaded = data !== null
   useLayoutEffect(() => {
@@ -52,7 +53,7 @@ export default function HomePage() {
       ) : data.showing.length === 0 ? (
         <NoShowtimes />
       ) : (
-        <HomeHero data={data} enter={enter} stopped={stopped} onStopped={setStopped} onSettled={onSettled} />
+        <HomeHero data={data} enter={enter} stopped={stopped} onStopped={setStopped} wait={enter && !popupDone} />
       )}
 
       <div className={`${WRAP} space-y-16 py-16 sm:space-y-24 sm:py-24`}>
@@ -95,7 +96,7 @@ export default function HomePage() {
         {data && <MonthlyPicks nowShowing={data.nowShowing} />}
         <Services />
       </div>
-      <OfferPopup ready={!hash && (settled || data?.showing.length === 0)} />
+      <OfferPopup ready={!hash && data !== null} onDone={onPopupDone} />
     </>
   )
 }

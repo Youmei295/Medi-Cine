@@ -4,6 +4,7 @@ import { hasStarted, popupOffer } from '../../content/campaigns'
 import { copyText } from '../../lib/clipboard'
 import { isChristmasSeason } from '../../lib/season'
 import { Garland } from '../layout/Garland'
+import { bells } from '../season/bells'
 import { Icon } from '../ui'
 
 const SEEN = 'medi-cine.offer-popup'
@@ -23,21 +24,31 @@ function mayOpen(): boolean {
 }
 
 /**
- * The current offer as a printed coupon under the fir garland, shown once per session when Home opens (D37), after
- * Santa has landed (`ready`).
+ * The current offer as a printed coupon under the fir garland, shown once per session when Home opens (D37), before
+ * Santa flies: `onDone` tells that it has been closed, or that there is nothing to show.
  * A native modal dialog: focus moves in, Esc and the backdrop close it, focus goes back.
  */
-export function OfferPopup({ ready }: { ready: boolean }) {
+export function OfferPopup({ ready, onDone }: { ready: boolean; onDone: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const navigate = useNavigate()
   const [offer] = useState(() => popupOffer())
 
+  // Leaving for the films with the code: Santa flies when the customer comes back to Home.
+  const leaving = useRef(false)
+
   useEffect(() => {
-    if (!offer || !ready || !mayOpen()) return
+    if (!offer || !mayOpen()) {
+      onDone()
+      return
+    }
+    if (!ready) return
     const timer = window.setTimeout(() => {
       // Never on top of something the customer has already opened.
-      if (!ref.current || document.querySelector('dialog[open]')) return
+      if (!ref.current || document.querySelector('dialog[open]')) {
+        onDone()
+        return
+      }
       try {
         sessionStorage.setItem(SEEN, '1')
       } catch {
@@ -47,18 +58,22 @@ export function OfferPopup({ ready }: { ready: boolean }) {
       titleRef.current?.focus() // the offer is read out first, not "Đóng"
     }, DELAY_MS)
     return () => window.clearTimeout(timer)
-  }, [offer, ready])
+  }, [offer, ready, onDone])
 
   if (!offer?.popup) return null
-  const close = () => ref.current?.close()
   const open = hasStarted(offer)
   const festive = isChristmasSeason()
+  const close = () => {
+    if (festive) bells.ready() // inside the click, as Safari wants it
+    ref.current?.close()
+  }
 
   return (
     <dialog
       ref={ref}
       id="offer-popup"
       aria-labelledby="offer-popup-title"
+      onClose={() => { if (!leaving.current) onDone() }}
       onClick={(event) => event.target === event.currentTarget && close()}
       className="offer-popup m-auto max-h-[94dvh] w-[min(50rem,calc(100%-2rem))] overflow-y-auto bg-transparent p-0 text-screen"
     >
@@ -91,6 +106,7 @@ export function OfferPopup({ ready }: { ready: boolean }) {
             type="button"
             id="offer-popup-take"
             onClick={() => {
+              leaving.current = true
               close()
               if (open) void copyText(offer.code)
               navigate(open ? '/movies' : '/offers')

@@ -36,8 +36,8 @@ interface Props {
   enter: boolean
   stopped: boolean
   onStopped: (stopped: boolean) => void
-  /** The sleigh stands on the snow; nothing else should wait for it any longer. */
-  onSettled: () => void
+  /** The pop-up comes first: the sleigh stays away until it is closed. */
+  wait: boolean
 }
 
 /**
@@ -45,7 +45,7 @@ interface Props {
  * the pointer or keyboard focus is on it, "Dừng tự chuyển" stops it for good (WCAG 2.2.2),
  * and with reduced motion it only changes when asked.
  */
-export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) {
+export function HomeHero({ data, enter, stopped, onStopped, wait }: Props) {
   const slides = useMemo(() => heroSlides(data), [data])
   // swap = number of switches so far; 0 means the page-load entrance still owns the hero.
   const [view, setView] = useState({ index: 0, swap: 0 })
@@ -57,10 +57,6 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
   const season = isChristmasSeason()
   const wide = useMediaQuery('(min-width: 64rem)')
   const [ringing, setRinging] = useState(bells.on)
-
-  useEffect(() => {
-    if (!season) onSettled()
-  }, [season, onSettled])
 
   // Warm the cache, so a switch rarely waits on the network.
   useEffect(() => {
@@ -150,7 +146,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
         <>
           <Snow className="-z-10" />
           <div aria-hidden="true" className="hero-ridge pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-26 lg:h-37.5" />
-          <HeroSleigh fly={enter} onLand={onSettled} />
+          <HeroSleigh fly={enter} wait={wait} />
         </>
       )}
 
