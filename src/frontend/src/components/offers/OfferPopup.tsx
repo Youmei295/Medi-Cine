@@ -34,8 +34,14 @@ export function OfferPopup({ ready, onDone }: { ready: boolean; onDone: () => vo
   const navigate = useNavigate()
   const [offer] = useState(() => popupOffer())
 
-  // Leaving for the films with the code: Santa flies when the customer comes back to Home.
+  // Leaving for the films with the code: Santa flies when the customer comes back to Home, or here
+  // after all if a quick Back meant that Home was never left.
   const leaving = useRef(false)
+  useEffect(() => {
+    const onBack = () => { if (leaving.current) onDone() }
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [onDone])
 
   useEffect(() => {
     if (!offer || !mayOpen()) {
