@@ -138,3 +138,15 @@ test('schedule failure is visible, retry works, clearing allows browsing without
   await page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
   await expect(page.locator('[data-movie-title]')).toHaveCount(2)
 })
+
+test('a click on plain text inside a filter menu keeps it open', async ({ page }) => {
+  await stub(page)
+  await page.goto('/movies')
+  await expect(page.locator('[data-movie-title]')).toHaveCount(2)
+  await page.locator('summary').filter({ hasText: 'Thể loại' }).click()
+  const heading = page.getByText('Thể loại · Chọn nhiều', { exact: true })
+  await heading.click()
+  await expect(heading).toBeVisible()
+  await page.locator('h1').click()
+  await expect(heading).toBeHidden()
+})

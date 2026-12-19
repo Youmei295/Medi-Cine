@@ -35,16 +35,18 @@ async function watchTrack(page: Page) {
   return () => page.evaluate(() => { const t = (window as unknown as { track?: HTMLAudioElement }).track; return !!t && !t.paused && t.currentTime > 0 })
 }
 
-test('Santa lands once, the pop-up waits for him, a click sends him round again', async ({ page }) => {
+test('the pop-up comes first, then Santa flies once, a click sends him round again', async ({ page }) => {
   test.slow() // two whole rides of about ten seconds each
   await open(page, '/?season=on')
   const again = page.getByRole('button', { name: 'Cho ông già Noel bay thêm một vòng' })
-  await expect(page.locator('.sleigh-ride')).toHaveCount(1)
-  await expect(again).toHaveCount(0)
-  await expect(page.locator('#offer-popup')).toBeHidden()
-  await expect(again).toBeVisible({ timeout: 20_000 })
   await expect(page.locator('#offer-popup')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(page.locator('.sleigh-ride')).toHaveCount(1)
+  await expect(page.locator('.sleigh-ride')).toBeHidden()
+  await page.locator('#offer-popup-close').click()
+  await expect(page.locator('#offer-popup')).toBeHidden()
+  await expect(page.locator('.sleigh-ride')).toHaveCSS('visibility', 'visible')
+  await expect(page.locator('#sleigh-again')).toHaveCount(0) // in the air
+  await expect(again).toBeVisible({ timeout: 20_000 })
   await again.click()
   await expect(again).toHaveCount(0)
   await expect(again).toBeVisible({ timeout: 20_000 })
@@ -54,6 +56,43 @@ test('Santa lands once, the pop-up waits for him, a click sends him round again'
   await page.goBack()
   await expect(again).toBeVisible({ timeout: 1500 })
   await expect(page.locator('#offer-popup')).toBeHidden()
+})
+
+test('taking the code keeps Santa for the return to Home', async ({ page }) => {
+  await open(page, '/?season=on')
+  await page.locator('#offer-popup-take').click()
+  await expect(page).toHaveURL(/\/movies/)
+  await page.goBack()
+  await expect(page.locator('.sleigh-ride')).toHaveCSS('visibility', 'visible')
+  await expect(page.locator('#offer-popup')).toBeHidden()
+  await expect(page.locator('#sleigh-again')).toHaveCount(0) // in the air
+  await expect(page.locator('#sleigh-again')).toBeVisible({ timeout: 20_000 })
+})
+
+test('a click while Santa is still flying starts his bells', async ({ page }) => {
+  // Simulated: a real sound device can take seconds to open, and Chrome counts Playwright's own scripts as a click.
+  await page.addInitScript(() => {
+    let clicked = false
+    window.addEventListener('pointerup', () => { clicked = true }, true)
+    const Original = window.AudioContext
+    window.AudioContext = class extends Original {
+      #state: AudioContextState = 'suspended' // a first visit: silent until a resume() that follows a click
+      get state() {
+        document.documentElement.dataset.bells = this.#state
+        return this.#state
+      }
+      async resume() {
+        if (!clicked) return
+        this.#state = 'running'
+        this.dispatchEvent(new Event('statechange'))
+      }
+    }
+  })
+  await open(page, '/?season=on&popup=off')
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('data-bells', 'suspended')
+  await page.locator('#hero-stop').click()
+  await expect(html).toHaveAttribute('data-bells', 'running')
 })
 
 test('the bells can be switched off and stay off', async ({ page }) => {

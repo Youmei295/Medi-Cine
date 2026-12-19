@@ -43,7 +43,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
       </div>
       <div className="flex h-full flex-col overflow-y-auto px-4 pb-6 sm:px-6">
         <div className="flex h-24 shrink-0 items-center justify-between px-2">
-          <Link to="/" onClick={onClose} className="display-wide inline-flex py-3 text-step-1 font-extrabold tracking-tight">
+          <Link to="/" onClick={onClose} className="menu-row display-wide inline-flex py-3 text-step-1 font-extrabold tracking-tight">
             <Logo />
           </Link>
           <button
@@ -56,13 +56,13 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
             <Icon name="close" className="size-6" />
           </button>
         </div>
-        <div aria-hidden="true" className="mx-2 mb-5 h-px shrink-0 bg-linear-to-r from-sky/70 to-transparent" />
+        <div aria-hidden="true" className="menu-rule mx-2 mb-5 h-px shrink-0 bg-linear-to-r from-sky/70 to-transparent" />
 
         <nav aria-label="Các mục chính">
           {/* Numbered like the reel list of a programme: the order is the order of the site. */}
           <ol>
             {main.map((item, i) => (
-              <li key={item.to}>
+              <li key={item.to} className="menu-row" style={{ animationDelay: `${90 + i * 45}ms` }}>
                 <Link
                   to={item.to}
                   onClick={onClose}
@@ -82,7 +82,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
           </ol>
         </nav>
 
-        <div className="mt-auto border-t border-sky/20 px-2 pt-5">
+        <div className="menu-row menu-row-up mt-auto border-t border-sky/20 px-2 pt-5" style={{ animationDelay: `${90 + main.length * 45}ms` }}>
           <h2 className="text-caption font-semibold text-dust">{session ? session.user.displayName : 'Tài khoản'}</h2>
           <div className="mt-1 flex flex-wrap gap-x-6">
             {!session && <MenuLink to="/login" onClick={onClose}>Đăng nhập hoặc đăng ký</MenuLink>}

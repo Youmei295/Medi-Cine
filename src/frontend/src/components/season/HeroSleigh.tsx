@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { bells } from './bells'
+import { music } from './music'
 import { bezier, createRide, loop, RUNNER_DEPTH, type Ride } from './sleigh'
 
 /** Below this width the hero, its snow and the sleigh use the small sizes (Tailwind `lg`). */
@@ -28,18 +29,14 @@ function ground(x: number, width: number, height: number): number {
 
 /**
  * Santa's ride over the Home hero: in from the left, one full loop, then down onto the snow.
- * It plays once when Home first opens (`fly`); later it just stands there, and a click sends
- * it round again. With reduced motion it only stands there.
+ * It plays once when Home first opens (`fly`), after the pop-up is closed (`wait`: nothing to see
+ * and no music yet); later it just stands there, and a click sends it round again. With reduced
+ * motion it only stands there.
  */
-export function HeroSleigh({ fly, onLand }: { fly: boolean; onLand: () => void }) {
+export function HeroSleigh({ fly, wait }: { fly: boolean; wait: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const ride = useRef<Ride | null>(null)
-  const landed = useRef(onLand)
   const [spot, setSpot] = useState<{ x: number; y: number } | null>(null)
-
-  useEffect(() => {
-    landed.current = onLand
-  }, [onLand])
 
   useEffect(() => {
     const host = ref.current
@@ -80,20 +77,16 @@ export function HeroSleigh({ fly, onLand }: { fly: boolean; onLand: () => void }
             [endX + 2 * Math.cos(slope), endY + 2 * Math.sin(slope)],
           ]
         },
-        onLand() {
-          park()
-          landed.current()
-        },
+        onLand: park,
       })
       ride.current = current
       if (start) {
+        setSpot(null)
         current.fly()
-      } else {
-        park()
-        landed.current()
-      }
+      } else park()
     }
-    build(fly)
+    if (wait) music.hold('sleigh-wait')
+    build(fly && !wait)
 
     // Crossing the breakpoint changes every size, so the team is set up again, parked.
     const observer = new ResizeObserver(() => {
@@ -106,11 +99,12 @@ export function HeroSleigh({ fly, onLand }: { fly: boolean; onLand: () => void }
       observer.disconnect()
       current?.destroy()
       ride.current = null
+      music.release('sleigh-wait')
     }
-  }, [fly])
+  }, [fly, wait])
 
   return (
-    <div ref={ref} className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+    <div ref={ref} className={`pointer-events-none absolute inset-0 z-10 overflow-hidden ${wait ? 'invisible' : ''}`}>
       {spot && (
         <button
           type="button"

@@ -1,7 +1,8 @@
 /**
  * Sleigh bells (D37): one real recording of a bell strap (The Midnite Wolf, CC0), cut into
  * eight shakes and played in a trot. Nothing is downloaded before the first ride, browsers
- * keep it silent until the visitor has touched the page, and the choice on/off is remembered.
+ * keep it silent until the visitor has clicked or typed (a click during the ride is enough),
+ * and the choice on/off is remembered.
  */
 const KEY = 'medi-cine.bells'
 const RECORDING = '/audio/sleigh-bells.mp3'
@@ -23,6 +24,20 @@ function readChoice(): boolean {
   } catch {
     return true
   }
+}
+
+/** The browser starts the sound only from a real click or key, so wait for one and then stop listening. */
+function wake() {
+  if (enabled) void context?.resume().catch(() => undefined)
+}
+function wakeOnGesture(ctx: AudioContext) {
+  const listen = () => {
+    const change = ctx.state === 'running' ? window.removeEventListener : window.addEventListener
+    change('pointerup', wake, true)
+    change('keydown', wake, true)
+  }
+  ctx.addEventListener('statechange', listen)
+  listen()
 }
 
 /** A short outdoor echo, so the bells sit in the night instead of next to the ear. */
@@ -64,6 +79,7 @@ export const bells = {
     if (!context) {
       if (!window.AudioContext) return
       context = new AudioContext()
+      wakeOnGesture(context)
       volume = context.createGain()
       volume.gain.value = 0
       panner = context.createStereoPanner()

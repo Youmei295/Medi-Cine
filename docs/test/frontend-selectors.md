@@ -105,7 +105,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Xem tất cả ưu đãi | `id=home-offers-all` | |
 | Rạp chọn trong tháng | `id=picks-list` | Film links inside use `data-movie-title`. |
 | Dịch vụ tại rạp | `id=dich-vu` | Open `/#bap-nuoc` to go straight to the snack counter. |
-| Đóng ưu đãi | `id=offer-popup-close` | In the pop-up `id=offer-popup`, once per tab, after the sleigh has landed. |
+| Đóng ưu đãi | `id=offer-popup-close` | In the pop-up `id=offer-popup`, once per tab, about 1.4 s after Home has loaded. The sleigh flies after it is closed. |
 | Sao chép mã | `xpath=//*[@data-offer-code='{code}']` | Also on /offers. |
 
 ### Catalogue · /movies
@@ -117,7 +117,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Đang chiếu | `id=movies-tab-now-showing` |  |
 | Sắp chiếu | `id=movies-tab-coming-soon` |  |
 | Tên phim | `id=movies-search; name=search` | Results update as the text changes. |
-| Thể loại | `id=movies-genre; name=genre` |  |
+| Thể loại | `xpath=//summary[contains(.,'Thể loại')]`, then `xpath=//details[@open]//button[span[1]='{genre}']` | Click anywhere on the row. `aria-pressed` is true while chosen. `Phân loại tuổi`, `Định dạng` and `Đánh giá` work the same way; open the sort menu with `xpath=//summary[starts-with(@aria-label,'Sắp xếp')]`. |
 | Thẻ phim | `xpath=//*[@data-movie-title='{movie-title}']` | Select a title present in the current catalogue. Add the catalogue region if the query is reused on Home. |
 | Thẻ phim (danh sách) | `xpath=//*[@data-movie-title]` | Many. Select a title before clicking. |
 

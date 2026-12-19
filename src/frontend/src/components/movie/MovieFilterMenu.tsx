@@ -48,8 +48,10 @@ export default function MovieFilterMenu({ label, triggerLabel, count = 0, align 
       document.removeEventListener('keydown', escape)
     }
   }, [])
+  // tabIndex: plain text (and, in Safari, a button) takes no focus when clicked. The menu takes it instead,
+  // or the focus would go to the page and the menu would close before the click counts.
   return (
-    <details ref={ref} name="movie-filter" className="group relative min-w-0"
+    <details ref={ref} name="movie-filter" tabIndex={-1} className="group relative min-w-0 outline-none"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute('open')
       }}>

@@ -18,7 +18,7 @@ export function LogoMark({ className = 'h-7', christmas = false }: { className?:
   return (
     <svg aria-hidden="true" viewBox="0 0 220 100" className={`aspect-[11/5] w-auto shrink-0 overflow-visible ${className}`} fill="none">
       <path d="M100 8H50a42 42 0 0 0 0 84H66M110 92H170a42 42 0 0 0 0-84H144" className="stroke-screen" strokeWidth="8" />
-      <g className="origin-[50px_50px] motion-safe:group-hover/logo:animate-reel-turn">
+      <g className="logo-reel origin-[50px_50px] motion-safe:group-hover/logo:animate-reel-turn">
         <circle cx="50" cy="50" r="30" className={christmas ? 'fill-snow' : 'fill-lamp'} />
         {christmas ? (
           <path
