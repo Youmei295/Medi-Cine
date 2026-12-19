@@ -5,6 +5,8 @@ import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
 import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
 import { LoginScene } from '../components/season/LoginScene'
+import { CapsLockHint, PasswordLengthMeter } from '../components/PasswordFeedback'
+import { useCapsLock } from '../lib/accountUi'
 import { Button, Field, Input, Notice, PasswordInput } from '../components/ui'
 import { getApiErrorMessage } from '../lib/apiErrorMessages'
 import { defaultRouteForRole } from '../lib/roles'
@@ -21,7 +23,7 @@ import type { LoginPageState } from '../lib/loginPageState'
  */
 
 type Mode = 'login' | 'register'
-type FieldName = 'displayName' | 'email' | 'password'
+type FieldName = 'displayName' | 'email' | 'password' | 'confirmPassword'
 type Errors = Partial<Record<FieldName, string>>
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -134,8 +136,9 @@ function AuthForm({
 }) {
   const navigate = useNavigate()
   const { signIn } = useSession()
-  const [values, setValues] = useState({ displayName: '', email: initialEmail, password: '' })
+  const [values, setValues] = useState({ displayName: '', email: initialEmail, password: '', confirmPassword: '' })
   const [passwordVisible, setPasswordVisible] = useState(false)
+  const [confirmVisible, setConfirmVisible] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<ReactNode>(null)
   const [busy, setBusy] = useState(false)
@@ -143,7 +146,13 @@ function AuthForm({
   const focusSummary = useRef(false)
   const registerRetryRef = useRef<{ inputKey: string; key: string } | null>(null)
   const registeredRef = useRef<string | null>(null)
-  const ids = { displayName: 'login-display-name', email: 'login-email', password: 'login-password' }
+  const { capsOn, capsHandlers } = useCapsLock()
+  const ids = {
+    displayName: 'login-display-name',
+    email: 'login-email',
+    password: 'login-password',
+    confirmPassword: 'login-confirm-password',
+  }
   const register = mode === 'register'
 
   useLayoutEffect(() => {
@@ -160,12 +169,17 @@ function AuthForm({
     if (!values.password) e.password = 'Nhập mật khẩu.'
     else if (register && values.password.length < MIN_PASSWORD)
       e.password = `Mật khẩu cần ít nhất ${MIN_PASSWORD} ký tự (đang có ${values.password.length}).`
+    if (register && values.password && values.password.length >= MIN_PASSWORD) {
+      if (!values.confirmPassword) e.confirmPassword = 'Nhập lại mật khẩu để tránh gõ nhầm.'
+      else if (values.confirmPassword !== values.password) e.confirmPassword = 'Mật khẩu nhập lại chưa khớp.'
+    }
     return e
   }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     setPasswordVisible(false)
+    setConfirmVisible(false)
     setFormError(null)
     const found = validate()
     setErrors(found)
@@ -293,7 +307,7 @@ function AuthForm({
         </div>
       )}
 
-      <div className="grid gap-5">
+      <div className={register ? 'grid gap-3.5' : 'grid gap-5'}>
         {register && (
           <Field id={ids.displayName} label="Họ tên" error={errors.displayName}>
             <Input name="displayName" type="text" autoComplete="name" maxLength={100} value={values.displayName} onChange={(e) => set('displayName')(e.target.value)} />
@@ -312,14 +326,39 @@ function AuthForm({
             <PasswordInput
               name="password"
               visible={passwordVisible}
-              onToggleVisibility={() => setPasswordVisible(shown => !shown)}
+              onToggleVisibility={() => setPasswordVisible((shown) => !shown)}
               autoComplete={register ? 'new-password' : 'current-password'}
               maxLength={128}
               value={values.password}
               onChange={(e) => set('password')(e.target.value)}
+              {...capsHandlers}
             />
           </Field>
+          {register && <PasswordLengthMeter length={values.password.length} min={MIN_PASSWORD} />}
+          <CapsLockHint active={capsOn} />
         </div>
+
+        {register && (
+          <div>
+            <Field id={ids.confirmPassword} label="Nhập lại mật khẩu" error={errors.confirmPassword}>
+              <PasswordInput
+                name="confirmPassword"
+                visible={confirmVisible}
+                onToggleVisibility={() => setConfirmVisible((shown) => !shown)}
+                autoComplete="new-password"
+                maxLength={128}
+                value={values.confirmPassword}
+                onChange={(e) => set('confirmPassword')(e.target.value)}
+                {...capsHandlers}
+              />
+            </Field>
+            {values.confirmPassword.length > 0 && !errors.confirmPassword && (
+              <p className={`mt-1.5 text-caption ${values.confirmPassword === values.password ? 'text-moss' : 'text-dust'}`}>
+                {values.confirmPassword === values.password ? '✓ Khớp mật khẩu.' : 'Chưa khớp mật khẩu.'}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <Button
@@ -327,10 +366,21 @@ function AuthForm({
         type="submit"
         busy={busy}
         busyLabel={register ? 'Đang tạo tài khoản…' : 'Đang đăng nhập…'}
-        className="mt-7 w-full"
+        className={register ? 'mt-5 w-full' : 'mt-7 w-full'}
       >
         {register ? 'Tạo tài khoản' : 'Đăng nhập'}
       </Button>
+
+      <p className="mt-3 text-center text-caption text-dust">
+        {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
+        <button
+          type="button"
+          onClick={() => onSwitch(register ? 'login' : 'register')}
+          className="font-semibold text-screen underline decoration-seat-line underline-offset-4 transition-colors hover:decoration-lamp"
+        >
+          {register ? 'Đăng nhập' : 'Tạo tài khoản mới'}
+        </button>
+      </p>
     </form>
   )
 }
@@ -346,11 +396,19 @@ function SignedIn({ name, redirect }: { name: string; redirect: string }) {
   return (
     <div className="mt-6">
       <p className="text-dust">
-        Bạn đang đăng nhập với tên <span className="text-screen">{name}</span>.
+        Bạn đang đăng nhập với tên <span className="font-semibold text-screen">{name}</span>.
       </p>
-      <Link to={redirect} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
-        {actionLabel}
-      </Link>
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <Link to={redirect} className="inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+          {actionLabel}
+        </Link>
+        <Link
+          to="/bookings"
+          className="inline-flex rounded-control border border-seat-line px-4 py-3 font-semibold text-screen transition-colors hover:border-lamp"
+        >
+          Vé của tôi
+        </Link>
+      </div>
     </div>
   )
 }
@@ -360,24 +418,36 @@ interface BookingInfo {
   seatLabels: string[]
 }
 
-/** What the customer was doing: movie, time, room and the seats picked (not held yet). */
+/** Compact cinema ticket-stub summary showing movie, showtime, room and seats not yet held. */
 function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn: boolean }) {
   const { movie, showtime } = booking.context
   const roomName = showtime.roomName?.trim()
   return (
-    <div className="mt-3 text-dust">
-      <p className="text-pretty">
-        <span className="text-screen">{movie.title}</span>, suất{' '}
-        <span className="tabular">
-          {formatTime(showtime.startsAt)} {formatWeekdayDay(showtime.startsAt)}
-        </span>
-        {roomName && <>, {roomName}</>}
+    <div className="mt-4 rounded-control border border-dashed border-seat-line/70 bg-house/75 px-4 py-3">
+      <p className="font-semibold text-screen">{movie.title}</p>
+      <p className="mt-1 tabular text-caption text-dust">
+        Suất {formatTime(showtime.startsAt)} · {formatWeekdayDay(showtime.startsAt)}
+        {roomName && ` · ${roomName}`}
       </p>
       {booking.seatLabels.length > 0 && (
-        <p className="mt-2 text-caption">
-          Ghế bạn đã chọn: <span className="tabular text-screen">{booking.seatLabels.join(', ')}</span>.{' '}
-          {signedIn ? 'Ghế chỉ được giữ khi bạn bấm "Giữ ghế".' : 'Ghế chỉ được giữ sau khi bạn đăng nhập và bấm "Giữ ghế".'}
-        </p>
+        <div className="mt-2.5 border-t border-dashed border-aisle pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-caption text-dust">Ghế đang chọn:</span>
+            {booking.seatLabels.map((label) => (
+              <span
+                key={label}
+                className="rounded-sm border border-lamp/60 bg-lamp/12 px-2 py-0.5 tabular text-caption font-semibold text-lamp"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+          <p className="mt-1.5 text-caption text-dust">
+            {signedIn
+              ? 'Ghế chỉ được giữ khi bạn bấm "Giữ ghế".'
+              : 'Ghế chỉ được giữ sau khi bạn đăng nhập và bấm "Giữ ghế".'}
+          </p>
+        </div>
       )}
     </div>
   )
