@@ -18,7 +18,7 @@ const SLOTS = 5
 /** How long a switch may wait for its picture before going ahead without it. */
 const DECODE_LIMIT_MS = 1500
 /** The small buttons under the list of slides; they do nothing with reduced motion, so they go away. */
-const CONTROL = 'inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-control bg-house/80 px-3 text-caption hover:bg-raised motion-reduce:hidden lg:min-h-10'
+const CONTROL = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-control bg-house/80 px-3 hover:bg-raised motion-reduce:hidden lg:min-h-10 lg:w-full lg:px-0'
 const TILT = [-2.2, 1.4, -0.8, 2.4, 1.7, -1.6, 2.1, -1.2]
 
 interface Layer {
@@ -50,6 +50,8 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
   const [view, setView] = useState({ index: 0, swap: 0 })
   const [layers, setLayers] = useState<Layer[]>(() => [{ key: 0, slide: slides[0] }])
   const latest = useRef(0)
+  // The slide asked for last; the one on screen follows once its picture is ready.
+  const picked = useRef(0)
   const touch = useRef<{ x: number; y: number } | null>(null)
   const season = isChristmasSeason()
   const wide = useMediaQuery('(min-width: 64rem)')
@@ -68,14 +70,14 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
   }, [slides, wide])
 
   const slide = slides[view.index]
-  // Films need their titles in the list; the other slides give that room to their own picture.
-  const compact = slide.kind !== 'film'
   const animate = enter || view.swap > 0
 
   // Switch once the new picture is decoded, so it never wipes in over an empty frame; a newer pick wins.
   async function show(index: number) {
-    if (index === view.index) return
+    if (index === picked.current) return
+    picked.current = index
     const ticket = ++latest.current
+    if (index === view.index) return // Back to the one on screen: only drop the pending change.
     const image = pictureOf(slides[index], wide)
     if (image) {
       const picture = new Image()
@@ -86,7 +88,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
     setView((prev) => ({ index, swap: prev.swap + 1 }))
     setLayers((prev) => [...prev.slice(-1), { key: ticket, slide: slides[index] }])
   }
-  const step = (by: 1 | -1) => (view.index + by + slides.length) % slides.length
+  const step = (by: 1 | -1) => (picked.current + by + slides.length) % slides.length
   // When the top picture has landed, the one under it is hidden: drop it.
   const landed = (key: number) => setLayers((prev) => (prev[prev.length - 1]?.key === key ? prev.slice(-1) : prev))
 
@@ -152,9 +154,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
       )}
 
       <div
-        className={`hero-zone ${HERO_WRAP} grid grid-cols-[minmax(0,1fr)] content-end gap-6 pt-10 lg:content-center lg:items-center lg:pt-0 ${season ? 'pb-28' : 'pb-10'} ${
-          compact ? 'lg:grid-cols-[minmax(0,1fr)_4rem] lg:gap-8' : 'lg:grid-cols-[minmax(0,1fr)_18.75rem] lg:gap-14'
-        }`}
+        className={`hero-zone ${HERO_WRAP} grid grid-cols-[minmax(0,1fr)] content-end gap-6 pt-10 lg:content-center lg:grid-cols-[minmax(0,1fr)_4rem] lg:items-center lg:gap-8 lg:pt-0 ${season ? 'pb-28' : 'pb-10'}`}
       >
         {/* Read out when the visitor changes slides, silent while they change by themselves. */}
         <div key={view.swap} aria-live={stopped ? 'polite' : 'off'} className="min-w-0">
@@ -164,12 +164,9 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
         </div>
 
         {slides.length > 1 && (
-          <div
-            className={`flex min-w-0 items-center gap-1 lg:flex-col ${compact ? '' : 'lg:items-stretch'} ${
-              // On wide screens the list steps out of the column, or it would stand in front of the campaign's sign.
-              slide.kind === 'campaign' ? 'lg:translate-x-[max(0px,calc(37vw-32.25rem))]' : ''
-            }`}
-          >
+          // Pictures only: the big title already names the slide. On wide screens the list steps out of the
+          // column, or it would stand in front of the picture's subject.
+          <div className="flex min-w-0 items-center gap-1 lg:translate-x-[max(0px,calc(37vw-32.25rem))] lg:flex-col lg:max-[86rem]:mb-10">
             <ul aria-label="Chọn phim hoặc sự kiện" onKeyDown={onKeyDown} className="flex min-w-0 flex-1 gap-1.5 lg:flex-col lg:gap-1">
               {slides.map((item, index) => {
                 const current = index === view.index
@@ -184,7 +181,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
                       className={`relative flex w-full items-center gap-3 overflow-hidden text-left transition-colors duration-200 max-lg:h-11 lg:rounded-control lg:px-2.5 lg:py-1.5 lg:hover:bg-raised ${current ? 'lg:bg-raised' : 'lg:bg-house/75'}`}
                     >
                       <SlideThumb slide={item} />
-                      <span className={`line-clamp-2 text-caption font-semibold leading-snug max-lg:sr-only ${compact ? 'lg:sr-only' : ''}`}>{item.title}</span>
+                      <span className="sr-only">{item.title}</span>
                       <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px] bg-screen/30 lg:hidden" />
                       {current && <span aria-hidden="true" className="hero-clock" onAnimationEnd={() => { if (!stopped) void show(step(1)) }} />}
                     </button>
@@ -192,30 +189,33 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
                 )
               })}
             </ul>
-            {season && (
+            {/* Up to 1376 px wide the assistant stands under the list, so the buttons go to its left. */}
+            <div className="flex gap-1 lg:w-full lg:flex-col lg:max-[86rem]:absolute lg:max-[86rem]:top-full lg:max-[86rem]:mt-6 lg:max-[86rem]:right-[calc(100%+2rem)] lg:max-[86rem]:w-auto lg:max-[86rem]:flex-row lg:max-[86rem]:*:w-12">
+              {season && (
+                <button
+                  type="button"
+                  id="hero-bells"
+                  aria-pressed={ringing}
+                  aria-label="Tiếng chuông xe tuần lộc"
+                  onClick={() => setRinging(bells.toggle())}
+                  title={ringing ? 'Tắt tiếng chuông' : 'Bật tiếng chuông'}
+                  className={CONTROL}
+                >
+                  <Icon name={ringing ? 'bell' : 'bell-off'} className="size-4.5" />
+                </button>
+              )}
               <button
                 type="button"
-                id="hero-bells"
-                aria-pressed={ringing}
-                aria-label="Tiếng chuông xe tuần lộc"
-                onClick={() => setRinging(bells.toggle())}
-                className={`${CONTROL} ${compact ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
+                id="hero-stop"
+                aria-pressed={stopped}
+                aria-label="Dừng tự chuyển"
+                onClick={() => onStopped(!stopped)}
+                title={stopped ? 'Chạy tự chuyển' : 'Dừng tự chuyển'}
+                className={CONTROL}
               >
-                <Icon name={ringing ? 'bell' : 'bell-off'} className="size-4.5" />
-                <span aria-hidden="true" className={`max-lg:hidden ${compact ? 'lg:hidden' : ''}`}>{ringing ? 'Tắt tiếng chuông' : 'Bật tiếng chuông'}</span>
+                <Icon name={stopped ? 'play' : 'pause'} className="size-4.5" />
               </button>
-            )}
-            <button
-              type="button"
-              id="hero-stop"
-              aria-pressed={stopped}
-              aria-label="Dừng tự chuyển"
-              onClick={() => onStopped(!stopped)}
-              className={`${CONTROL} ${compact ? 'lg:w-full lg:px-0' : 'lg:self-start'}`}
-            >
-              <Icon name={stopped ? 'play' : 'pause'} className="size-4.5" />
-              <span aria-hidden="true" className={`max-lg:hidden ${compact ? 'lg:hidden' : ''}`}>{stopped ? 'Chạy tự chuyển' : 'Dừng tự chuyển'}</span>
-            </button>
+            </div>
           </div>
         )}
       </div>

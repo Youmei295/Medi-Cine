@@ -15,6 +15,13 @@ const PICKS = {
     '7ec978d8-fa65-516f-b259-aef10e71e87b', // Đêm Kinh Hoàng Trước Giáng Sinh
   ],
 }
+/** Films of the Home hero, in this order (user, 19/12/2026). One without a screening that day gives its turn to the newest other film. */
+export const HERO_FILMS = [
+  '31c8deca-29ad-5c51-906b-bffb1bc1e481', // Avengers: Ngày Tận Thế
+  '71d3b380-7370-53e3-9d3a-2d66c01e5904', // Mẹ Mìn: Giao Kèo Với Quỷ
+  '79d26e8a-fdcd-5fcf-8a65-aa2590e20b4e', // Hexed: Thế Giới Phép Thuật
+]
+
 /** With fewer films left on release the list is no longer worth a section. */
 const FEWEST = 3
 

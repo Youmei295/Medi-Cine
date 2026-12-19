@@ -1,5 +1,6 @@
 import type { IconName } from '../../components/ui'
 import { currentEvents, currentOffers } from '../../content/campaigns'
+import { HERO_FILMS } from '../../content/picks'
 import { dateKey } from '../../lib/format'
 import { isChristmasSeason } from '../../lib/season'
 import type { MovieDetails } from '../../types/api'
@@ -35,13 +36,15 @@ function monthlySlide(data: HomeData, now: Date): HeroSlide | null {
 }
 
 /**
- * The hero's running order: month, film, event, film, film, offer. Films are those of the day
- * shown on Home, newest first, the ones with a still before the ones without. What has ended
+ * The hero's running order: month, film, event, film, film, offer. The films are the team's
+ * picks that still play on the day shown on Home, then the newest others, those with a still first. What has ended
  * or is missing is left out, so outside the season only films remain.
  */
 export function heroSlides(data: HomeData, now = new Date()): HeroSlide[] {
   const hasStill = (film: MovieOfDay) => Boolean(film.movie.backdropUrl)
-  const films = [...data.showing.filter(hasStill), ...data.showing.filter((film) => !hasStill(film))]
+  const picked = HERO_FILMS.flatMap((id) => data.showing.find((film) => film.movie.id === id) ?? [])
+  const others = data.showing.filter((film) => !picked.includes(film))
+  const films = [...picked, ...others.filter(hasStill), ...others.filter((film) => !hasStill(film))]
     .slice(0, 3)
     .map((film): HeroSlide => ({ id: film.movie.id, kind: 'film', title: film.movie.title, image: film.movie.backdropUrl ?? null, film }))
 
@@ -67,9 +70,9 @@ export function heroSlides(data: HomeData, now = new Date()): HeroSlide[] {
     icon: 'ticket',
     // The amount and its ₫ stay on one line.
     title: `Giảm ${offer.discount.replace(' ', '\u00a0')}${offer.popup ? ` ${offer.popup.line}` : `: ${offer.title}`}`,
-    image: offer.pictures?.wide ?? offer.image,
-    tall: offer.pictures?.tall ?? offer.image,
-    thumb: offer.pictures?.thumb ?? offer.image,
+    image: offer.heroImage ?? offer.image,
+    tall: offer.image,
+    thumb: offer.image,
     facts: [
       { icon: 'calendar', text: offer.period },
       { icon: 'ticket', text: `Mã ${offer.code}` },

@@ -34,6 +34,11 @@
   background:
     linear-gradient(90deg, var(--color-house) 22%, color-mix(in srgb, var(--color-house) 90%, transparent) 38%, transparent 70%),
     linear-gradient(0deg, rgb(11 26 28 / 0.75), transparent 36%);
+  @media (width < 80rem) {
+    background:
+      linear-gradient(90deg, var(--color-house) 22%, color-mix(in srgb, var(--color-house) 88%, transparent) 52%, transparent 84%),
+      linear-gradient(0deg, rgb(11 26 28 / 0.75), transparent 36%);
+  }
   @media (width < 64rem) {
     background: linear-gradient(0deg, var(--color-house) 30%, rgb(11 26 28 / 0.86) 62%, rgb(11 26 28 / 0.3));
   }

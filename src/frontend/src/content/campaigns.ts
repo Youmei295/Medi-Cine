@@ -7,20 +7,12 @@
  * exactly what the server checks: booking time, whole order, seat type. No usage limit is
  * promised, because none is enforced.
  */
-/**
- * The Christmas pair (NOEL26 and 24 December) share one set: a snowy stage with a bulb-lit sign. `wide` has the sign
- * on the right (hero, /offers), `tall` in the upper third (phones, event card), `thumb` fills a small poster.
- */
+/** The event's set, a snowy stage with a bulb-lit sign: `wide` has the sign on the right, `tall` in the upper third. */
 interface Pictures {
   wide: string
   tall: string
   thumb: string
 }
-const pictures = (name: string): Pictures => ({
-  wide: `/art/kv-${name}-wide.webp`,
-  tall: `/art/kv-${name}-tall.webp`,
-  thumb: `/art/kv-${name}-thumb.webp`,
-})
 
 export interface Campaign {
   id: string
@@ -37,9 +29,10 @@ export interface Offer extends Campaign {
   code: string
   /** What comes off, printed large on the ticket: "10%", "30.000 ₫". */
   discount: string
-  /** Photograph above the ticket's perforation; also the hero's picture when there are no `pictures`. */
+  /** Photograph above the ticket's perforation, also the small picture in the hero. */
   image: string
-  pictures?: Pictures
+  /** The same photograph for the wide hero, its subject on the right. */
+  heroImage?: string
   conditions: string[]
   /** Picture of the pop-up and the line that follows its discount; only offers that have one are announced. */
   popup?: { line: string; image: string }
@@ -64,7 +57,7 @@ const OFFERS: Offer[] = [
     startsAt: '2026-12-20T00:00:00+07:00',
     endsAt: '2026-12-26T00:00:00+07:00',
     image: '/art/offer-noel26.webp',
-    pictures: pictures('noel'),
+    heroImage: '/art/hero-noel26.webp',
     popup: { line: 'vé Giáng sinh', image: '/art/kv-noel-popup.webp' },
   },
   {
@@ -114,7 +107,7 @@ const EVENTS: CinemaEvent[] = [
     summary: 'Chụp ảnh cùng ông già Noel ở sảnh, nhận quà cho bé tới 12 tuổi và xem các suất chiếu muộn.',
     startsAt: '2026-12-24T18:00:00+07:00',
     endsAt: '2026-12-25T00:00:00+07:00',
-    pictures: pictures('event'),
+    pictures: { wide: '/art/kv-event-wide.webp', tall: '/art/kv-event-tall.webp', thumb: '/art/kv-event-thumb.webp' },
     link: { to: '/movies?date=2026-12-24&time=evening', label: 'Xem lịch đêm 24/12' },
   },
 ]

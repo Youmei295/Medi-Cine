@@ -25,7 +25,7 @@ export default function RootLayout() {
       </a>
       <SiteHeader unreadRevision={unreadRevision} sticky={!booking} />
       {/* tabIndex -1: focus lands here after a page change; no ring on the whole page. */}
-      <main id="main" ref={mainRef} tabIndex={-1} className="relative isolate flex-1 focus:outline-none">
+      <main id="main" ref={mainRef} tabIndex={-1} className="relative isolate flex-1 overflow-x-clip focus:outline-none">
         {/* While a page's chunk loads (first visit only), hold the space so the layout does not jump. */}
         <Suspense fallback={
           <div role="status" aria-label="Đang tải trang" className="min-h-[60vh]">

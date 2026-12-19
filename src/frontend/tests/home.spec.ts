@@ -51,6 +51,34 @@ test('the hero runs through the month, films, event and offer, then starts again
   assertConsole()
 })
 
+test('the hero shows the films the team chose first, and the list is as narrow on every slide', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // HERO_FILMS: the second one has no screening today, so the newest other film takes the last turn.
+  const chosen = { 'film-9': '31c8deca-29ad-5c51-906b-bffb1bc1e481', 'film-8': '79d26e8a-fdcd-5fcf-8a65-aa2590e20b4e' }
+  const swap = (body: string) => Object.entries(chosen).reduce((text, [from, to]) => text.replaceAll(`"${from}"`, `"${to}"`), body)
+  await page.clock.setFixedTime(new Date('2026-12-21T03:00:00Z'))
+  await mockApi(page, null, ({ path }) => {
+    const url = new URL(path, 'http://test')
+    const items = url.pathname === '/movies' ? movies.filter((movie) => movie.status === url.searchParams.get('status')) : showtimes
+    return ['/movies', '/showtimes'].includes(url.pathname) ? { json: { items: JSON.parse(swap(JSON.stringify(items))), nextCursor: null } } : undefined
+  })
+  await page.goto('/?popup=off')
+  await page.locator('#hero-stop').click()
+  const list = page.getByRole('list', { name: 'Chọn phim hoặc sự kiện' })
+  const titles: string[] = []
+  const boxes = new Set<string>()
+  for (const pick of await list.getByRole('button').all()) {
+    await pick.click()
+    await expect(title(page)).toHaveText((await pick.getAttribute('title'))!)
+    titles.push((await title(page).innerText()).replace(/\s+/g, ' '))
+    const box = (await list.boundingBox())!
+    boxes.add(`${Math.round(box.x)} ${Math.round(box.width)}`)
+    expect(box.width).toBeLessThan(80)
+  }
+  expect(titles).toEqual(['Phim hot tháng 12', 'Phim số 9', 'Đêm Giáng sinh ở MEDI-CINE', 'Phim số 8', 'Phim số 0', 'Giảm 10% vé Giáng sinh'])
+  expect(boxes.size).toBe(1)
+})
+
 test('the hero waits for focus, stops on request and answers the arrow keys', async ({ page }) => {
   await openHome(page)
   await expect.poll(() => clockState(page)).toBe('running')
@@ -75,6 +103,19 @@ test('the hero waits for focus, stops on request and answers the arrow keys', as
   await page.mouse.move(5, 5)
   await page.evaluate(() => (document.activeElement as HTMLElement).blur())
   await expect.poll(() => clockState(page)).toBe('running')
+})
+
+test('quick arrow keys count every press, also while a picture is still loading', async ({ page }) => {
+  await openHome(page)
+  // Decoding never ends by itself here, so each change waits for the hero's own limit.
+  await page.evaluate(() => { HTMLImageElement.prototype.decode = () => new Promise(() => undefined) })
+  await page.getByRole('list', { name: 'Chọn phim hoặc sự kiện' }).getByRole('button').first().focus()
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowUp']) await page.keyboard.press(key)
+  await expect(title(page)).toHaveText('Đêm Giáng sinh ở MEDI-CINE')
+  // Back to the start, then away and back again at once: the last pick wins.
+  for (const key of ['ArrowUp', 'ArrowDown']) await page.keyboard.press(key)
+  await page.waitForTimeout(1800)
+  await expect(title(page)).toHaveText('Đêm Giáng sinh ở MEDI-CINE')
 })
 
 test('reduced motion: nothing moves by itself, slides still change on request', async ({ page }) => {
