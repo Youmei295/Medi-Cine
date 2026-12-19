@@ -168,12 +168,14 @@ export default function MovieListPage() {
                 <div className="flex max-h-64 flex-col overflow-y-auto">
                   {values.map((value) => {
                     const count = loading || failed ? '…' : matchingMovies({ ...filters, [group.field]: [value] }).length
-                    return <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 text-caption hover:bg-house/60">
-                      <input type="checkbox" checked={group.values.includes(value)}
-                        onChange={(e) => update(group.key, e.target.checked ? [...group.values, value] : group.values.filter((v) => v !== value))}
-                        className="h-4 w-4 shrink-0 accent-lamp" />
-                      <span className="flex min-w-0 flex-1 items-center justify-between gap-3"><span className="break-words">{value}</span><span className="tabular text-dust">({count})</span></span>
-                    </label>
+                    const selected = group.values.includes(value)
+                    return <button key={value} type="button" aria-pressed={selected}
+                      onClick={() => update(group.key, selected ? group.values.filter((v) => v !== value) : [...group.values, value])}
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-control px-2 text-left text-caption hover:bg-house/60 focus-visible:outline-offset-[-2px] aria-pressed:bg-lamp/10 aria-pressed:text-lamp disabled:cursor-default">
+                      <span className="min-w-0 flex-1 wrap-break-word">{value}</span>
+                      <span className="tabular text-dust">({count})</span>
+                      {selected && <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0"><path d="m5 12 4 4L19 6" /></svg>}
+                    </button>
                   })}
                   {values.length === 0 && <p className="px-2 py-3 text-caption text-dust">{current ? 'Chưa có dữ liệu' : 'Đang tải…'}</p>}
                 </div>
