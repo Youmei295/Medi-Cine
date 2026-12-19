@@ -68,6 +68,23 @@ test('?popup=off keeps the pop-up away for the whole session', async ({ page }) 
   }
 })
 
+test('the logo stands in the middle and the catalogue links are in the menu only', async ({ page }) => {
+  await stub(page)
+  await page.goto('/offers')
+  const header = page.getByRole('navigation', { name: 'Điều hướng chính' })
+  await expect(header.getByRole('link', { name: /^(Đang chiếu|Sắp chiếu|Ưu đãi)$/ })).toHaveCount(0)
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const logo = (await header.locator('a[href="/"]').boundingBox())!
+    const middle = await page.evaluate(() => document.documentElement.clientWidth / 2)
+    expect(Math.abs(logo.x + logo.width / 2 - middle), `${width} px`).toBeLessThanOrEqual(1)
+  }
+  await page.locator('#header-menu').click()
+  for (const name of ['Phim đang chiếu', 'Phim sắp chiếu', 'Ưu đãi và sự kiện']) {
+    await expect(page.getByRole('dialog', { name: 'Menu chính' }).getByRole('link', { name, exact: true })).toBeVisible()
+  }
+})
+
 test('the menu keeps focus inside, closes on Esc and lists only what the role may open', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await stub(page)

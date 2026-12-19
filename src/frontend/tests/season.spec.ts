@@ -85,7 +85,7 @@ test('the music waits for Santa to land, follows from page to page and stays off
   await parked.click()
   await expect.poll(track).toBe(false)
 
-  await page.locator('#header-now-showing').click()
+  await page.locator('#header-book').click()
   await expect(page).toHaveURL(/\/movies/)
   await expect.poll(track).toBe(true)
   await button.click()

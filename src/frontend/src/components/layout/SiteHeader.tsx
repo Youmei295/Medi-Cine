@@ -9,18 +9,17 @@ import { Garland } from './Garland'
 import { SideMenu } from './SideMenu'
 
 /**
- * Customer header (brief §4, D37): menu, logo, catalogue links, search, "Đặt vé"
- * and the account menu. What does not fit a width is in the side menu. It stays on
+ * Customer header (brief §4, D37): menu and search, the logo in the middle, then snacks,
+ * "Đặt vé" and the account menu. The catalogue links are in the side menu only. It stays on
  * screen from 640 px, except while booking, where the seat map needs the height.
  */
 export function SiteHeader({ unreadRevision, sticky }: { unreadRevision: number; sticky: boolean }) {
   const { session, status } = useSession()
-  const { pathname, search } = useLocation()
+  const { pathname } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const season = isChristmasSeason()
   const role = session?.user.role
   const onCatalogue = pathname === '/movies'
-  const comingSoon = onCatalogue && new URLSearchParams(search).get('status') === 'coming-soon'
 
   const link = (active: boolean) =>
     `py-2 ${active ? 'text-screen underline decoration-lamp decoration-2 underline-offset-8' : 'text-dust hover:text-screen'}`
@@ -30,50 +29,28 @@ export function SiteHeader({ unreadRevision, sticky }: { unreadRevision: number;
       {season && <Garland />}
       <nav
         aria-label="Điều hướng chính"
-        className={`relative mx-auto flex h-(--header-h) max-w-[90rem] items-center gap-x-3 whitespace-nowrap px-3 sm:gap-x-5 sm:px-6 ${season ? 'pt-10 sm:pt-11' : ''}`}
+        className={`relative mx-auto grid h-(--header-h) max-w-[90rem] grid-cols-[1fr_auto_1fr] items-center gap-x-3 whitespace-nowrap px-3 sm:gap-x-5 sm:px-6 ${season ? 'pt-10 sm:pt-11' : ''}`}
       >
-        <button
-          type="button"
-          id="header-menu"
-          aria-haspopup="dialog"
-          aria-expanded={menuOpen}
-          aria-controls="site-menu"
-          onClick={() => setMenuOpen(true)}
-          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 font-semibold hover:text-lamp"
-        >
-          <Icon name="menu" className="size-6" />
-          <span className="sr-only sm:not-sr-only">Menu</span>
-        </button>
+        <div className="flex min-w-0 items-center gap-x-5">
+          <button
+            type="button"
+            id="header-menu"
+            aria-haspopup="dialog"
+            aria-expanded={menuOpen}
+            aria-controls="site-menu"
+            onClick={() => setMenuOpen(true)}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-control font-semibold hover:text-lamp sm:h-10.5 sm:min-h-0 sm:border sm:border-seat-line sm:bg-wall sm:px-4 sm:hover:border-lamp"
+          >
+            <Icon name="menu" className="size-6" />
+            <span className="sr-only sm:not-sr-only">Menu</span>
+          </button>
+          {!onCatalogue && <HeaderSearch />}
+        </div>
         <Link to="/" className="display-wide inline-flex shrink-0 items-center py-2.5 text-step-0 font-extrabold tracking-tight sm:text-step-1">
           <Logo markClassName="h-6 sm:h-7 max-[22.5rem]:hidden" />
         </Link>
-        <Link
-          id="header-now-showing"
-          to="/movies"
-          aria-current={onCatalogue && !comingSoon ? 'page' : undefined}
-          className={`ml-2 hidden md:inline ${link(onCatalogue && !comingSoon)}`}
-        >
-          Đang chiếu
-        </Link>
-        <Link
-          id="header-coming-soon"
-          to="/movies?status=coming-soon"
-          aria-current={comingSoon ? 'page' : undefined}
-          className={`hidden md:inline ${link(comingSoon)}`}
-        >
-          Sắp chiếu
-        </Link>
-        <Link
-          id="header-offers"
-          to="/offers"
-          aria-current={pathname === '/offers' ? 'page' : undefined}
-          className={`hidden xl:inline ${link(pathname === '/offers')}`}
-        >
-          Ưu đãi
-        </Link>
 
-        <div className="ml-auto flex min-w-0 items-center gap-x-3 sm:gap-x-5">
-          {!onCatalogue && <HeaderSearch />}
+        <div className="flex min-w-0 items-center justify-end gap-x-3 sm:gap-x-5">
           {role !== 'STAFF' && role !== 'ADMIN' && <SnacksLink />}
           {role !== 'STAFF' && role !== 'ADMIN' && (
             <Link
