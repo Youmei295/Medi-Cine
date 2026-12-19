@@ -155,3 +155,36 @@ test('switches all five charts and computes net collections without deducting pe
   await expect(page.getByText('80%', { exact: true })).toBeVisible()
   api.expectNoUnexpectedCalls()
 })
+
+test('Back protects an unsaved movie and allows explicit discard', async ({ page }) => {
+  await mockApi(page, 'ADMIN', ({ path }) => path.startsWith('/admin/dashboard?') ? dashboard(path) : highlights(path))
+  await page.goto('/admin')
+  await page.getByRole('button', { name: 'Tạo mới' }).click()
+  await page.getByRole('link', { name: 'Thêm phim' }).click()
+  const title = page.locator('#admin-movie-title')
+  await title.fill('Bản nháp')
+  await page.evaluate(() => history.back())
+  await page.getByRole('button', { name: 'Ở lại' }).click()
+  await expect(title).toHaveValue('Bản nháp')
+  await page.evaluate(() => history.back())
+  await page.getByRole('button', { name: 'Bỏ thay đổi', exact: true }).click()
+  await expect(page).toHaveURL(/admin$/)
+})
+
+for (const days of [7, 30]) {
+  test('reports inherit the dashboard range of ' + days + ' days', async ({ page }) => {
+    await mockApi(page, 'ADMIN', ({ path }) => {
+      if (path.startsWith('/admin/dashboard?')) return dashboard(path)
+      if (path.startsWith('/admin/rooms?')) return { json: { items: [], nextCursor: null } }
+      if (path.startsWith('/admin/reports?') && path.includes('groupBy=DAY')) return dashboard(path)
+      return highlights(path)
+    })
+    await page.goto('/admin')
+    await page.locator('#dashboard-period-' + days + 'd').click()
+    const request = page.waitForRequest(req => req.url().includes('/admin/reports?') && req.url().includes('groupBy=DAY'))
+    await page.getByRole('link', { name: 'Xem báo cáo', exact: true }).click()
+    const params = new URL((await request).url()).searchParams
+    expect(Date.parse(params.get('to')!) - Date.parse(params.get('from')!)).toBe(days * 86400000)
+    await expect(page.getByRole('button', { name: days + ' ngày', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  })
+}

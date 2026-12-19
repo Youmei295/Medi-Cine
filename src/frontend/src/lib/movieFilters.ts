@@ -10,7 +10,7 @@ export interface MovieFilters {
 }
 export type MovieSort = 'release' | 'newest' | 'rating' | 'az'
 
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLocaleLowerCase('vi')
+export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLocaleLowerCase('vi')
 
 /** OR within one group; AND across groups. Unrated movies fail a minimum rating. */
 export function filterMovies(movies: MovieDetails[], filters: MovieFilters) {

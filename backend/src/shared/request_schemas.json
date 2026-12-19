@@ -412,8 +412,9 @@
       "operationalStatus": {
         "type": "string",
         "enum": [
+          "DRAFT",
           "ACTIVE",
-          "INACTIVE"
+          "MAINTENANCE"
         ]
       }
     },

@@ -192,6 +192,16 @@ impl Server {
             .await;
         (uid, login["accessToken"].as_str().unwrap().into())
     }
+    async fn activate_room(&self, admin: &str, room: &Value) -> Value {
+        self.write(
+            "PATCH",
+            &format!("/admin/rooms/{}", room["id"].as_str().unwrap()),
+            admin,
+            json!({"expectedVersion":room["version"], "operationalStatus":"ACTIVE"}),
+            200,
+        )
+        .await
+    }
     async fn room_show(&self, admin: &str, name: &str, start: &str) -> (Value, Value) {
         let room = self
             .write(
@@ -202,6 +212,7 @@ impl Server {
                 201,
             )
             .await;
+        let room = self.activate_room(admin, &room).await;
         let show=self.write("POST","/admin/showtimes",admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":start,"pricingCategory":"WEEKDAY","status":"ACTIVE"}),201).await;
         (room, show)
     }
@@ -709,6 +720,7 @@ async fn uc07_credits_and_unannounced_length(pool: PgPool) {
             201,
         )
         .await;
+    let room = app.activate_room(&admin, &room).await;
     let show = json!({"movieId":id,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"});
     app.write("POST", "/admin/showtimes", &admin, show.clone(), 422)
         .await;
@@ -972,6 +984,8 @@ async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
         .await;
     let path = format!("/admin/rooms/{}", room["id"].as_str().unwrap());
     let mut seats = room["seats"].clone();
+    assert_eq!(seats[0]["label"], "A1");
+    assert_eq!(seats[1]["label"], "A2");
     seats[0]["label"] = json!("Blue");
     seats[1]["number"] = json!(3);
     seats[1]["operationalStatus"] = json!("OUT_OF_SERVICE");
@@ -1002,14 +1016,68 @@ async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
         "DUPLICATE_SEAT_LABEL"
     );
     assert_eq!(app.read(&path, Some(&admin), 200).await, updated);
+    assert_eq!(updated["operationalStatus"], "DRAFT");
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":2,"operationalStatus":"MAINTENANCE"}),
+        409,
+    )
+    .await;
+    let active = app.activate_room(&admin, &updated).await;
+    assert_eq!(active["version"], 3);
+    assert_eq!(active["hasActiveShowtimes"], false);
+    let mut changed = seats.clone();
+    changed[0]["type"] = json!("VIP");
+    assert_eq!(
+        app.write(
+            "PUT",
+            &format!("{path}/layout"),
+            &admin,
+            json!({"expectedVersion":3,"rows":1,"columns":3,"seats":changed}),
+            409
+        )
+        .await["code"],
+        "ROOM_STATE_CONFLICT"
+    );
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":3,"format":"IMAX"}),
+        409,
+    )
+    .await;
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":3,"operationalStatus":"DRAFT"}),
+        409,
+    )
+    .await;
+    seats[1]["operationalStatus"] = json!("ACTIVE");
+    app.write(
+        "PUT",
+        &format!("{path}/layout"),
+        &admin,
+        json!({"expectedVersion":3,"rows":1,"columns":3,"seats":seats}),
+        200,
+    )
+    .await;
     let show=app.write("POST","/admin/showtimes",&admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"}),201).await;
+    assert_eq!(
+        app.read(&path, Some(&admin), 200).await["hasActiveShowtimes"],
+        true
+    );
     seats[0]["label"] = json!("Moon");
     assert_eq!(
         app.write(
             "PUT",
             &format!("{path}/layout"),
             &admin,
-            json!({"expectedVersion":2,"rows":1,"columns":3,"seats":seats}),
+            json!({"expectedVersion":4,"rows":1,"columns":3,"seats":seats}),
             409
         )
         .await["code"],
@@ -1019,22 +1087,33 @@ async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
         "PATCH",
         &path,
         &admin,
-        json!({"expectedVersion":2,"operationalStatus":"INACTIVE"}),
+        json!({"expectedVersion":4,"operationalStatus":"MAINTENANCE"}),
         409,
     )
     .await;
     app.cancel(&admin, &show).await;
     assert!(cancellation::run_once(&pool, app.now()).await.unwrap());
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":4,"operationalStatus":"MAINTENANCE"}),
+        200,
+    )
+    .await;
+    app.write("POST","/admin/showtimes",&admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"}),422).await;
     let final_room = app
         .write(
             "PUT",
             &format!("{path}/layout"),
             &admin,
-            json!({"expectedVersion":2,"rows":1,"columns":3,"seats":seats}),
+            json!({"expectedVersion":5,"rows":1,"columns":3,"seats":seats}),
             200,
         )
         .await;
-    assert_eq!(final_room["version"], 3);
+    assert_eq!(final_room["version"], 6);
+    let reopened = app.activate_room(&admin, &final_room).await;
+    assert_eq!(reopened["operationalStatus"], "ACTIVE");
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
@@ -1128,6 +1207,36 @@ async fn uc09_schedule_transitions_overlap_permissions_and_stale_impact(pool: Pg
     );
 }
 
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn uc09_week_includes_previous_night_cleaning(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    // The film ends at 23:55 local time, but the room is occupied until 00:10.
+    let (room, show) = app
+        .room_show(&admin, "Midnight", "2026-11-21T14:55:00Z")
+        .await;
+    let url = format!(
+        "/admin/showtimes?roomId={}&date=2026-11-22",
+        room["id"].as_str().unwrap()
+    );
+    assert_eq!(app.read(&url, Some(&admin), 200).await["items"], json!([]));
+    sqlx::query("UPDATE system_settings SET value='20' WHERE key='cleaning_minutes'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let week = app
+        .read(&format!("{url}&windowDays=7"), Some(&admin), 200)
+        .await;
+    assert_eq!(week["items"][0]["id"], show["id"]);
+    assert_eq!(week["items"][0]["cleaningMinutes"], 15);
+    assert_eq!(week["cleaningMinutes"], 20);
+    assert!(week["serverTime"].is_string());
+    app.read(&format!("{url}&windowDays=9"), Some(&admin), 400)
+        .await;
+    app.read("/showtimes?date=2026-11-22&windowDays=7", None, 400)
+        .await;
+}
+
 #[sqlx::test(migrations = "../sql/migrations")]
 async fn uc0609_dev_seed_repeatability_and_historical_layout(pool: PgPool) {
     const SEED: &str = concat!(
@@ -1176,6 +1285,14 @@ async fn uc0609_dev_seed_repeatability_and_historical_layout(pool: PgPool) {
     .unwrap();
     let path = format!("/admin/rooms/{rid}");
     let room = app.read(&path, Some(&admin), 200).await;
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":room["version"],"operationalStatus":"MAINTENANCE"}),
+        200,
+    )
+    .await;
     let mut seats = room["seats"].clone();
     seats[0]["label"] = json!("Renamed");
     seats.as_array_mut().unwrap().remove(2);
@@ -1183,7 +1300,7 @@ async fn uc0609_dev_seed_repeatability_and_historical_layout(pool: PgPool) {
         "PUT",
         &format!("{path}/layout"),
         &admin,
-        json!({"expectedVersion":1,"rows":2,"columns":3,"seats":seats}),
+        json!({"expectedVersion":2,"rows":2,"columns":3,"seats":seats}),
         200,
     )
     .await;
@@ -1296,6 +1413,9 @@ async fn uc09_draft_activation_validation_and_concurrent_schedule(pool: PgPool) 
         )
         .await;
     let mut input = json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"DRAFT"});
+    app.write("POST", "/admin/showtimes", &admin, input.clone(), 422)
+        .await;
+    app.activate_room(&admin, &room).await;
     let draft = app
         .write("POST", "/admin/showtimes", &admin, input.clone(), 201)
         .await;

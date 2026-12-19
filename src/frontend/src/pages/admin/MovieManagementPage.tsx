@@ -9,13 +9,13 @@ import {
 import { ApiHttpError } from '../../api/client'
 import MovieTrailer from '../movie-detail/MovieTrailer'
 import { MovieArtwork, GenreInput } from './MovieFormFields'
-import AgeBadge from '../../components/movie/AgeBadge'
+import { collectPages } from '../../api/adminPromotions'
+import { CatalogueHeader } from './CatalogueControls'
+import { MovieCatalogue, MovieSummary } from './MovieCatalogue'
 import { FormErrorSummary } from '../../components/ui/StateViews'
 import {
   Button,
   ConfirmDialog,
-  CursorPagination,
-  DataTable,
   EmptyState,
   ErrorState,
   Field,
@@ -23,19 +23,14 @@ import {
   LoadingSkeleton,
   Notice,
   FormDialog,
-  Panel,
   Select,
-  StatusBadge,
   Textarea,
-  type Column,
 } from '../../components/ui'
 import { apiErrorSentence, getApiErrorMessage } from '../../lib/apiErrorMessages'
 import { useCapabilities } from '../../lib/capabilities'
-import { formatDuration } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import type { Movie, MovieDetails, MovieInput, MovieStatus, MovieUpdate, ScreenFormat } from '../../types/api'
 
-const PAGE_SIZE = 20
 const ALL_FORMATS: ScreenFormat[] = ['2D', '3D', 'IMAX']
 
 const MOVIE_STATUS_OPTIONS: { value: MovieStatus; label: string }[] = [
@@ -280,16 +275,9 @@ export default function MovieManagementPage() {
     attempt: number
     status: 'ready' | 'error'
     items: Movie[]
-    nextCursor: string | null
     errorMessage?: string
   } | null>(null)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
-
-  // Client-side filters (backend GET /admin/movies only accepts limit + cursor).
-  const [searchText, setSearchText] = useState('')
-  const [statusFilter, setStatusFilter] = useState<MovieStatus | 'ALL'>('ALL')
-  const [genreFilter, setGenreFilter] = useState('')
+  const [details, setDetails] = useState<MovieDetails | null>(null)
 
   // Editor state: null = hidden, 'create' = new movie, Movie = editing existing record.
   const [editorMode, setEditorMode] = useState<null | 'create' | Movie>(null)
@@ -312,16 +300,14 @@ export default function MovieManagementPage() {
   useEffect(() => {
     let alive = true
     const controller = new AbortController()
-    listAdminMoviesApi({ limit: PAGE_SIZE }, controller.signal)
-      .then((page) => {
+    collectPages((cursor) => listAdminMoviesApi({ cursor, limit: 100 }, controller.signal))
+      .then((items) => {
         if (!alive) return
         setListState({
           attempt,
           status: 'ready',
-          items: page.items,
-          nextCursor: page.nextCursor,
+          items,
         })
-        setLoadMoreError(null)
       })
       .catch((err: unknown) => {
         if (!alive) return
@@ -330,7 +316,6 @@ export default function MovieManagementPage() {
           attempt,
           status: 'error',
           items: [],
-          nextCursor: null,
           errorMessage: message,
         })
       })
@@ -344,8 +329,6 @@ export default function MovieManagementPage() {
   const isLoading = currentList === null
   const isError = currentList?.status === 'error'
   const items = useMemo(() => (currentList?.status === 'ready' ? currentList.items : []), [currentList])
-  const nextCursor = currentList?.status === 'ready' ? currentList.nextCursor : null
-
   const upsertMovieInList = useCallback((saved: Movie) => {
     setListState((prev) => {
       if (!prev || prev.status !== 'ready') return prev
@@ -357,29 +340,6 @@ export default function MovieManagementPage() {
     })
   }, [])
 
-  const handleLoadMore = useCallback(() => {
-    if (!nextCursor || loadingMore) return
-    setLoadingMore(true)
-    setLoadMoreError(null)
-    listAdminMoviesApi({ limit: PAGE_SIZE, cursor: nextCursor })
-      .then((page) => {
-        setListState((prev) => {
-          if (!prev || prev.status !== 'ready') return prev
-          const seen = new Set(prev.items.map((m) => m.id))
-          const appended = page.items.filter((m) => !seen.has(m.id))
-          return {
-            ...prev,
-            items: [...prev.items, ...appended],
-            nextCursor: page.nextCursor,
-          }
-        })
-      })
-      .catch((err: unknown) => {
-        setLoadMoreError(describeMovieReadError(err, 'Chưa tải được trang phim tiếp theo'))
-      })
-      .finally(() => setLoadingMore(false))
-  }, [nextCursor, loadingMore])
-
   const allGenres = useMemo(() => {
     const set = new Set<string>()
     for (const m of items) {
@@ -387,18 +347,6 @@ export default function MovieManagementPage() {
     }
     return [...set].sort((a, b) => a.localeCompare(b, 'vi'))
   }, [items])
-
-  const filteredItems = useMemo(() => {
-    const q = searchText.trim().toLowerCase()
-    return items.filter((m) => {
-      if (statusFilter !== 'ALL' && m.status !== statusFilter) return false
-      if (genreFilter && !m.genres.some((g) => g.toLowerCase() === genreFilter.toLowerCase())) return false
-      if (q && !m.title.toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [items, searchText, statusFilter, genreFilter])
-
-  const hasFilters = searchText.trim() !== '' || statusFilter !== 'ALL' || genreFilter !== ''
 
   const openCreate = () => {
     setFeedback(null)
@@ -410,7 +358,7 @@ export default function MovieManagementPage() {
 
   useCreateShortcut(true, openCreate)
 
-  const openEdit = useCallback(async (movie: Movie) => {
+  const openMovie = useCallback(async (movie: Movie, mode: 'edit' | 'details') => {
     setFeedback(null)
     setSubmitError(null)
     setFormErrors({})
@@ -418,6 +366,10 @@ export default function MovieManagementPage() {
     try {
       const fresh = await getAdminMovieApi(movie.id)
       upsertMovieInList(fresh)
+      if (mode === 'details') {
+        setDetails(fresh)
+        return
+      }
       setFormValues(movieToForm(fresh))
       setEditorMode(fresh)
     } catch (err: unknown) {
@@ -552,85 +504,6 @@ export default function MovieManagementPage() {
     }
   }
 
-  const columns: Column<Movie>[] = useMemo(
-    () => [
-      {
-        key: 'title',
-        header: 'Phim',
-        render: (movie) => (
-          <div>
-            <p className="wrap-anywhere text-pretty font-semibold text-screen">{movie.title.trim() || 'Phim chưa có tên'}</p>
-            <p className="mt-0.5 wrap-anywhere text-caption text-dust">{movie.genres.join(', ') || 'Chưa gắn thể loại'}</p>
-            {movie.titleReviewRequired && (
-              <p className="mt-1 text-caption font-semibold text-screen">Cần rà soát trùng tên</p>
-            )}
-          </div>
-        ),
-      },
-      {
-        key: 'ageRating',
-        nowrap: true,
-        header: 'Độ tuổi',
-        render: (movie) => <AgeBadge rating={movie.ageRating} />,
-      },
-      {
-        key: 'duration',
-        nowrap: true,
-        header: 'Thời lượng',
-        tabular: true,
-        render: (movie) => <span>{formatDuration(movie.durationMinutes)}</span>,
-      },
-      {
-        key: 'formats',
-        nowrap: true,
-        header: 'Định dạng',
-        render: (movie) => <span>{movie.supportedFormats.join(', ')}</span>,
-      },
-      {
-        key: 'status',
-        nowrap: true,
-        header: 'Trạng thái',
-        render: (movie) => <StatusBadge status={movie.status} />,
-      },
-      {
-        key: 'actions',
-        nowrap: true,
-        header: 'Thao tác',
-        align: 'right',
-        render: (movie) => (
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              busy={loadingMovieId === movie.id}
-              busyLabel="Đang mở…"
-              data-row-action="edit"
-              onClick={() => void openEdit(movie)}
-            >
-              Chỉnh sửa
-            </Button>
-            {movie.status !== 'INACTIVE' && (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  setDeactivateError(null)
-                  setDeactivateTarget(movie)
-                }}
-              >
-                Vô hiệu hoá
-              </Button>
-            )}
-          </div>
-        ),
-      },
-    ],
-    [loadingMovieId, openEdit],
-  )
-
-  const searchFilterId = 'admin-movies-search'
-  const statusFilterId = 'admin-movies-status'
-  const genreFilterId = 'admin-movies-genre'
   const titleId = 'admin-movie-title'
   const synopsisId = 'admin-movie-synopsis'
   const directorsId = 'admin-movie-directors'
@@ -656,21 +529,12 @@ export default function MovieManagementPage() {
   }, [formErrors, titleId, synopsisId, directorsId, castId, genresId, durationId, formatsId, ageId, statusId, posterId, backdropId, trailerId])
 
   return (
-    <div className="grid grid-cols-1 gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="display-wide text-step-3 font-bold">Quản lý danh mục phim</h1>
-          <p className="mt-1 text-dust">
-            Thêm mới, cập nhật thông tin phim và vô hiệu hoá phim không còn chiếu (giữ nguyên dữ liệu lịch sử).
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
-            Làm mới
-          </Button>
-          <Button id="admin-movie-create" onClick={openCreate}>Thêm phim mới</Button>
-        </div>
-      </div>
+    <div className="grid min-w-0 grid-cols-1 gap-4">
+      <CatalogueHeader title="Quản lý phim" count={currentList?.status === 'ready' ? items.length : undefined}
+        unit="phim" loading={isLoading} onRefresh={() => setAttempt((n) => n + 1)}
+        createId="admin-movie-create" createLabel="Thêm phim mới" onCreate={openCreate} createDisabled={loadingMovieId !== null} />
+
+      {details && <MovieSummary movie={details} onClose={() => setDetails(null)} />}
 
       {feedback && (
         <Notice tone={feedback.tone} title={feedback.title}>
@@ -882,62 +746,6 @@ export default function MovieManagementPage() {
         </FormDialog>
       )}
 
-      <Panel compact>
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem_14rem_auto] md:items-end">
-          <Field id={searchFilterId} label="Tìm theo tên phim">
-            <Input name="search"
-              type="search"
-              value={searchText}
-              placeholder="Nhập tên phim…"
-              onChange={(e) => setSearchText(e.target.value)}
-            />
-          </Field>
-
-          <Field id={statusFilterId} label="Trạng thái">
-            <Select name="status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as MovieStatus | 'ALL')}
-            >
-              <option value="ALL">Tất cả trạng thái</option>
-              {MOVIE_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          <Field id={genreFilterId} label="Thể loại">
-            <Select name="genre" value={genreFilter} onChange={(e) => setGenreFilter(e.target.value)}>
-              <option value="">Tất cả thể loại</option>
-              {allGenres.map((genre) => (
-                <option key={genre} value={genre}>
-                  {genre}
-                </option>
-              ))}
-            </Select>
-          </Field>
-
-          {hasFilters && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setSearchText('')
-                setStatusFilter('ALL')
-                setGenreFilter('')
-              }}
-            >
-              Xoá bộ lọc
-            </Button>
-          )}
-        </div>
-        {hasFilters && nextCursor !== null && (
-          <p className="mt-3 text-caption text-dust">
-            Bộ lọc đang áp dụng trên {items.length} phim đã tải. Bấm Tải thêm phía dưới nếu cần tìm trong các trang tiếp theo.
-          </p>
-        )}
-      </Panel>
-
       {isLoading ? (
         <LoadingSkeleton rows={5} label="Đang tải danh sách phim quản trị" />
       ) : isError ? (
@@ -946,57 +754,15 @@ export default function MovieManagementPage() {
           description={currentList.errorMessage ?? 'Không thể tải danh sách phim từ máy chủ.'}
           onRetry={() => setAttempt((n) => n + 1)}
         />
-      ) : filteredItems.length === 0 ? (
-        <EmptyState
-          illustration={hasFilters ? 'search' : 'film'}
-          title={hasFilters ? 'Không tìm thấy phim khớp bộ lọc' : 'Chưa có phim nào trong danh mục'}
-          description={
-            hasFilters
-              ? 'Thử điều chỉnh từ khoá, trạng thái hoặc tải thêm trang dữ liệu.'
-              : 'Bắt đầu bằng cách thêm phim mới cho rạp.'
-          }
-          action={
-            hasFilters ? (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setSearchText('')
-                  setStatusFilter('ALL')
-                  setGenreFilter('')
-                }}
-              >
-                Xoá bộ lọc
-              </Button>
-            ) : (
-              <Button id="admin-movie-create-empty" onClick={openCreate}>Thêm phim mới</Button>
-            )
-          }
-        />
+      ) : !items.length ? (
+        <EmptyState illustration="film" title="Chưa có phim nào trong danh mục" description="Bắt đầu bằng cách thêm phim mới cho rạp."
+          action={<Button id="admin-movie-create-empty" onClick={openCreate}>Thêm phim mới</Button>} />
       ) : (
-        <div>
-          <p aria-live="polite" className="mb-3 text-caption text-dust">
-            {hasFilters
-              ? `Hiển thị ${filteredItems.length} / ${items.length} phim đã tải`
-              : nextCursor !== null
-                ? `Đang hiển thị ${items.length} phim (còn thêm)`
-                : `Tổng cộng ${items.length} phim`}
-          </p>
-          <DataTable
-            columns={columns}
-            rows={filteredItems}
-            rowKey={(m) => m.id}
-            dataRowKey={(m) => m.title.trim()}
-            caption="Danh sách phim trong hệ thống quản trị"
-          />
-          {loadMoreError && (
-            <div className="mt-4 max-w-prose">
-              <Notice tone="error" title="Không tải thêm được phim">
-                {loadMoreError}
-              </Notice>
-            </div>
-          )}
-          <CursorPagination buttonId="admin-movies-load-more" hasMore={nextCursor !== null} loading={loadingMore} onLoadMore={handleLoadMore} />
-        </div>
+        <MovieCatalogue key={items[0].id} movies={items} genres={allGenres} statuses={MOVIE_STATUS_OPTIONS}
+          loadingId={loadingMovieId} onOpen={openMovie} onDeactivate={(movie) => {
+            setDeactivateError(null)
+            setDeactivateTarget(movie)
+          }} />
       )}
 
       <ConfirmDialog

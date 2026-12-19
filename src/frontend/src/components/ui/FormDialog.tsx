@@ -23,7 +23,7 @@ export function FormDialog({
 }: FormDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  const changed = useRef(false)
+  const [changed, setChanged] = useState(false)
   const [discard, setDiscard] = useState(false)
 
   useLayoutEffect(() => {
@@ -47,7 +47,7 @@ export function FormDialog({
 
   function close() {
     if (busy && !readOnly) return
-    if (!readOnly && changed.current) setDiscard(true)
+    if (!readOnly && changed) setDiscard(true)
     else onClose()
   }
 
@@ -55,6 +55,7 @@ export function FormDialog({
     <>
       <dialog
         ref={dialog}
+        data-unsaved={(!readOnly && changed) || undefined}
         aria-labelledby={titleId}
         onCancel={(event) => { event.preventDefault(); close() }}
         className={`m-auto max-h-[94dvh] w-[calc(100%-1rem)] overflow-hidden rounded-panel border border-aisle bg-wall text-screen shadow-float inset-shadow-edge backdrop:bg-house/80 sm:max-h-[90dvh] sm:w-[calc(100%-3rem)] ${width === 'large' ? 'max-w-[62rem]' : width === 'wide' ? 'max-w-[56rem]' : 'max-w-[40rem]'}`}
@@ -63,10 +64,10 @@ export function FormDialog({
           noValidate
           className="flex max-h-[inherit] flex-col"
           onSubmit={onSubmit ?? ((event) => event.preventDefault())}
-          onChange={() => { changed.current = true }}
+          onChange={() => { setChanged(true) }}
           onClick={(event) => {
             // Custom controls can update the form without emitting a change event.
-            if ((event.target as Element).closest('button[aria-pressed], button[data-form-change]')) changed.current = true
+            if ((event.target as Element).closest('button[aria-pressed], button[data-form-change]')) setChanged(true)
           }}
         >
           <header className="flex items-center justify-between gap-3 border-b border-aisle px-4 py-3 sm:px-6">

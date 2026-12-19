@@ -18,7 +18,7 @@ export type ScreenFormat = '2D' | '3D' | 'IMAX'
 export type SeatType = 'REGULAR' | 'VIP' | 'SWEETBOX'
 export type SeatState = 'AVAILABLE' | 'HELD' | 'SOLD'
 export type SeatOperationalStatus = 'ACTIVE' | 'OUT_OF_SERVICE'
-export type RoomOperationalStatus = 'ACTIVE' | 'INACTIVE'
+export type RoomOperationalStatus = 'DRAFT' | 'ACTIVE' | 'MAINTENANCE'
 export type PricingCategory = 'WEEKDAY' | 'WEEKEND' | 'EARLY'
 export type ShowtimeStatus = 'DRAFT' | 'ACTIVE' | 'CANCELLED' | 'COMPLETED'
 export type HoldStatus = 'ACTIVE' | 'RELEASED' | 'EXPIRED' | 'CONSUMED'
@@ -270,6 +270,7 @@ export interface AdminRoom {
   rows: number
   columns: number
   operationalStatus: RoomOperationalStatus
+  hasActiveShowtimes: boolean
   seats: SeatConfig[]
 }
 

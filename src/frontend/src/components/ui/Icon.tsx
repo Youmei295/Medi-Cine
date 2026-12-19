@@ -15,6 +15,9 @@ export type IconName =
   | 'ticket'
   | 'seat'
   | 'money'
+  | 'pin'
+  | 'more'
+  | 'home'
   | 'chart'
   | 'clock'
   | 'close'
@@ -29,6 +32,9 @@ export type IconName =
   | 'bell-off'
 
 const PATHS: Record<IconName, string> = {
+  pin: 'M7 3h10M9 3v7l-4 4v1h14v-1l-4-4V3M12 15v6',
+  more: 'M5 12h.8M11.6 12h.8M18.2 12h.8',
+  home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
   overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
   film: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4',
   room: 'M4 7c5-2.5 11-2.5 16 0M5.5 11.5h3v3h-3zM10.5 11.5h3v3h-3zM15.5 11.5h3v3h-3zM5.5 16.5h3v3h-3zM10.5 16.5h3v3h-3zM15.5 16.5h3v3h-3z',

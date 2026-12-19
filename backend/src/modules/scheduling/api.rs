@@ -50,16 +50,19 @@ struct Filter {
     movie_id: Option<String>,
     room_id: Option<String>,
     date: Option<String>,
+    window_days: Option<i32>,
     format: Option<String>,
     status: Option<String>,
 }
 async fn list(s: AppState, f: Filter, admin: bool) -> Result<Json<Page<Value>>> {
-    if f.date.as_deref().is_some_and(|d| {
-        !NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok_and(|date| date.to_string() == d)
-    }) || f
-        .format
-        .as_deref()
-        .is_some_and(|v| !["2D", "3D", "IMAX"].contains(&v))
+    if f.window_days
+        .is_some_and(|days| !admin || f.date.is_none() || !(1..=8).contains(&days))
+        || f.date.as_deref().is_some_and(|d| {
+            !NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok_and(|date| date.to_string() == d)
+        })
+        || f.format
+            .as_deref()
+            .is_some_and(|v| !["2D", "3D", "IMAX"].contains(&v))
         || f.status
             .as_deref()
             .is_some_and(|v| !admin || !["DRAFT", "ACTIVE", "CANCELLED", "COMPLETED"].contains(&v))
@@ -71,8 +74,8 @@ async fn list(s: AppState, f: Filter, admin: bool) -> Result<Json<Page<Value>>> 
         return Err(ApiError::invalid_query("Invalid showtime filters"));
     }
     let scope = format!(
-        "showtimes:{admin}:{:?}:{:?}:{:?}:{:?}:{:?}",
-        f.movie_id, f.room_id, f.date, f.format, f.status
+        "showtimes:{admin}:{:?}:{:?}:{:?}:{:?}:{:?}:{:?}",
+        f.movie_id, f.room_id, f.date, f.format, f.status, f.window_days
     );
     let limit = parse_page_limit(f.limit)? as usize;
     let cursor = f
@@ -80,8 +83,12 @@ async fn list(s: AppState, f: Filter, admin: bool) -> Result<Json<Page<Value>>> 
         .as_deref()
         .map(|c| CursorToken::decode_for_scope(c, &[&scope]))
         .transpose()?;
-    let rows=sqlx::query("SELECT sh.id,sh.start_time,jsonb_build_object('id',sh.public_id,'version',sh.version,'movieId',m.public_id,'roomId',r.public_id,'roomName',r.name,'startsAt',to_char(sh.start_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'endsAt',to_char(sh.end_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'occupiedUntil',to_char(sh.occupied_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'cleaningMinutes',sh.cleaning_minutes,'format',r.format,'layoutVersion',sh.layout_version,'pricingCategory',sh.pricing_category,'status',sh.status,'cancellationStatus',sh.cancellation_status) || CASE WHEN $1 THEN '{}'::jsonb ELSE jsonb_build_object('availableSeats',(SELECT count(*) FROM showtime_seats ss JOIN seats s ON s.id=ss.seat_id WHERE ss.showtime_id=sh.id AND s.is_active AND (ss.status='AVAILABLE' OR (ss.status='HELD' AND ss.held_until<=$2)))) END AS body FROM showtimes sh JOIN movies m ON m.id=sh.movie_id JOIN rooms r ON r.id=sh.room_id WHERE ($1 OR (sh.status='ACTIVE' AND sh.start_time>$2 AND m.status<>'INACTIVE' AND r.status='ACTIVE')) AND ($3::text IS NULL OR m.public_id::text=$3) AND ($4::text IS NULL OR r.public_id::text=$4) AND ($5::text IS NULL OR (sh.start_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text=$5) AND ($6::text IS NULL OR r.format=$6) AND ($7::text IS NULL OR sh.status=$7) AND ($8::timestamptz IS NULL OR (sh.start_time,sh.id)>($8,$9)) ORDER BY sh.start_time,sh.id LIMIT $10")
-        .bind(admin).bind((s.now)()).bind(f.movie_id).bind(f.room_id).bind(f.date).bind(f.format).bind(f.status).bind(cursor.as_ref().map(|c|c.ts)).bind(cursor.as_ref().map(|c|c.id)).bind((limit+1) as i64).fetch_all(&s.pool).await?;
+    let rows=sqlx::query("SELECT sh.id,sh.start_time,jsonb_build_object('id',sh.public_id,'version',sh.version,'movieId',m.public_id,'roomId',r.public_id,'roomName',r.name,'startsAt',to_char(sh.start_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'endsAt',to_char(sh.end_time AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'occupiedUntil',to_char(sh.occupied_until AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'),'cleaningMinutes',sh.cleaning_minutes,'format',r.format,'layoutVersion',sh.layout_version,'pricingCategory',sh.pricing_category,'status',sh.status,'cancellationStatus',sh.cancellation_status) || CASE WHEN $1 THEN '{}'::jsonb ELSE jsonb_build_object('availableSeats',(SELECT count(*) FROM showtime_seats ss JOIN seats s ON s.id=ss.seat_id WHERE ss.showtime_id=sh.id AND s.is_active AND (ss.status='AVAILABLE' OR (ss.status='HELD' AND ss.held_until<=$2)))) END AS body FROM showtimes sh JOIN movies m ON m.id=sh.movie_id JOIN rooms r ON r.id=sh.room_id WHERE ($1 OR (sh.status='ACTIVE' AND sh.start_time>$2 AND m.status<>'INACTIVE' AND r.status='ACTIVE')) AND ($3::text IS NULL OR m.public_id::text=$3) AND ($4::text IS NULL OR r.public_id::text=$4) AND ($5::text IS NULL OR CASE WHEN $11::integer IS NULL THEN
+        (sh.start_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text=$5
+      ELSE sh.occupied_until > ($5::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+        AND sh.start_time < (($5::date + $11)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+      END) AND ($6::text IS NULL OR r.format=$6) AND ($7::text IS NULL OR sh.status=$7) AND ($8::timestamptz IS NULL OR (sh.start_time,sh.id)>($8,$9)) ORDER BY sh.start_time,sh.id LIMIT $10")
+        .bind(admin).bind((s.now)()).bind(f.movie_id).bind(f.room_id).bind(f.date).bind(f.format).bind(f.status).bind(cursor.as_ref().map(|c|c.ts)).bind(cursor.as_ref().map(|c|c.id)).bind((limit+1) as i64).bind(f.window_days).fetch_all(&s.pool).await?;
     let more = rows.len() > limit;
     let rows = &rows[..rows.len().min(limit)];
     let next = if more {
@@ -101,14 +108,30 @@ async fn public_list(
 ) -> Result<Json<Page<Value>>> {
     list(s, f, false).await
 }
+async fn cleaning_minutes(db: &mut PgConnection) -> Result<Option<i32>> {
+    let cleaning: Option<Value> =
+        sqlx::query_scalar("SELECT value FROM system_settings WHERE key='cleaning_minutes'")
+            .fetch_optional(&mut *db)
+            .await?;
+    Ok(cleaning
+        .and_then(|v| v.as_i64())
+        .filter(|v| (0..=180).contains(v))
+        .map(|v| v as i32))
+}
 async fn admin_list(
     State(s): State<AppState>,
     a: Actor,
     ValidatedQuery(f): ValidatedQuery<Filter>,
-) -> Result<Json<Page<Value>>> {
+) -> Result<Json<Value>> {
     a.authorize(Policy::Admin, "listAdminShowtimes", "all")
         .await?;
-    list(s, f, true).await
+    let cleaning = cleaning_minutes(&mut *s.pool.acquire().await?).await?;
+    let now = (s.now)();
+    let Json(page) = list(s, f, true).await?;
+    Ok(Json(json!({
+        "items": page.items, "nextCursor": page.next_cursor,
+        "cleaningMinutes": cleaning, "serverTime": now
+    })))
 }
 async fn public_get(State(s): State<AppState>, Path(p): Path<String>) -> Result<Json<Value>> {
     Ok(Json(
@@ -275,20 +298,13 @@ async fn save(
     {
         return Err(invalid("movieId/roomId/startsAt"));
     }
-    let cleaning: Option<Value> =
-        sqlx::query_scalar("SELECT value FROM system_settings WHERE key='cleaning_minutes'")
-            .fetch_optional(&mut *db)
-            .await?;
-    let cleaning = cleaning
-        .and_then(|v| v.as_i64())
-        .filter(|v| (0..=180).contains(v))
-        .ok_or_else(|| {
-            ApiError::unprocessable(
-                "CLEANING_INTERVAL_UNCONFIGURED",
-                "Configure cleaning interval",
-                vec![],
-            )
-        })? as i32;
+    let cleaning = cleaning_minutes(db).await?.ok_or_else(|| {
+        ApiError::unprocessable(
+            "CLEANING_INTERVAL_UNCONFIGURED",
+            "Configure cleaning interval",
+            vec![],
+        )
+    })?;
     let missing_price:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM seats s WHERE s.room_id=$1 AND s.is_active AND s.retired_at IS NULL AND NOT EXISTS(SELECT 1 FROM price_rules p WHERE p.seat_type_id=s.seat_type_id AND p.category=$2))").bind(rid).bind(value["pricingCategory"].as_str().unwrap()).fetch_one(&mut *db).await?;
     let capacity: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM seats WHERE room_id=$1 AND is_active AND retired_at IS NULL",

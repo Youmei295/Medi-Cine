@@ -11,7 +11,8 @@ import type {
   ShowtimeStatus,
   ShowtimeUpdate,
 } from '../types/api'
-import { apiRequest, apiRequestWithMeta, generateIdempotencyKey } from './client'
+import { collectPages } from './adminPromotions'
+import { apiRequest, generateIdempotencyKey } from './client'
 
 export interface ListAdminShowtimesParams {
   limit?: number
@@ -19,53 +20,34 @@ export interface ListAdminShowtimesParams {
   movieId?: Id
   roomId?: Id
   date?: string
+  windowDays?: number
   format?: ScreenFormat
   status?: ShowtimeStatus
 }
 
-const MAX_REF_PAGES = 10
+interface SchedulePage extends CursorPage<Showtime> {
+  cleaningMinutes: number | null
+  serverTime: string
+}
 
 /** Admin showtime list (UC09, operationId: listAdminShowtimes). */
-export async function listAdminShowtimesApi(
+export function listAdminShowtimesApi(
   params: ListAdminShowtimesParams = {},
   signal?: AbortSignal,
-): Promise<CursorPage<Showtime> & { serverDate: string | null }> {
-  const { data, serverDate } = await apiRequestWithMeta<CursorPage<Showtime>>('/admin/showtimes', {
+): Promise<SchedulePage> {
+  return apiRequest<SchedulePage>('/admin/showtimes', {
     query: {
       limit: params.limit,
       cursor: params.cursor ?? undefined,
       movieId: params.movieId || undefined,
       roomId: params.roomId || undefined,
       date: params.date || undefined,
+      windowDays: params.windowDays,
       format: params.format,
       status: params.status,
     },
     signal,
   })
-  return { ...data, serverDate }
-}
-
-/** UC08 includes cleaning time. An incomplete schedule must never unlock the layout. */
-export async function countUnfinishedShowtimes(roomId: Id, signal?: AbortSignal): Promise<number | null> {
-  let count = 0
-  let cursor: string | null = null
-  const seen = new Set<string>()
-  do {
-    const page = await listAdminShowtimesApi({ roomId, status: 'ACTIVE', limit: 100, cursor }, signal)
-    const now = Date.parse(page.serverDate ?? '')
-    for (const show of page.items) {
-      if (!show.roomId || !show.status) return null
-      if (show.roomId !== roomId || show.status !== 'ACTIVE') continue
-      const until = Date.parse(show.occupiedUntil)
-      if (!Number.isFinite(now) || !Number.isFinite(until)) return null
-      if (until > now) count++
-    }
-    cursor = page.nextCursor
-    if (cursor === null) break
-    if (!cursor || seen.has(cursor)) return null
-    seen.add(cursor)
-  } while (cursor)
-  return count
 }
 
 /** Admin showtime detail (UC09, operationId: getAdminShowtime). */
@@ -115,34 +97,29 @@ export function cancelShowtimeApi(
   })
 }
 
-/** Loads all admin movies for scheduler labels and dropdowns. */
-export async function listReferenceMoviesApi(signal?: AbortSignal): Promise<Movie[]> {
-  const items: Movie[] = []
-  let cursor: string | null = null
-  for (let i = 0; i < MAX_REF_PAGES; i += 1) {
-    const page: CursorPage<Movie> = await apiRequest<CursorPage<Movie>>('/admin/movies', {
-      query: { limit: 100, cursor: cursor ?? undefined },
-      signal,
-    })
-    items.push(...page.items)
-    if (!page.nextCursor) break
-    cursor = page.nextCursor
-  }
-  return items
+export function listReferenceMoviesApi(signal?: AbortSignal) {
+  return collectPages((cursor) => apiRequest<CursorPage<Movie>>('/admin/movies', {
+    query: { limit: 100, cursor }, signal,
+  }))
 }
 
-/** Loads all admin rooms for scheduler labels and dropdowns. */
-export async function listReferenceRoomsApi(signal?: AbortSignal): Promise<Room[]> {
-  const items: Room[] = []
-  let cursor: string | null = null
-  for (let i = 0; i < MAX_REF_PAGES; i += 1) {
-    const page: CursorPage<Room> = await apiRequest<CursorPage<Room>>('/admin/rooms', {
-      query: { limit: 100, cursor: cursor ?? undefined },
-      signal,
-    })
-    items.push(...page.items)
-    if (!page.nextCursor) break
-    cursor = page.nextCursor
-  }
-  return items
+export function listReferenceRoomsApi(signal?: AbortSignal) {
+  return collectPages((cursor) => apiRequest<CursorPage<Room>>('/admin/rooms', {
+    query: { limit: 100, cursor }, signal,
+  }))
+}
+
+export async function loadSchedule(date: string, windowDays: number, signal: AbortSignal) {
+  const meta: { cleaning: number | null; clockOffset: number } = { cleaning: null, clockOffset: 0 }
+  const items = await collectPages(async (cursor) => {
+    const page = await listAdminShowtimesApi({
+      date, windowDays: date ? windowDays : undefined, limit: 100, cursor,
+    }, signal)
+    if (!cursor) {
+      meta.cleaning = page.cleaningMinutes ?? null
+      if (Number.isFinite(Date.parse(page.serverTime))) meta.clockOffset = Date.parse(page.serverTime) - Date.now()
+    }
+    return page
+  })
+  return { items, ...meta }
 }
