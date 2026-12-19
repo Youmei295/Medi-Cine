@@ -12,7 +12,7 @@ SELECT pg_advisory_xact_lock(600709);
 WITH opened (public_id, old_title, old_minutes, old_date, title, minutes, rating, released, poster, backdrop) AS (VALUES
   ('71d3b380-7370-53e3-9d3a-2d66c01e5904'::uuid, 'Mẹ Mìn: Giao Kèo Với Quỷ', 113, DATE '2026-11-27',
    'Mẹ Mìn: Giao Kèo Với Quỷ', 113, 'T18', DATE '2026-12-02',
-   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0ce2ebc76d1606601122.webp', 'https://cdn.moveek.com/storage/media/cache/large_2x/6b0ce2f74ee3d109946826.webp'),
+   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0ce2ebc76d1606601122.webp', '/backdrops/me-min.webp'),
   ('eed1a567-9bc3-5773-854f-4cf5fa9f383a'::uuid, 'Dune: Hành Tinh Cát – Phần Ba', 150, DATE '2026-12-18',
    'Dune 3: Hành Tinh Cát', 151, 'T16', DATE '2026-12-18',
    'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0cfab958e91251806298.webp', NULL),

@@ -28,7 +28,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 | 0.23 | Home hero: the list at the right is pictures only on every slide; its three films are the team's choice (Avengers, Mẹ Mìn, Hexed); the 10% offer is back to its photograph (user, 19/12/2026). |
 | 0.24 | Christmas music on every page, customer, admin and staff, with one button to switch it off that is always on screen on customer pages (user, 19/12/2026). |
 | 0.25 | Signed in, the header shows a person button; personal details, tickets and sign-out are in its menu, so "Bắp nước" (now with an icon) stays visible (user, 19/12/2026). |
-| 0.26 | Home hero films: Avengers, Khởi Nguyên Giáng Sinh, Hexed, because the wide still of Mẹ Mìn is a cut poster (user, 19/12/2026). |
+| 0.26 | Home hero films: Avengers, Mẹ Mìn, Hexed; Mẹ Mìn gets its own wide picture made from the full poster, because the distributor's still cuts off her head (user, 19/12/2026). |
 | 0.27 | Customer header: menu and search on the left, the logo in the middle, snacks, "Đặt vé" and the account on the right. "Đang chiếu", "Sắp chiếu" and "Ưu đãi" are in the menu only (user, 19/12/2026). |
 | 0.19 | Phase 9 (D37): §4 screen 0 adds the team's monthly picks and the services walk-through; the assistant gets its character, Lumi. |
 | 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
