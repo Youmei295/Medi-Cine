@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, NavLink, Outlet, useBlocker, useLocation, useNavigate } from 'react-router'
 import { Garland } from '../components/layout/Garland'
+import { MusicButton } from '../components/season/MusicButton'
 import { SkyBackdrop } from '../components/layout/SkyBackdrop'
 import { Button, ConfirmDialog, Icon, Logo, LogoMark, type IconName } from '../components/ui'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
@@ -55,7 +56,7 @@ function Account({ compact, staff = false }: { compact: boolean; staff?: boolean
   }
 
   return (
-    <div className={staff ? 'ml-auto' : 'shrink-0 mx-2 border-t border-seat-line/20 py-2'}>
+    <div className={staff ? '' : 'shrink-0 mx-2 border-t border-seat-line/20 py-2'}>
       <button popoverTarget="workspace-account" aria-label={`Tài khoản của ${name}`} title={compact ? name : undefined}
         className={`flex h-14 w-full items-center gap-2.5 rounded-panel px-2 text-left hover:bg-raised ${compact ? 'justify-center' : ''}`}>
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-aisle font-bold text-screen">
@@ -120,6 +121,7 @@ function Navigation({ pinned, onToggle, onClose }: { pinned?: boolean; onToggle?
           </div>
         ))}
       </nav>
+      {onToggle && <MusicButton className="mb-1 ml-3.5" />}
       <Account compact={false} />
     </div>
   )
@@ -185,7 +187,11 @@ export default function AdminLayout() {
           <Link to={staff ? '/staff/check-in' : '/admin'} className="display-wide inline-flex items-center gap-2 font-extrabold">
             <Logo markClassName="h-6 [--logo-back:var(--color-wall)]" />
           </Link>
-          {staff ? <Account staff compact={!wide} /> : (
+          <div className="ml-auto flex items-center gap-1">
+            <MusicButton />
+            {staff && <Account staff compact={!wide} />}
+          </div>
+          {!staff && (
             <dialog ref={drawer} aria-label="Điều hướng quản trị"
               onClick={event => { if (event.target === event.currentTarget) drawer.current?.close() }}
               className="fixed inset-y-0 left-0 open:[body:has(&)]:overflow-hidden m-0 h-dvh max-h-none w-72 max-w-[90vw] bg-wall p-0 text-screen shadow-float backdrop:bg-black/60 motion-safe:open:transition-transform motion-safe:starting:open:-translate-x-full">

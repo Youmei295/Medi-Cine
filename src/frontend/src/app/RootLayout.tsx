@@ -3,6 +3,7 @@ import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import AssistantChatWidget from '../components/assistant/AssistantChatWidget'
 import { SiteFooter } from '../components/layout/SiteFooter'
 import { SiteHeader } from '../components/layout/SiteHeader'
+import { MusicButton } from '../components/season/MusicButton'
 import { SkyBackdrop } from '../components/layout/SkyBackdrop'
 import { isChristmasSeason } from '../lib/season'
 import { useRouteAnnouncer } from '../hooks/useRouteAnnouncer'
@@ -37,6 +38,8 @@ export default function RootLayout() {
       </main>
       {!booking && <SiteFooter />}
       <AssistantChatWidget />
+      {/* Opposite the assistant. While booking it stands above the bottom bar of small screens. */}
+      <MusicButton className={`fixed left-4 z-30 border border-seat-line bg-wall/90 shadow-float sm:left-6 ${booking ? 'bottom-24 lg:bottom-6' : 'bottom-4 sm:bottom-6'}`} />
       <p aria-live="polite" className="sr-only">
         {announcement}
       </p>

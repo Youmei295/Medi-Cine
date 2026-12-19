@@ -5,7 +5,7 @@ import { mockApi } from './support/api'
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 const movie: MovieDetails = {
   id: 'film', version: 1, title: 'Phim thử', genres: ['Hành động'], ageRating: 'T13', supportedFormats: ['2D'],
-  averageRating: null, reviewCount: 0, durationMinutes: 100, posterUrl: PIXEL, backdropUrl: PIXEL, trailerUrl: null,
+  averageRating: null, reviewCount: 0, durationMinutes: 100, posterUrl: PIXEL, backdropUrl: PIXEL, trailerUrl: 'https://youtu.be/abcdef12345',
   status: 'NOW_SHOWING', releaseDate: '2026-12-18',
 }
 const startsAt = '2026-12-21T12:00:00Z'
@@ -24,6 +24,15 @@ async function open(page: Page, path: string, role: 'ADMIN' | null = null) {
     return call.path.startsWith('/admin') ? { json: { items: [], nextCursor: null } } : undefined
   })
   await page.goto(path)
+}
+
+/** Keeps hold of the page's music player; the result tells whether it is really playing. */
+async function watchTrack(page: Page) {
+  await page.addInitScript(() => {
+    const Original = window.Audio
+    window.Audio = function (src?: string) { return ((window as unknown as { track: HTMLAudioElement }).track = new Original(src)) } as unknown as typeof Audio
+  })
+  return () => page.evaluate(() => { const t = (window as unknown as { track?: HTMLAudioElement }).track; return !!t && !t.paused && t.currentTime > 0 })
 }
 
 test('Santa lands once, the pop-up waits for him, a click sends him round again', async ({ page }) => {
@@ -55,6 +64,68 @@ test('the bells can be switched off and stay off', async ({ page }) => {
   await expect(bells).toHaveAttribute('aria-pressed', 'false')
   await page.reload()
   await expect(bells).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('the music waits for Santa to land, follows from page to page and stays off once switched off', async ({ page }) => {
+  test.slow() // a whole ride first
+  const track = await watchTrack(page)
+  await open(page, '/?season=on&popup=off')
+  const button = page.getByRole('button', { name: 'Nhạc Giáng sinh' })
+  const parked = page.locator('#sleigh-again')
+  await page.locator('#hero-stop').click()
+  await expect(parked).toHaveCount(0)
+  expect(await track()).toBe(false)
+  await expect(parked).toBeVisible({ timeout: 20_000 })
+  expect(await track()).toBe(false)
+  // A busy machine can take seconds to open its sound device.
+  await expect.poll(track, { timeout: 15_000 }).toBe(true)
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+
+  // Another round: quiet again while the bells ring.
+  await parked.click()
+  await expect.poll(track).toBe(false)
+
+  await page.locator('#header-now-showing').click()
+  await expect(page).toHaveURL(/\/movies/)
+  await expect.poll(track).toBe(true)
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  expect(await track()).toBe(false)
+
+  await page.reload()
+  await page.getByRole('heading', { level: 1 }).click()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/?season=off&popup=off')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(button).toHaveCount(0)
+})
+
+test('the music stops for a trailer and comes back after it', async ({ page }) => {
+  const track = await watchTrack(page)
+  await page.route('**://www.youtube-nocookie.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
+  await open(page, '/movies/film?season=on')
+  await page.getByRole('heading', { level: 1 }).click()
+  await expect.poll(track, { timeout: 15_000 }).toBe(true)
+  await page.locator('#movie-trailer-open').click()
+  await expect.poll(track).toBe(false)
+  await page.locator('#movie-trailer-close').click()
+  await expect.poll(track, { timeout: 15_000 }).toBe(true)
+})
+
+test('the music can be switched off on admin pages too', async ({ page }) => {
+  await open(page, '/admin/movies?season=on', 'ADMIN')
+  const button = page.getByRole('button', { name: 'Nhạc Giáng sinh' })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(button).toHaveCount(1)
+    if ((await button.getAttribute('aria-pressed')) === 'false') await button.click()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await button.click()
+    await expect(button).toHaveAttribute('aria-pressed', 'false')
+    await page.screenshot({ path: test.info().outputPath(`admin-${width}.png`) })
+  }
 })
 
 test('reduced motion: Santa stands still, no snow falls, the pop-up still comes', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { bells, LAST_SHAKE } from './bells'
+import { music } from './music'
 
 /**
  * The sleigh ride (D37): reindeer and sleigh run on one track like roller-coaster cars. Every
@@ -467,6 +468,8 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
     distance = path.total
     if (!silent) bells.shake(1, LAST_SHAKE)
     window.setTimeout(() => !flying && bells.place(0, 0), 1100)
+    // The music comes in once the last shake has died away.
+    window.setTimeout(() => !flying && music.release('sleigh'), 1600)
     options.onLand?.()
   }
 
@@ -526,6 +529,7 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
       gifts.length = 0
       distance = emerge ? -lead(deer) : 0
       flying = true
+      music.hold('sleigh')
       trotLeft = 0
       bell = 0.6
       nextGift = 0
@@ -547,6 +551,7 @@ export function createRide(host: HTMLElement, options: RideOptions): Ride {
       observer.disconnect()
       document.removeEventListener('visibilitychange', visibility)
       bells.place(0, 0)
+      music.release('sleigh')
       layer.remove()
     },
   }

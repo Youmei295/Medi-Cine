@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../ui'
+import { isChristmasSeason } from '../../lib/season'
 import { bells } from './bells'
 import { PullCord } from './PullCord'
 import { bezier, createRide, loop, type Ride } from './sleigh'
@@ -180,7 +181,8 @@ export function LoginScene({ children }: { children: ReactNode }) {
         aria-pressed={ringing}
         aria-label="Tiếng chuông xe tuần lộc"
         onClick={() => setRinging(bells.toggle())}
-        className="absolute right-3 top-3 grid size-11 place-items-center rounded-control bg-house/80 hover:bg-raised motion-reduce:hidden lg:bottom-4 lg:left-4 lg:right-auto lg:top-auto"
+        // Beside the music button, which only the season has.
+        className={`absolute right-3 top-3 grid size-11 place-items-center rounded-control bg-house/80 hover:bg-raised motion-reduce:hidden lg:bottom-6 lg:right-auto lg:top-auto ${isChristmasSeason() ? 'lg:left-20' : 'lg:left-6'}`}
       >
         <Icon name={ringing ? 'bell' : 'bell-off'} className="size-5" />
       </button>

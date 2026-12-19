@@ -30,6 +30,8 @@ export type IconName =
   | 'pause'
   | 'bell'
   | 'bell-off'
+  | 'music'
+  | 'music-off'
 
 const PATHS: Record<IconName, string> = {
   pin: 'M7 3h10M9 3v7l-4 4v1h14v-1l-4-4V3M12 15v6',
@@ -58,6 +60,8 @@ const PATHS: Record<IconName, string> = {
   pause: 'M8.5 5.5v13M15.5 5.5v13',
   bell: 'M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21.5h4',
   'bell-off': 'M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21.5h4M4 4l16 16',
+  music: 'M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM9 17.5V6l11-2v11.5M20 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
+  'music-off': 'M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM9 17.5V6l11-2v11.5M20 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM3 4l18 17',
 }
 
 export function Icon({ name, className = 'size-5' }: { name: IconName; className?: string }) {

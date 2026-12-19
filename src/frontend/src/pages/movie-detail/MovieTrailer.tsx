@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { music } from '../../components/season/music'
 import { Icon } from '../../components/ui/Icon'
 
 const BUTTON_STYLE = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-seat-line text-center font-semibold text-screen transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:border-lamp active:scale-[.985]'
@@ -18,6 +19,13 @@ function getYouTubeVideoId(url: URL) {
 export default function MovieTrailer({ title, trailerUrl, preview }: { title: string; trailerUrl: string; preview?: boolean }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [showPlayer, setShowPlayer] = useState(false)
+
+  // The trailer has the sound to itself.
+  useEffect(() => {
+    if (!showPlayer) return
+    music.hold('trailer')
+    return () => music.release('trailer')
+  }, [showPlayer])
 
   const url = URL.canParse(trailerUrl) ? new URL(trailerUrl) : null
   if (url?.protocol !== 'https:') return null
