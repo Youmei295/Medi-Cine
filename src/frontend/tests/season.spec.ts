@@ -56,6 +56,29 @@ test('Santa lands once, the pop-up waits for him, a click sends him round again'
   await expect(page.locator('#offer-popup')).toBeHidden()
 })
 
+test('a click while Santa is still flying starts his bells', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Original = window.AudioContext
+    window.AudioContext = class extends Original {
+      constructor() {
+        super()
+        // Like a first visit: silent until a resume() that follows a click.
+        void this.suspend()
+        ;(window as unknown as { bells: AudioContext }).bells = this
+      }
+      resume() {
+        return navigator.userActivation.hasBeenActive ? super.resume() : Promise.resolve()
+      }
+    }
+  })
+  await open(page, '/?season=on&popup=off')
+  const state = () => page.evaluate(() => (window as unknown as { bells?: AudioContext }).bells?.state)
+  await expect.poll(state).toBe('suspended')
+  await page.locator('#hero-stop').click()
+  await expect.poll(state).toBe('running')
+  await expect(page.locator('#sleigh-again')).toHaveCount(0) // still in the air
+})
+
 test('the bells can be switched off and stay off', async ({ page }) => {
   await open(page, '/?season=on&popup=off')
   const bells = page.getByRole('button', { name: 'Tiếng chuông xe tuần lộc' })
