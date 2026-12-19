@@ -1,5 +1,21 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
+export function MovieFilterOption({ label, count, selected, onClick }: {
+  label: string
+  count?: number | string
+  selected: boolean
+  onClick: () => void
+}) {
+  return (
+    <button type="button" aria-pressed={selected} onClick={onClick}
+      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-control px-2 text-left text-caption hover:bg-house/60 focus-visible:outline-offset-[-2px] aria-pressed:bg-lamp/10 aria-pressed:text-lamp disabled:cursor-default">
+      <span className="min-w-0 flex-1 wrap-break-word">{label}</span>
+      {count !== undefined && <span className="tabular text-dust">({count})</span>}
+      {selected && <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0"><path d="m5 12 4 4L19 6" /></svg>}
+    </button>
+  )
+}
+
 /** Native disclosure keeps keyboard activation; Escape and outside clicks dismiss it. */
 export default function MovieFilterMenu({ label, count, alignEnd = false, hint = 'Chọn nhiều', children }: {
   label: string
