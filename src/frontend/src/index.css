@@ -337,3 +337,60 @@
     opacity: 0.4;
   }
 }
+
+/* Reserve space only when pinned. Hover changes the rail, never the page grid. */
+.admin-shell {
+  --rail-inset: 10px;
+  padding-inline-start: var(--rail-inset);
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+}
+
+.admin-rail {
+  top: var(--rail-inset);
+  margin-block: var(--rail-inset);
+  height: calc(100dvh - 2 * var(--rail-inset));
+  border-radius: 18px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+  width: 4.5rem;
+  --rail-delay: 300ms;
+}
+
+.admin-rail .rail-label {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.admin-shell[data-pinned="true"] {
+  grid-template-columns: 15rem minmax(0, 1fr);
+}
+
+.admin-shell[data-pinned="true"] .admin-rail,
+.admin-rail:hover,
+.admin-rail:has(:focus-visible, :popover-open) {
+  width: 15rem;
+  --rail-delay: 0ms;
+
+  & .rail-label {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.admin-shell[data-pinned="false"] .admin-rail:is(:hover, :has(:focus-visible, :popover-open)) {
+  box-shadow: 0 10px 32px -6px rgb(0 0 0 / 0.32), 0 2px 8px rgb(0 0 0 / 0.12);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-shell {
+    transition: grid-template-columns 200ms ease-out;
+  }
+
+  .admin-rail {
+    transition: width 200ms cubic-bezier(.2, .7, .25, 1) var(--rail-delay), box-shadow 200ms var(--rail-delay);
+  }
+
+  .admin-rail .rail-label {
+    transition: opacity 140ms var(--rail-delay);
+  }
+}

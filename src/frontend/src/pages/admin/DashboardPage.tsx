@@ -253,7 +253,7 @@ function DashboardBody({ previous, preview, refresh, report, days, from, refresh
         </Panel>
       </div>
 
-      <DashboardHighlights preview={preview} refresh={refresh} report={report} />
+      <DashboardHighlights days={days} preview={preview} refresh={refresh} report={report} />
     </div>
   )
 }

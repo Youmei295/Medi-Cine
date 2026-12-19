@@ -127,9 +127,9 @@ UCS §§8.1-8.6, PDF pp32-34. Actor: Admin.
 | Source flow / steps | Operation / event / client / job | Role | Outcome / error | Scenario |
 | --- | --- | --- | --- | --- |
 | §8.2.1 steps 1-2, pp32-34 | listAdminRooms | Admin | 200 configured rooms/capacity/status. | SC-U08-B01 |
-| §8.2.1 steps 3a-3d, pp32-34 | CLIENT-FORM + createRoom | Admin | 201 rom_demo_01 with generated stable seat_a01/seat_a02 (fixture IDs). | SC-U08-B02 |
-| §8.2.1 steps 4a-4d, pp32-34 | getAdminRoom + replaceRoomLayout | Admin | 200 layout version increment; configuration not inventory. | SC-U08-B03 |
-| §8.2.1 steps 5a-5b, pp32-34 | updateRoom | Admin | 200 if safe; future/historical capacity guards, audit. | SC-U08-B04 |
+| §8.2.1 steps 3a-3d, pp32-34 | CLIENT-FORM + createRoom | Admin | 201 DRAFT rom_demo_01 with generated stable seat_a01/seat_a02 (fixture IDs). | SC-U08-B02 |
+| §8.2.1 steps 4a-4d, pp32-34 | getAdminRoom + replaceRoomLayout | Admin | 200 layout version increment in DRAFT or MAINTENANCE. ACTIVE only allows seat service changes when unoccupied. | SC-U08-B03 |
+| §8.2.1 steps 5a-5b, pp32-34 | updateRoom | Admin | 200 DRAFT → ACTIVE ↔ MAINTENANCE with capacity guards and audit. Invalid transitions return 409 ROOM_STATE_CONFLICT. | SC-U08-B04 |
 | §8.2.2.1 — Invalid Room Details or Invalid Seat Layout Configuration, p32 | createRoom + replaceRoomLayout | Admin | 422 VALIDATION_ERROR/INVALID_LAYOUT/DUPLICATE_SEAT_LABEL; No partial grid/layout update. | SC-U08-A01 |
 | §8.2.2.2 — Duplicate Screening Room Identifier, p33 | createRoom + updateRoom | Admin | 409 ROOM_NAME_DUPLICATE; No conflicting name saved. | SC-U08-A02 |
 | §8.2.2.3 — Seat or Room Modification Conflicts with Active Showtimes or Booked Seats, p33 | replaceRoomLayout + updateRoom | Admin | 409 LAYOUT_IN_USE; Existing room/seat/booking layout intact; wait completion/cancel safe shows. | SC-U08-A03 |
@@ -141,7 +141,7 @@ UCS §§9.1-9.6, PDF pp35-37. Actor: Admin.
 
 | Source flow / steps | Operation / event / client / job | Role | Outcome / error | Scenario |
 | --- | --- | --- | --- | --- |
-| §9.2.1 steps 1-2, pp35-37 | listAdminShowtimes | Admin | 200 schedule with statuses and occupiedUntil. | SC-U09-B01 |
+| §9.2.1 steps 1-2, pp35-37 | listAdminShowtimes | Admin | 200 schedule with statuses, occupiedUntil, server time and cleaning configuration, including overnight occupancy for windowDays. | SC-U09-B01 |
 | §9.2.1 steps 3a-3e, pp35-37 | listAdminMovies + listAdminRooms + createShowtime | Admin | 201 nonoverlapping showtime, ACTIVE inventory initialized; computed end14:00Z+15m fixture. | SC-U09-B02 |
 | §9.2.1 steps 4a-4c, pp35-37 | getAdminShowtime + updateShowtime | Admin | 200 validated room window; ACTIVE seat snapshot initialized once. | SC-U09-B03 |
 | §9.2.1 steps 5a-5b, pp35-37 | getCancellationImpact + CLIENT-CONFIRM + cancelShowtime + JOB-SHOWTIME-CANCEL | Admin | 202 CANCELLED/PROCESSING, slot released, admissions/new selection fenced, background resolution. | SC-U09-B04 |

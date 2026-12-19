@@ -16,9 +16,9 @@ INSERT INTO users(email,password_hash,full_name,role) VALUES
 INSERT INTO reviews(user_id,movie_id,rating)
 SELECT u.id,m.id,CASE WHEN u.email='review1@uc01.invalid' THEN 4 ELSE 5 END
 FROM users u CROSS JOIN movies m WHERE m.title='UC01 Example Film';
-INSERT INTO rooms(public_id,name,format,row_count,column_count) VALUES
-('01000000-0000-0000-0000-000000000010','UC01 2D','2D',1,1),
-('01000000-0000-0000-0000-000000000011','UC01 3D','3D',1,1);
+INSERT INTO rooms(public_id,name,format,row_count,column_count,status) VALUES
+('01000000-0000-0000-0000-000000000010','UC01 2D','2D',1,1,'ACTIVE'),
+('01000000-0000-0000-0000-000000000011','UC01 3D','3D',1,1,'ACTIVE');
 INSERT INTO seats(room_id,seat_type_id,row_index,col_index,label)
 SELECT r.id,t.id,1,1,'A1' FROM rooms r CROSS JOIN seat_types t WHERE t.name='REGULAR';
 INSERT INTO showtimes(public_id,movie_id,room_id,start_time,end_time,occupied_until,cleaning_minutes,

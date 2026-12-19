@@ -26,6 +26,8 @@ The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection p
 | `GET /api/v1/auth/session` | Authenticated user and absolute expiry. |
 | `DELETE /api/v1/auth/session` | Revokes the current session and returns 204. |
 
+**Admin room and scheduling upgrade (UC08–UC09).** Stop the old API and workers, back up PostgreSQL, run `make migrate` through `027_room_lifecycle.sql`, then start the matching backend and frontend. Existing `INACTIVE` rooms become `MAINTENANCE` and keep their seats. New rooms start in `DRAFT` and require activation before scheduling. No reset or reseed is needed. See the [upgrade and rollback notes](docs/test/UC06-UC09-handoff.md#room-lifecycle-027).
+
 Apply migrations with `make migrate` before login. Provision accounts with Argon2id PHC password hashes and assign privileged grants in `user_permissions`. Legacy seed accounts have placeholder hashes. The independent dev/test seed `sql/seed/003_uc0609.sql` provides usable accounts with stable UUIDs; see the [UC06–UC09 handoff](docs/test/UC06-UC09-handoff.md) for credentials, migrations and verification. Generate a provisioning hash by piping a password to `cargo run --locked --manifest-path backend/Cargo.toml --example dev_account_hash`; privileged account provisioning remains deployment-only. Sessions default to eight hours, configurable with `SESSION_TTL_SECONDS`. Login accepts 20 attempts per minute per direct peer per process, with four concurrent password checks. Deploy behind TLS.
 
 For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with database creation privileges and run `cargo test --locked --manifest-path backend/Cargo.toml`. SQLx creates and migrates a separate database per test.

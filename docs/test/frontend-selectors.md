@@ -253,7 +253,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Chọn ảnh mã QR từ thiết bị | `id=staff-qr-file; name=qrImage` | File input for Upload File in Katalon. |
 | Bật camera quét mã | `id=staff-start-camera` | Requires a selected showtime. |
 | Xem lịch sử phiên | `id=staff-history-toggle` |  |
-| Đăng xuất | `id=workspace-logout` |  |
+| Đăng xuất | `id=workspace-logout` | Open the account menu with `css=button[popovertarget="workspace-account"]` first. On narrow admin screens, open “Mở điều hướng” first. |
 
 ### Staff camera running
 
@@ -403,10 +403,13 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Tìm theo tên phim | `id=admin-movies-search; name=search` |  |
-| Trạng thái | `id=admin-movies-status; name=status` |  |
+| Trạng thái | `xpath=//*[@id='admin-movies-status']//button[@value='{status}']` | Use `ALL`, `NOW_SHOWING`, `COMING_SOON` or `INACTIVE`. The selected button has `aria-pressed="true"`. |
 | Thể loại | `id=admin-movies-genre; name=genre` |  |
 | Thêm phim mới | `id=admin-movie-create` |  |
 | Sửa (theo phim) | `xpath=//*[@data-row-key='{admin-movie}']//*[@data-row-action='edit']` | Use the title in the table. |
+| Thao tác khác | `xpath=//*[@data-row-key='{admin-movie}']//*[@data-row-action='more']` | Opens movie details, showtimes and deactivation options. Inactive movies omit deactivation. |
+| Trang sau | `xpath=//button[@aria-label='Trang sau']` | Shown when more than 10 movies match. |
+| Trang trước | `xpath=//button[@aria-label='Trang trước']` | Shown when more than 10 movies match. |
 
 ### Create or edit a movie
 
@@ -436,8 +439,14 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Thêm phòng chiếu mới | `id=admin-room-create` |  |
-| Sửa phòng và sơ đồ | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit']` | Use the room name in the table. |
+| Thêm phòng chiếu | `id=admin-room-create` |  |
+| Tìm theo tên phòng | `id=admin-rooms-search; name=search` |  |
+| Trạng thái | `xpath=//*[@id='admin-rooms-status']//button[@value='{status}']` | Use `ALL`, `DRAFT`, `ACTIVE` or `MAINTENANCE`. |
+| Định dạng | `id=admin-rooms-format; name=format` |  |
+| Sửa thông tin | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit-info']` | Opens the room information dialog. |
+| Sơ đồ ghế | `xpath=//*[@data-row-key='{room-name}']//*[@data-row-action='edit']` | Opens a modal preview. |
+| Phòng trước / tiếp theo | `aria-label=Phòng trước`, `aria-label=Phòng tiếp theo` | Follows the filtered order at opening. |
+| Đóng sơ đồ | `aria-label=Đóng sơ đồ` | Escape returns to the catalogue. |
 
 ### New room form
 
@@ -449,7 +458,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Định dạng | `id=admin-room-create-format; name=format` |  |
 | Số hàng | `id=admin-room-create-rows; name=rowCount` |  |
 | Số cột | `id=admin-room-create-columns; name=columnCount` |  |
-| Tạo phòng chiếu | `id=admin-room-create-save` |  |
+| Tạo bản thiết kế | `id=admin-room-create-save` |  |
 | Huỷ | `id=admin-room-create-cancel` |  |
 
 ### Room and layout editor
@@ -460,22 +469,28 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 |---|---|---|
 | Tên phòng chiếu | `id=admin-room-name; name=name` |  |
 | Định dạng chiếu | `id=admin-room-format; name=format` |  |
-| Trạng thái vận hành | `id=admin-room-status; name=operationalStatus` |  |
+| Chỉnh sửa sơ đồ | `id=admin-room-design` | Only in design or maintenance. |
+| Kích hoạt / Chuyển sang bảo trì / Mở lại | `id=admin-room-transition` | Preview the room first. |
+| Xác nhận chuyển trạng thái | `id=admin-room-transition-confirm` |  |
 | Lưu thông tin phòng | `id=admin-room-save` |  |
 | Số hàng | `id=admin-room-layout-rows; name=rowCount` |  |
 | Số cột | `id=admin-room-layout-columns; name=columnCount` |  |
 | Áp dụng kích thước | `id=admin-room-layout-apply-size` |  |
-| Ghế thường | `id=admin-room-tool-regular` | Default for free rooms. If the room has unfinished active showtimes or its schedule is unknown, only the seat status tool is available. |
+| Ghế thường | `id=admin-room-tool-regular` | Click or drag to apply the active tool. |
 | Ghế VIP | `id=admin-room-tool-vip` |  |
-| Ghế đôi (2 người) | `id=admin-room-tool-sweetbox` |  |
-| Lối đi (xoá ghế) | `id=admin-room-tool-aisle` |  |
-| Tạm ngưng / mở lại ghế | `id=admin-room-tool-out-of-service` |  |
-| Chọn để sửa nhãn | `id=admin-room-tool-select` | Choose it before clicking a seat to edit its label, type or status. |
+| Ghế đôi | `id=admin-room-tool-sweetbox` | Click to merge with the right cell or drag an even number of columns. Regular and VIP split pairs. |
+| Lối đi | `id=admin-room-tool-aisle` |  |
+| Tạm ngưng | `id=admin-room-tool-out-of-service` | Toggle service status. |
+| Chọn | `id=admin-room-tool-select` | Default. Click to edit properties, drag to select a block. |
+| Chọn hàng / cột | `aria-label=Chọn hàng A`, `aria-label=Chọn cột 1` | Then choose a tool. |
+| Thao tác khác | `id=admin-room-more` | Room metadata, fill, relabel, reset and restore. |
+| Hoàn tác / Làm lại | `aria-label=Hoàn tác`, `aria-label=Làm lại` | Ctrl+Z / Ctrl+Y. |
 | Ô A1 | `xpath=//*[@data-seat-position='A1']` | Room grid position, independent of the editable seat label. |
 | Nhãn ghế | `id=admin-room-seat-label; name=label` | When a seat is selected. |
-| Loại ghế | `id=admin-room-seat-type; name=seatType` |  |
+| Vị trí | `id=admin-room-seat-position` | Read-only. |
+| Loại ghế | `id=admin-room-seat-type` | Read-only. Use the grid tools to change seat types. |
 | Trạng thái ghế | `id=admin-room-seat-status; name=operationalStatus` |  |
-| Lưu sơ đồ ghế | `id=admin-room-layout-save` |  |
+| Lưu sơ đồ ghế | `id=admin-room-layout-save` | Ctrl+S. |
 
 ## UC09 · Manage showtimes
 
@@ -490,9 +505,12 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Phim | `id=admin-showtimes-movie; name=movieId` |  |
 | Định dạng | `id=admin-showtimes-format; name=format` |  |
 | Trạng thái | `id=admin-showtimes-status; name=status` |  |
-| Thêm suất chiếu mới | `id=admin-showtime-create` |  |
+| Thêm suất chiếu | `id=admin-showtime-create` |  |
+| Ngày trước / Ngày tiếp theo | `aria-label=Ngày trước`, `aria-label=Ngày tiếp theo` | Vietnam calendar days. |
+| Danh sách / Timeline | `aria-label=Chế độ xem` | Timeline shows one day. |
+| Thao tác khác | `css=[data-row-action="more"]` | Details, duplicate or cancel. |
 | Sửa suất | `xpath=//*[@data-row-key='{showtime-row}']//*[@data-row-action='edit']` | Row key joins Vietnam date, time, room and film with a spaced middle dot. |
-| Huỷ suất | `xpath=//*[@data-row-key='{showtime-row}']//*[@data-row-action='cancel']` | A cancellable showtime. |
+| Huỷ suất | `xpath=//*[@data-row-key='{showtime-row}']//*[@data-row-action='cancel']` | Open the more menu first for a future showtime. |
 
 ### New showtime form
 
@@ -500,12 +518,12 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Phim chiếu | `id=admin-showtime-movie; name=movieId` |  |
+| Phim | `id=admin-showtime-movie; name=movieId` |  |
 | Phòng chiếu | `id=admin-showtime-room; name=roomId` |  |
 | Ngày chiếu | `id=admin-showtime-date; name=date` |  |
 | Giờ bắt đầu (UTC+7) | `id=admin-showtime-time; name=time` |  |
-| Khung giá vé | `id=admin-showtime-pricing; name=pricingCategory` |  |
-| Trạng thái ban đầu | `id=admin-showtime-status; name=status` | Create form. The draft edit form uses the same ID and `name=activateDraft` for its checkbox. |
+| Khung giá | `id=admin-showtime-pricing; name=pricingCategory` |  |
+| Trạng thái | `id=admin-showtime-status; name=status` | Radio buttons in the create and draft edit forms. |
 | Tạo suất chiếu / Lưu thay đổi | `id=admin-showtime-save` | Changes with the editor mode. |
 | Huỷ | `id=admin-showtime-close-form` |  |
 
@@ -543,6 +561,9 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Tạo mã | `id=promo-create` |  |
+| Tìm mã hoặc tên | `id=promo-search` | Filter by code or campaign name. |
+| Hình thức | `id=promo-kind` | Fixed amount or percentage. |
+| Trạng thái | `css=#promo-status button[aria-pressed="true"]` | Disabled codes always show as stopped. Otherwise the active period is [startsAt, endsAt). |
 | Chỉnh sửa mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='edit']` |  |
 | Ngừng mã | `xpath=//*[@data-row-key='{promo-code}']//*[@data-row-action='deactivate']` | Active codes only. |
 
@@ -556,13 +577,15 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Tên chương trình | `id=promo-name; name=name` |  |
 | Bắt đầu (giờ Việt Nam) | `id=promo-start; name=startsAt` |  |
 | Kết thúc (giờ Việt Nam) | `id=promo-end; name=endsAt` |  |
-| Cách giảm giá | `id=promo-type; name=discountType` |  |
+| Tạo mã ngẫu nhiên | `aria-label=Tạo mã ngẫu nhiên` | |
+| Cách giảm giá | `css=#promo-type button[name="discountType"]` | Choose FIXED_AMOUNT or PERCENTAGE by value. |
 | Mức giảm | `id=promo-value; name=value` |  |
 | Giảm tối đa (₫) | `id=promo-cap; name=maxDiscount` |  |
 | Giá trị đơn tối thiểu (₫) | `id=promo-min; name=minimumSubtotal` |  |
+| Mở danh sách phim / suất | `css=button[popovertarget="promo-options-movieIds"]` / `css=button[popovertarget="promo-options-showtimeIds"]` | Open before checking options. |
 | Phim áp dụng | `xpath=//input[@name='movieIds' and @data-option-label='{promo-movie}']` |  |
 | Suất chiếu áp dụng | `xpath=//input[@name='showtimeIds' and @data-option-label='{promo-showtime}']` | Use the visible choice caption. |
-| Loại ghế (ghế thường) | `xpath=//input[@name='seatTypes' and @value='REGULAR']` |  |
+| Loại ghế (ghế thường) | `xpath=//button[normalize-space()='Ghế thường' and @aria-pressed]` |  |
 | Lưu khuyến mãi | `id=promo-save` |  |
 | Huỷ | `id=promo-cancel` |  |
 | Xác nhận lưu | `id=promotion-edit-confirm` | Dialog on edit. |
@@ -596,13 +619,18 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Từ ngày | `id=report-start; name=from` |  |
+| Khoảng ngày | `aria-label=Khoảng thời gian` | Choose Tùy chỉnh for the date dialog. |
+| Từ ngày | `id=report-start; name=from` | Vietnam calendar days, inclusive, 1–366 days. |
 | Đến ngày | `id=report-end; name=to` |  |
-| Nhóm theo | `id=report-group; name=groupBy` |  |
+| Nhóm theo | `css=#report-group button[name="groupBy"]` | DAY, MOVIE, ROOM or SHOWTIME. |
+| Bộ lọc nâng cao | `xpath=//button[contains(.,'Bộ lọc nâng cao')]` | Choose filters and click Áp dụng. |
 | Phim | `id=report-movie; name=movieId` |  |
 | Phòng | `id=report-room; name=roomId` |  |
 | Suất chiếu | `id=report-showtime; name=showtimeId` |  |
-| Xem báo cáo | `id=report-submit` |  |
+| Xem báo cáo | `id=report-submit` | Custom date range only. |
+| Xem biểu đồ | `xpath=//button[normalize-space()='Xem biểu đồ']` | Available for multiple rows with nonzero metrics. |
+| Xuất CSV | `xpath=//button[normalize-space()='Xuất CSV']` | Includes all filtered rows in display order and server totals. Share is row revenue divided by filtered revenue, blank when the denominator is zero. |
+| Tra cứu giao dịch | `id=payment-lookup-open` | Opens the payment lookup dialog. |
 | Mã thanh toán | `id=payment-id; name=paymentId` |  |
 | Tra cứu | `id=payment-lookup-submit` |  |
 

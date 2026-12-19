@@ -17,9 +17,10 @@ PostgreSQL; mặc định max seats hiện là 8 theo migration, thay cho giá t
 - UC07: quản trị phim có version, chống trùng toàn bộ identity, cờ rà soát tiêu đề,
   phân loại tuổi/format cấu hình và kiểm tra lịch khi đổi thời lượng. INACTIVE giữ
   tham chiếu và snapshot lịch sử.
-- UC08: quản trị phòng và full layout, giữ ID ghế còn tồn tại, retire ghế bỏ,
-  snapshot layout bất biến. Suất ACTIVE chưa kết thúc chặn thay đổi cấu trúc,
-  loại/trạng thái ghế hoặc format/trạng thái phòng.
+- UC08: phòng mới ở trạng thái DRAFT. Thiết kế sơ đồ trong DRAFT hoặc
+  MAINTENANCE. Khi phòng ACTIVE, chỉ được đổi trạng thái phục vụ của ghế
+  nếu không có suất đang chiếm phòng và còn ít nhất một ghế hoạt động.
+  Giữ ID ghế còn tồn tại và snapshot lịch sử khi thay sơ đồ.
 - UC09: DRAFT/ACTIVE và terminal guards, lịch có cleaning interval, PostgreSQL
   exclusion constraint, cảnh báo tác động với token 5 phút và quyền hủy riêng.
   Hủy trả 202 sau khi commit fence/outbox. Worker hoàn tất giải phóng/expiry,
@@ -51,6 +52,34 @@ các chỉnh sửa đã có, kể cả layout mới và suất đã hủy.
 Các seed 001/002 cũ vẫn là fixture refreshable, có thể phục hồi trạng thái demo;
 không dùng chúng để giữ nguyên một buổi demo đang thao tác. Seed 001 đã được giới
 hạn tạo ghế/layout trong hai phòng của nó để không thêm ghế vào phòng khác.
+
+<a id="room-lifecycle-027"></a>
+
+### Nâng cấp phòng và lịch chiếu (027)
+
+1. Dừng API và worker cũ, sao lưu PostgreSQL, chạy `make migrate` đến
+   `027_room_lifecycle.sql`. Migration chuyển phòng `INACTIVE` sang
+   `MAINTENANCE` và tăng version của các phòng này. Phòng `ACTIVE` giữ nguyên.
+   Nếu lỗi, sửa nguyên nhân và chạy lại migration. Không cần reset hoặc seed lại.
+2. Khởi động backend và frontend cùng phiên bản. Kiểm tra `GET /api/v1/admin/rooms`
+   có `operationalStatus` và `hasActiveShowtimes`. Chỉ xếp lịch cho phòng
+   `ACTIVE`. Để kích hoạt phòng mới hoặc mở lại sau bảo trì, cần ít nhất một ghế
+   hoạt động. Suất ACTIVE trong tương lai hoặc chưa hết thời gian dọn phòng
+   chặn chuyển sang bảo trì. Kiểm tra SC-U08-B02 đến SC-U08-B04.
+3. Kiểm tra `GET /api/v1/admin/showtimes?date=2026-12-18&windowDays=1`
+   với quyền Admin. Cửa sổ 1–8 ngày theo giờ Việt Nam gồm cả suất từ hôm trước
+   còn chiếm phòng. Bỏ `windowDays` để lọc theo ngày bắt đầu. Dùng `serverTime`
+   để hiển thị trạng thái và `cleaningMinutes` cấp trang cho suất mới. Mỗi suất
+   đã lưu giữ thời gian dọn riêng. Nếu cấu hình thiếu hoặc sai, cấp trang trả
+   `null`. Kiểm tra `system_settings.cleaning_minutes` trước khi xếp lịch.
+
+Khi cần quay lui, dừng ghi và sao lưu dữ liệu mới. Làm theo hướng dẫn trong
+migration 027 để chuyển DRAFT và MAINTENANCE về INACTIVE, khôi phục ràng buộc
+và mặc định cũ, đồng thời gỡ bản ghi migration trong cùng giao dịch. Sau đó mới
+chạy phiên bản cũ. Phép chuyển ngược mất phân biệt giữa phòng nháp và phòng
+bảo trì. Dùng bản sao lưu trước nâng cấp nếu cần phục hồi đúng trạng thái cũ.
+
+### Ghi chú triển khai trước migration 027
 
 Chạy migration trước khi khởi động. Migration 018 thêm hai bảng hỗ trợ retry và
 impact token cùng các index và hàm đọc nhãn ghế theo snapshot layout của suất. Trước nâng cấp dữ liệu thực, kiểm tra trùng email
