@@ -35,9 +35,10 @@ test('sign-in and registration preserve the selection and hide the password on s
 })
 
 test('profile toggles work independently and reset before validation focuses the first invalid field', async ({ page }) => {
-  const api = await mockApi(page, 'CUSTOMER', call => call.path === '/me/profile'
+  const api = await mockApi(page, 'CUSTOMER', (call) => call.path === '/me/profile'
     ? { json: { id: 'customer', displayName: 'Khách', role: 'CUSTOMER' } } : undefined)
   await page.goto('/profile')
+  await page.locator('#profile-tab-security').click()
   const ids = ['current', 'new', 'confirm'].map(key => '#profile-' + key + '-password')
   for (const id of ids) {
     await expect(page.locator(id)).toHaveAttribute('type', 'password')
