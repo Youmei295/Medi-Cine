@@ -2,7 +2,7 @@
 -- movies 004 still lists as coming soon that have opened since.
 -- Facts (length, rating, release date, credits, trailer) and image links: moveek.com, read on 18/12/2026,
 -- course demo only. Synopses are our own wording. The length of Jumanji comes from flicks.co.nz,
--- and The Nightmare Before Christmas from themoviedb.org.
+-- and The Nightmare Before Christmas from themoviedb.org. The wide pictures of Đơn Hàng Ma Ám and Người Một Nhà: themoviedb.org.
 -- A NULL length means it is not announced yet; "Chưa phân loại" means no rating is published yet.
 -- Safe to run again: existing movies are never overwritten once somebody has edited them.
 BEGIN;
@@ -77,7 +77,7 @@ INSERT INTO demo_movies VALUES
    'Những kiện hàng không người gửi lần lượt đến tay một nhóm sinh viên. Ai mở ra cũng gặp tai ương, và món hàng tiếp theo đang trên đường tới.',
    98, 'T18', '2026-12-11', 'NOW_SHOWING', ARRAY['2D'],
    'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0cff8e2f0ad354250410.webp',
-   NULL,
+   'https://image.tmdb.org/t/p/w1920_and_h1080_multi_faces/dWyyp8S4vBXEsSujLyfEznY10bC.jpg',
    'https://www.youtube.com/watch?v=WSAtpsP7DFg',
    ARRAY['Dinna Jasanti'], ARRAY['Fatih Unru', 'Yasamin Jasem', 'Gabriella Ekaputri', 'Fadly Faisal', 'Fiki Naki'],
    ARRAY['Bí ẩn', 'Giật gân', 'Kinh dị']),
@@ -131,7 +131,7 @@ INSERT INTO demo_movies VALUES
    'Con gái bị bắt nạt ở trường rồi lại bị nghi giết bạn thân. Ông bố đơn thân Jung-gu tự đi tìm sự thật và chạm vào một bí mật cũ của gia đình.',
    110, 'T16', '2026-12-11', 'NOW_SHOWING', ARRAY['2D'],
    'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6afa849aec5d6482335432.webp',
-   'https://cdn.moveek.com/storage/media/cache/large_2x/6afa849b1dba4311465808.webp',
+   'https://image.tmdb.org/t/p/w1920_and_h1080_multi_faces/bJZIsxMa3Bk5RvkseyKrvjrQYxr.jpg',
    'https://www.youtube.com/watch?v=HFHxucHJMWg',
    ARRAY['Lee Ji-Won'], ARRAY['Ryu Seung-ryong', 'Ha Ji-Won', 'Kim Si-a', 'Kim Hae-sook', 'Kim Sun-young'],
    ARRAY['Chính kịch', 'Tội phạm']),
