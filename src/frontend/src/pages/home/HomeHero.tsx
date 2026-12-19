@@ -10,6 +10,7 @@ import { Snow } from '../../components/season/Snow'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { isChristmasSeason } from '../../lib/season'
 import { heroSlides, type HeroSlide } from './heroSlides'
+import { HERO_FACE_RIGHT } from '../../content/picks'
 import { HERO_HEIGHT, HERO_WRAP } from './layout'
 import type { HomeData } from './useHomeData'
 
@@ -135,7 +136,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
                 height={900}
                 fetchPriority={layer.key === 0 ? 'high' : 'auto'}
                 onError={(event) => { event.currentTarget.style.visibility = 'hidden' }}
-                className={`w-full object-cover ${layer.slide.kind === 'campaign' ? 'h-[60%] object-[50%_36%] lg:h-full' : 'h-full object-[60%_30%]'} ${animate ? 'hero-settle' : ''}`}
+                className={`w-full object-cover ${layer.slide.kind === 'campaign' ? 'h-[60%] object-[50%_36%] lg:h-full' : `h-full object-[60%_30%] ${HERO_FACE_RIGHT.has(layer.slide.id) ? 'lg:ml-[17%]' : ''}`} ${animate ? 'hero-settle' : ''}`}
               />
             ) : (
               <div className="size-full bg-wall" />
@@ -226,7 +227,8 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
 /** Small picture in the list of slides: a poster, the month in neon, or the campaign's picture. Wide screens only. */
 function SlideThumb({ slide }: { slide: HeroSlide }) {
   const [failed, setFailed] = useState(false)
-  const box = 'h-14 w-10 shrink-0 rounded-[5px] max-lg:hidden'
+  // In a low window the whole list still has to fit under the header.
+  const box = 'h-14 w-10 shrink-0 rounded-[5px] max-lg:hidden [@media(max-height:47rem)]:h-11 [@media(max-height:47rem)]:w-8'
   if (slide.kind === 'hot') {
     return (
       <span
