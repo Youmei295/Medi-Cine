@@ -69,6 +69,8 @@ test('rating excludes unrated, format multi-select, sorting and mobile layout', 
   await expect(page.locator('[data-movie-title]')).toHaveCount(1)
   await expect(page.locator('[data-movie-title]')).toHaveAttribute('data-movie-title', 'Alpha')
   await page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
+  // The next choice builds on the URL on screen, so let the cleared list arrive first.
+  await expect(page.locator('[data-movie-title]')).toHaveCount(4)
   await page.getByLabel('Sắp xếp', { exact: true }).selectOption('az')
   // Sorting re-renders after the URL changes, so poll the order instead of reading it once.
   const titles = () => page.locator('[data-movie-title]').evaluateAll((els) => els.map((el) => el.getAttribute('data-movie-title')))
