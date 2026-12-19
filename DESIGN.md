@@ -388,11 +388,11 @@ destructive one ("Bỏ giữ ghế") is primary. Used before releasing a hold.
 
 ### Navigation
 
-Header: the logo (`components/ui/Logo.tsx`, D38), main links, login / account on
-the right; the current page is underlined in `lamp`. Skip link first in the
-tab order. "Đang chiếu" and "Sắp chiếu" open the two catalogue tabs (one
-"Phim" link below 640 px); a search field (≥ 1024 px, hidden on the catalogue,
-which has its own) sends the text to `/movies?q=…`. Signed in, a round person
+Header, three parts: "Menu" (an outlined `wall` button from 640 px, an icon below) and the
+search field on the left, the logo (`components/ui/Logo.tsx`, D38) exactly in the middle of the
+page, snacks, "Đặt vé" and login / account on the right. "Đang chiếu", "Sắp chiếu" and "Ưu đãi"
+are in the menu only, not repeated in the bar. Skip link first in the tab order. The search
+field (≥ 1024 px, hidden on the catalogue, which has its own) sends the text to `/movies?q=…`. Signed in, a round person
 button on `pine` (with the logo's hat in season) stands right of the bell and opens the
 account menu (`layout/AccountMenu.tsx`): the name over the side menu's nebula, "Thông tin cá nhân",
 "Vé của tôi" and, below a rule, "Đăng xuất". So the bar holds the same things signed in or not:

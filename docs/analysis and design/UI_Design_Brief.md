@@ -29,6 +29,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 | 0.24 | Christmas music on every page, customer, admin and staff, with one button to switch it off that is always on screen on customer pages (user, 19/12/2026). |
 | 0.25 | Signed in, the header shows a person button; personal details, tickets and sign-out are in its menu, so "Bắp nước" (now with an icon) stays visible (user, 19/12/2026). |
 | 0.26 | Home hero films: Avengers, Khởi Nguyên Giáng Sinh, Hexed, because the wide still of Mẹ Mìn is a cut poster (user, 19/12/2026). |
+| 0.27 | Customer header: menu and search on the left, the logo in the middle, snacks, "Đặt vé" and the account on the right. "Đang chiếu", "Sắp chiếu" and "Ưu đãi" are in the menu only (user, 19/12/2026). |
 | 0.19 | Phase 9 (D37): §4 screen 0 adds the team's monthly picks and the services walk-through; the assistant gets its character, Lumi. |
 | 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
 | 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |
@@ -260,9 +261,8 @@ sales count) and the services at the cinema. As built: `DESIGN.md`, "Home hero",
 - Coming soon tab shows the release date instead of duration.
 - **As built (Phase 3):** tab, search text and genre live in the URL
   (`?status=coming-soon&q=…&genre=…`) so the header search lands here; grid
-  6 / 4 / 3 / 2 columns. Header: "Đang chiếu", "Sắp chiếu" (one "Phim" link
-  below 640 px); the header search field and the account name show from
-  1024 px (they overflowed at 768 px when signed in).
+  6 / 4 / 3 / 2 columns. The header search field shows from 1024 px; the links to
+  the two tabs are in the side menu.
 
 ### 2. Movie details + showtimes (UC01)
 
