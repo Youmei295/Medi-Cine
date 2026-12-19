@@ -117,7 +117,7 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | Đang chiếu | `id=movies-tab-now-showing` |  |
 | Sắp chiếu | `id=movies-tab-coming-soon` |  |
 | Tên phim | `id=movies-search; name=search` | Results update as the text changes. |
-| Thể loại | `xpath=//summary[contains(.,'Thể loại')]`, then `xpath=//details[@open]//button[span[1]='{genre}']` | Click anywhere on the row. `aria-pressed` is true while chosen. `Phân loại tuổi`, `Định dạng`, `Đánh giá` and `Sắp xếp` work the same way. |
+| Thể loại | `xpath=//summary[contains(.,'Thể loại')]`, then `xpath=//details[@open]//button[span[1]='{genre}']` | Click anywhere on the row. `aria-pressed` is true while chosen. `Phân loại tuổi`, `Định dạng` and `Đánh giá` work the same way; open the sort menu with `xpath=//summary[starts-with(@aria-label,'Sắp xếp')]`. |
 | Thẻ phim | `xpath=//*[@data-movie-title='{movie-title}']` | Select a title present in the current catalogue. Add the catalogue region if the query is reused on Home. |
 | Thẻ phim (danh sách) | `xpath=//*[@data-movie-title]` | Many. Select a title before clicking. |
 
