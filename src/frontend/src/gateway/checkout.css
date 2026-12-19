@@ -60,9 +60,8 @@ h1, h2, h3, p {
 }
 
 h1 {
-  font: 600 clamp(1.9rem,4vw,2.75rem)/1.18 Anybody,system-ui,sans-serif;
-  font-stretch: 125%;
-  letter-spacing: -.04em;
+  font: 700 clamp(1.75rem,3.6vw,2.5rem)/1.2 'Be Vietnam Pro',Commissioner,system-ui,sans-serif;
+  letter-spacing: -.02em;
 }
 
 h2 {
@@ -111,8 +110,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   align-items: center;
   gap: 12px;
   text-decoration: none;
-  font: 700 1.05rem Anybody,system-ui,sans-serif;
-  letter-spacing: .04em;
+  font: 800 1.05rem 'Be Vietnam Pro',Commissioner,system-ui,sans-serif;
+  letter-spacing: 0;
 }
 
 .brand>svg {
@@ -535,6 +534,12 @@ footer>span:first-child {
   border-radius: 6px;
   color: var(--screen);
   background: var(--house);
+}
+
+.simulation-field select {
+  appearance: none;
+  padding-right: 36px;
+  background: var(--house) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%239db5b2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 12px center / 16px no-repeat;
 }
 
 #delay-error {
