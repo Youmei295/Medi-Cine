@@ -54,12 +54,14 @@ SAD PENDING_PAYMENT maps to PENDING, CONFIRMED maps to SUCCESS, and ticket ACTIV
 | DRAFT → ACTIVE | Check the saved layout and require at least one working seat. |
 | ACTIVE → MAINTENANCE | Block if any ACTIVE session still occupies the room, including future sessions and cleanup. |
 | MAINTENANCE → ACTIVE | Reopen with at least one working seat. A room cannot return to DRAFT. |
-| Update layout or format | DRAFT and MAINTENANCE allow design changes. ACTIVE permits only seat service-status changes with no occupying session and at least one working seat remaining. Renaming remains possible. |
+| Update layout or format | DRAFT and MAINTENANCE allow design changes. ACTIVE permits only seat service-status changes with at least one working seat remaining. Renaming remains possible. |
 
 The read-only `hasActiveShowtimes` flag reflects ACTIVE sessions whose `occupied_until` is later than server time.
 Writes recheck occupancy under the shared scheduling lock and require the current room version.
-An occupied room returns `409 LAYOUT_IN_USE`. An illegal transition, a locked structure or no working seats on activation returns `409 ROOM_STATE_CONFLICT`.
-Existing showtime capacity, past layout snapshots and issued tickets stay unchanged.
+An occupied room returns `409 LAYOUT_IN_USE`, except for seat service-status changes (UCS §8.2.2.3): those are refused only when a seat leaving service is HELD or SOLD for an occupying session, and the error context lists `conflictingSeatIds` and `conflictingShowtimeIds`.
+After an accepted change, ACTIVE sessions that have not started take the new layout version and capacity, and open seat maps receive `resync_required` with `LAYOUT_CHANGED`. Sessions already running keep theirs.
+An illegal transition, a locked structure or no working seats on activation returns `409 ROOM_STATE_CONFLICT`.
+Past showtime capacity, past layout snapshots and issued tickets stay unchanged.
 
 ## Showtime update transition matrix
 

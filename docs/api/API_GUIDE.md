@@ -1316,15 +1316,15 @@ Find the applicable examples under `paths./admin/promotions/{promotionId}.patch`
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34.
 
-Security/ownership: ADMIN / NONE. Preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with no occupying showtime and at least one working seat.
+Security/ownership: ADMIN / NONE. Preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with at least one working seat left; while a showtime occupies the room, a seat that is HELD or SOLD for it cannot leave service.
 
-Effects: Version new room layout; no change past showtime capacity or booking snapshots. Retry: REQUIRED; Follow the retry and domain rules above.
+Effects: Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots. Retry: REQUIRED; Follow the retry and domain rules above.
 
 Parameters: path `roomId` (required), header `Idempotency-Key` (required). Body: `LayoutInput`.
 
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
-| 200 | application/json / Room | Version new room layout; no change past showtime capacity or booking snapshots. |
+| 200 | application/json / Room | Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots. |
 | 404 | application/json / Error | RESOURCE_NOT_FOUND. The response never reports an unverified success. |
 | 409 | application/json / Error | VERSION_CONFLICT / LAYOUT_IN_USE / ROOM_STATE_CONFLICT. The response never reports an unverified success. |
 | 422 | application/json / Error | DUPLICATE_SEAT_LABEL / INVALID_LAYOUT / LIMIT_EXCEEDED |
