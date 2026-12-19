@@ -527,7 +527,8 @@ stamps; only films on sale released this month), a film, the cinema's **event**,
 more films, the current **offer**. Out of season only films. The three films are the
 team's choice (`HERO_FILMS` in `content/picks.ts`); one without a screening that day gives
 its turn to the newest other film. A still with the face in the middle is moved right on wide
-screens (`HERO_FACE_RIGHT`), clear of the title. In windows up to 752 px high the list's
+screens (`HERO_FACE_RIGHT`), clear of the title. From 1024 to 1280 px `HERO_KEEP_LEFT`
+keeps the left part of a still, so the facts line stays off the face. In windows up to 752 px high the list's
 pictures get smaller, so it never touches the header. The list at the right is the same narrow column of small
 pictures on every slide, without titles: the big title already names the slide (each button
 keeps its name for screen readers and as a tooltip). A progress line marks the current one;
@@ -551,7 +552,7 @@ on) the brass star puts the lamp out, then it flickers back on and Santa flies o
 of the lens, round the moon and away. Snow near the pointer is stirred and glows
 gold; showing the password switches a torch on in the field (`house` on `#ffe9b8`).
 The scene lies behind the card and never takes a key press or click from the form.
-Below 1024 px the projector stands on the card. Pictures by Codex (`public/art/login-*`).
+Below 1024 px the projector stands on the card. The pictures are `public/art/login-*`.
 
 ### Offers (D37)
 

@@ -1,5 +1,5 @@
 /* Login and registration scene (D37): an old projector in the snow throws its light on the card.
-   Pictures by Codex, drawn at 2880 x 1620; everything on them is placed in shares of that size.
+   Pictures drawn at 2880 x 1620; everything on them is placed in shares of that size.
    Measurements: projector cut-out 850 x 920 at (20, 690). */
 @utility login-stage {
   container-type: size;

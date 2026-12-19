@@ -30,6 +30,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 | 0.25 | Signed in, the header shows a person button; personal details, tickets and sign-out are in its menu, so "Bắp nước" (now with an icon) stays visible (user, 19/12/2026). |
 | 0.26 | Home hero films: Avengers, Mẹ Mìn, Hexed; Mẹ Mìn gets its own wide picture made from the full poster, because the distributor's still cuts off her head (user, 19/12/2026). |
 | 0.27 | Customer header: menu and search on the left, the logo in the middle, snacks, "Đặt vé" and the account on the right. "Đang chiếu", "Sắp chiếu" and "Ưu đãi" are in the menu only (user, 19/12/2026). |
+| 0.28 | Home hero films: Avengers, Mẹ Mìn, Đơn Hàng Ma Ám (Hexed leaves). Avengers and Đơn Hàng Ma Ám get their own wide pictures, sharper and without lettering (user, 19/12/2026). |
 | 0.19 | Phase 9 (D37): §4 screen 0 adds the team's monthly picks and the services walk-through; the assistant gets its character, Lumi. |
 | 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
 | 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |
