@@ -18,7 +18,7 @@ WITH opened (public_id, old_title, old_minutes, old_date, title, minutes, rating
    'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0cfab958e91251806298.webp', NULL),
   ('31c8deca-29ad-5c51-906b-bffb1bc1e481'::uuid, 'Avengers: Ngày Tận Thế', 150, DATE '2026-12-18',
    'Avengers: Ngày Tận Thế', 152, 'T13', DATE '2026-12-18',
-   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0d006955c37029794907.webp', 'https://cdn.moveek.com/storage/media/cache/large_2x/6b1a7a1a6ebdb270870059.webp')
+   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0d006955c37029794907.webp', '/backdrops/avengers.webp')
 ), updated AS (
   UPDATE movies m
   SET title = o.title, duration_min = o.minutes, age_rating = o.rating, release_date = o.released,
@@ -77,7 +77,7 @@ INSERT INTO demo_movies VALUES
    'Những kiện hàng không người gửi lần lượt đến tay một nhóm sinh viên. Ai mở ra cũng gặp tai ương, và món hàng tiếp theo đang trên đường tới.',
    98, 'T18', '2026-12-11', 'NOW_SHOWING', ARRAY['2D'],
    'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6b0cff8e2f0ad354250410.webp',
-   'https://image.tmdb.org/t/p/w1920_and_h1080_multi_faces/dWyyp8S4vBXEsSujLyfEznY10bC.jpg',
+   '/backdrops/don-hang-ma-am.webp',
    'https://www.youtube.com/watch?v=WSAtpsP7DFg',
    ARRAY['Dinna Jasanti'], ARRAY['Fatih Unru', 'Yasamin Jasem', 'Gabriella Ekaputri', 'Fadly Faisal', 'Fiki Naki'],
    ARRAY['Bí ẩn', 'Giật gân', 'Kinh dị']),

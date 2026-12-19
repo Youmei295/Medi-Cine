@@ -10,7 +10,7 @@ import { Snow } from '../../components/season/Snow'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { isChristmasSeason } from '../../lib/season'
 import { heroSlides, type HeroSlide } from './heroSlides'
-import { HERO_FACE_RIGHT } from '../../content/picks'
+import { HERO_FACE_RIGHT, HERO_KEEP_LEFT } from '../../content/picks'
 import { HERO_HEIGHT, HERO_WRAP } from './layout'
 import type { HomeData } from './useHomeData'
 
@@ -136,7 +136,7 @@ export function HomeHero({ data, enter, stopped, onStopped, onSettled }: Props) 
                 height={900}
                 fetchPriority={layer.key === 0 ? 'high' : 'auto'}
                 onError={(event) => { event.currentTarget.style.visibility = 'hidden' }}
-                className={`w-full object-cover ${layer.slide.kind === 'campaign' ? 'h-[60%] object-[50%_36%] lg:h-full' : `h-full object-[60%_30%] ${HERO_FACE_RIGHT.has(layer.slide.id) ? 'lg:ml-[17%]' : ''}`} ${animate ? 'hero-settle' : ''}`}
+                className={`w-full object-cover ${layer.slide.kind === 'campaign' ? 'h-[60%] object-[50%_36%] lg:h-full' : `h-full object-[60%_30%] ${HERO_FACE_RIGHT.has(layer.slide.id) ? 'lg:ml-[17%]' : HERO_KEEP_LEFT.has(layer.slide.id) ? 'lg:max-xl:object-[0%_30%]' : ''}`} ${animate ? 'hero-settle' : ''}`}
               />
             ) : (
               <div className="size-full bg-wall" />

@@ -19,11 +19,14 @@ const PICKS = {
 export const HERO_FILMS = [
   '31c8deca-29ad-5c51-906b-bffb1bc1e481', // Avengers: Ngày Tận Thế
   '71d3b380-7370-53e3-9d3a-2d66c01e5904', // Mẹ Mìn: Giao Kèo Với Quỷ
-  '79d26e8a-fdcd-5fcf-8a65-aa2590e20b4e', // Hexed: Thế Giới Phép Thuật
+  'd380ff95-8bb2-5cf8-bf1f-2a3ab4d8b62e', // Đơn Hàng Ma Ám
 ]
 
 /** Stills with the face in the middle: on wide screens they move right, clear of the title. */
 export const HERO_FACE_RIGHT = new Set(['672f9d17-ab5d-5364-860f-a8d2ab02e7bd'])
+
+/** Below 1280 px a wide still is cropped at the sides: this one keeps its left part, so the face stays clear of the facts line. */
+export const HERO_KEEP_LEFT = new Set(['31c8deca-29ad-5c51-906b-bffb1bc1e481'])
 
 /** With fewer films left on release the list is no longer worth a section. */
 const FEWEST = 3

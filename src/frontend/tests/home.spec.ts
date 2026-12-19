@@ -54,7 +54,7 @@ test('the hero runs through the month, films, event and offer, then starts again
 test('the hero shows the films the team chose first, and the list is as narrow on every slide', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   // HERO_FILMS: the second one has no screening today, so the newest other film takes the last turn.
-  const chosen = { 'film-9': '31c8deca-29ad-5c51-906b-bffb1bc1e481', 'film-8': '79d26e8a-fdcd-5fcf-8a65-aa2590e20b4e' }
+  const chosen = { 'film-9': '31c8deca-29ad-5c51-906b-bffb1bc1e481', 'film-8': 'd380ff95-8bb2-5cf8-bf1f-2a3ab4d8b62e' }
   const swap = (body: string) => Object.entries(chosen).reduce((text, [from, to]) => text.replaceAll(`"${from}"`, `"${to}"`), body)
   await page.clock.setFixedTime(new Date('2026-12-21T03:00:00Z'))
   await mockApi(page, null, ({ path }) => {
