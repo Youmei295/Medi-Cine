@@ -1117,6 +1117,103 @@ async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn uc08_seat_service_changes_reach_upcoming_showtimes_but_spare_reserved_seats(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    let (customer, _) = app.provision(&pool, "customer", "CUSTOMER", false).await;
+    let (room, first) = app
+        .room_show(&admin, "Service room", "2026-11-21T12:00:00Z")
+        .await;
+    let second = app.write("POST","/admin/showtimes",&admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-22T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"}),201).await;
+    let path = format!("/admin/rooms/{}", room["id"].as_str().unwrap());
+    let layout = format!("{path}/layout");
+    let seat =
+        |index: usize| Uuid::parse_str(room["seats"][index]["id"].as_str().unwrap()).unwrap();
+    let mut b =
+        json!({"expectedVersion":room["version"],"rows":1,"columns":2,"seats":room["seats"]});
+    let shows: Vec<String> = [&first, &second]
+        .iter()
+        .map(|show| format!("/showtimes/{}", show["id"].as_str().unwrap()))
+        .collect();
+    let mut ids = vec![];
+    for show in [&first, &second] {
+        let id: i64 = sqlx::query_scalar("SELECT id FROM showtimes WHERE public_id::text=$1")
+            .bind(show["id"].as_str().unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+
+    // Someone holds A2 for the second showtime: A2 stays, and nothing changes.
+    let held = acquire_hold(&pool, customer, ids[1], &[seat(1)], app.now())
+        .await
+        .unwrap();
+    b["seats"][1]["operationalStatus"] = json!("OUT_OF_SERVICE");
+    let refused = app.write("PUT", &layout, &admin, b.clone(), 409).await;
+    assert_eq!(refused["code"], "LAYOUT_IN_USE");
+    assert_eq!(
+        refused["context"],
+        json!({"conflictingSeatIds":[room["seats"][1]["id"]],"conflictingShowtimeIds":[second["id"]]})
+    );
+    assert_eq!(
+        app.read(&path, Some(&admin), 200).await["version"],
+        room["version"]
+    );
+
+    // A1 is free everywhere: it leaves service and both showtimes stop selling it at once.
+    b["seats"][1]["operationalStatus"] = json!("ACTIVE");
+    b["seats"][0]["operationalStatus"] = json!("OUT_OF_SERVICE");
+    let paused = app.write("PUT", &layout, &admin, b.clone(), 200).await;
+    assert_eq!(paused["seats"][0]["operationalStatus"], "OUT_OF_SERVICE");
+    for (path, id) in shows.iter().zip(&ids) {
+        let map = app.read(&format!("{path}/seats"), None, 200).await;
+        assert_eq!(map["layoutVersion"], 2);
+        assert_eq!(map["seats"][0]["operationalStatus"], "OUT_OF_SERVICE");
+        assert_eq!(map["seats"][0]["state"], Value::Null);
+        assert!(
+            acquire_hold(&pool, customer, *id, &[seat(0)], app.now())
+                .await
+                .is_err()
+        );
+        let (capacity, events): (i32, i64) = sqlx::query_as("SELECT capacity_snapshot,(SELECT count(*) FROM outbox_events WHERE aggregate_type='SHOWTIME' AND aggregate_id=$1 AND payload->>'type'='layout_changed') FROM showtimes WHERE id=$1")
+            .bind(id).fetch_one(&pool).await.unwrap();
+        assert_eq!((capacity, events), (1, 1));
+    }
+    assert_eq!(app.read(&shows[0], None, 200).await["availableSeats"], 1);
+    // The customer's hold survived the change.
+    let state: String = sqlx::query_scalar("SELECT ss.status FROM showtime_seats ss JOIN seats s ON s.id=ss.seat_id WHERE ss.held_hold_id=$1 AND s.public_id=$2")
+        .bind(held).bind(seat(1)).fetch_one(&pool).await.unwrap();
+    assert_eq!(state, "HELD");
+
+    // A showtime created meanwhile has no inventory for A1; reopening the seat adds it everywhere.
+    let third = app.write("POST","/admin/showtimes",&admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-23T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"}),201).await;
+    b["expectedVersion"] = paused["version"].clone();
+    b["seats"][0]["operationalStatus"] = json!("ACTIVE");
+    app.write("PUT", &layout, &admin, b.clone(), 200).await;
+    for show in [&first, &second, &third] {
+        let map = app
+            .read(
+                &format!("/showtimes/{}/seats", show["id"].as_str().unwrap()),
+                None,
+                200,
+            )
+            .await;
+        assert_eq!(map["seats"][0]["state"], "AVAILABLE");
+    }
+    acquire_hold(&pool, customer, ids[0], &[seat(0)], app.now())
+        .await
+        .unwrap();
+
+    // Anything beyond the service status still waits for the schedule to end.
+    b["expectedVersion"] = json!(paused["version"].as_i64().unwrap() + 1);
+    b["seats"][0]["type"] = json!("VIP");
+    let refused = app.write("PUT", &layout, &admin, b, 409).await;
+    assert_eq!(refused["code"], "LAYOUT_IN_USE");
+    assert_eq!(refused["context"], Value::Null);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
 async fn uc09_schedule_transitions_overlap_permissions_and_stale_impact(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;

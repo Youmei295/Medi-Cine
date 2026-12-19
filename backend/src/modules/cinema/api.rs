@@ -3,7 +3,7 @@ use crate::{
     http::{
         extract::ValidatedQuery,
         pagination::{CursorToken, Page, parse_page_limit},
-        v1_error::ApiError,
+        v1_error::{ApiError, ErrorContext},
     },
     modules::identity::{Actor, Policy},
     shared::admin::*,
@@ -234,8 +234,13 @@ async fn save(
         || value["format"] != original["format"]
         || value["operationalStatus"] != original["operationalStatus"];
     // Scheduling takes the same transaction lock before checking room status.
-    if disruptive && original["hasActiveShowtimes"] == true {
-        return Err(conflict("LAYOUT_IN_USE"));
+    let in_use = original["hasActiveShowtimes"] == true;
+    if disruptive && in_use {
+        // UCS 8.2.2.3 protects reserved seats: any other seat may still leave or re-enter service.
+        if !(layout && same_seat_plan(&original, &value)) {
+            return Err(conflict("LAYOUT_IN_USE"));
+        }
+        reject_reserved_seats(db, rid, &original, &value, now).await?;
     }
     let from = original["operationalStatus"].as_str().unwrap();
     let to = value["operationalStatus"].as_str().unwrap();
@@ -319,6 +324,9 @@ async fn save(
         let snapshot:Value=sqlx::query_scalar("SELECT COALESCE(jsonb_agg(jsonb_build_object('seatId',s.public_id,'row',s.row_index,'number',s.col_index,'label',s.label,'type',t.name,'operationalStatus',CASE WHEN s.is_active THEN 'ACTIVE' ELSE 'OUT_OF_SERVICE' END) ORDER BY s.row_index,s.col_index),'[]') FROM seats s JOIN seat_types t ON t.id=s.seat_type_id WHERE s.room_id=$1 AND s.retired_at IS NULL").bind(rid).fetch_one(&mut *db).await?;
         sqlx::query("INSERT INTO room_layout_versions(room_id,layout_version,row_count,column_count,seats_snapshot) SELECT id,layout_version,row_count,column_count,$2 FROM rooms WHERE id=$1 ON CONFLICT DO NOTHING").bind(rid).bind(snapshot).execute(&mut *db).await?;
     }
+    if structural && in_use {
+        move_showtimes_to_layout(db, rid, now).await?;
+    }
     let result = room(db, &public, now).await?;
     audit(
         db,
@@ -337,6 +345,99 @@ async fn save(
     .await?;
     Ok(result)
 }
+/// A seat that is held or sold for a showtime still occupying the room stays in service.
+async fn reject_reserved_seats(
+    db: &mut PgConnection,
+    room: i64,
+    before: &Value,
+    after: &Value,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<()> {
+    let working: std::collections::HashSet<_> = before["seats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|seat| seat["operationalStatus"] == "ACTIVE")
+        .map(|seat| seat["id"].as_str().unwrap())
+        .collect();
+    let paused: Vec<&str> = after["seats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|seat| seat["operationalStatus"] != "ACTIVE")
+        .filter_map(|seat| seat["id"].as_str().filter(|id| working.contains(id)))
+        .collect();
+    // Holds lock the showtime first, so none can slip in between this check and the commit.
+    let showtimes: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM showtimes WHERE room_id=$1 AND status='ACTIVE' AND occupied_until>$2
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(room)
+    .bind(now)
+    .fetch_all(&mut *db)
+    .await?;
+    let reserved: Vec<(String, String)> = sqlx::query_as(
+        "SELECT s.public_id::text, sh.public_id::text
+         FROM showtime_seats ss JOIN seats s ON s.id=ss.seat_id JOIN showtimes sh ON sh.id=ss.showtime_id
+         WHERE sh.id=ANY($1) AND s.public_id::text=ANY($2)
+           AND (ss.status='SOLD' OR (ss.status='HELD' AND ss.held_until>$3))
+         ORDER BY sh.start_time,sh.id,s.row_index,s.col_index",
+    )
+    .bind(&showtimes)
+    .bind(&paused)
+    .bind(now)
+    .fetch_all(&mut *db)
+    .await?;
+    if reserved.is_empty() {
+        return Ok(());
+    }
+    let (mut seats, mut shows): (Vec<String>, Vec<String>) = reserved.into_iter().unzip();
+    shows.dedup();
+    seats.sort_unstable();
+    seats.dedup();
+    // Contract limits of ErrorContext.
+    seats.truncate(20);
+    shows.truncate(100);
+    Err(conflict("LAYOUT_IN_USE").with_context(ErrorContext {
+        conflicting_seat_ids: Some(seats),
+        conflicting_showtime_ids: Some(shows),
+        ..Default::default()
+    }))
+}
+
+/// Showtimes that have not started sell from the new layout; started ones keep theirs.
+async fn move_showtimes_to_layout(
+    db: &mut PgConnection,
+    room: i64,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<()> {
+    let showtimes: Vec<i64> = sqlx::query_scalar(
+        "UPDATE showtimes sh SET layout_version=r.layout_version,inventory_version=sh.inventory_version+1,
+             capacity_snapshot=(SELECT count(*) FROM seats WHERE room_id=r.id AND is_active AND retired_at IS NULL)
+         FROM rooms r WHERE r.id=$1 AND sh.room_id=r.id AND sh.status='ACTIVE' AND sh.start_time>$2
+         RETURNING sh.id",
+    )
+    .bind(room)
+    .bind(now)
+    .fetch_all(&mut *db)
+    .await?;
+    // A seat that was out of service when a showtime was created has no inventory there yet.
+    sqlx::query(
+        "INSERT INTO showtime_seats(showtime_id,seat_id)
+         SELECT sh.id,s.id FROM unnest($1::bigint[]) sh(id) CROSS JOIN seats s
+         WHERE s.room_id=$2 AND s.is_active AND s.retired_at IS NULL
+         ON CONFLICT(showtime_id,seat_id) DO NOTHING",
+    )
+    .bind(&showtimes)
+    .bind(room)
+    .execute(&mut *db)
+    .await?;
+    for showtime in showtimes {
+        crate::realtime::inventory::append_layout_change(db, showtime, now).await?;
+    }
+    Ok(())
+}
+
 // An operating room allows individual service-status changes only.
 fn same_seat_plan(before: &Value, after: &Value) -> bool {
     if before["rows"] != after["rows"] || before["columns"] != after["columns"] {
