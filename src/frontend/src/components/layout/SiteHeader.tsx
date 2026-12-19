@@ -4,16 +4,17 @@ import { NotificationBell } from '../notifications/NotificationBell'
 import { Icon, Logo } from '../ui'
 import { isChristmasSeason } from '../../lib/season'
 import { useSession } from '../../lib/session'
+import { AccountMenu } from './AccountMenu'
 import { Garland } from './Garland'
 import { SideMenu } from './SideMenu'
 
 /**
  * Customer header (brief §4, D37): menu, logo, catalogue links, search, "Đặt vé"
- * and the account. What does not fit a width is in the side menu. It stays on
+ * and the account menu. What does not fit a width is in the side menu. It stays on
  * screen from 640 px, except while booking, where the seat map needs the height.
  */
 export function SiteHeader({ unreadRevision, sticky }: { unreadRevision: number; sticky: boolean }) {
-  const { session, status, signOut } = useSession()
+  const { session, status } = useSession()
   const { pathname, search } = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const season = isChristmasSeason()
@@ -72,13 +73,13 @@ export function SiteHeader({ unreadRevision, sticky }: { unreadRevision: number;
         </Link>
 
         <div className="ml-auto flex min-w-0 items-center gap-x-3 sm:gap-x-5">
-          {!onCatalogue && <HeaderSearch wide={Boolean(session)} />}
-          {role !== 'STAFF' && role !== 'ADMIN' && <SnacksLink wide={Boolean(session)} />}
+          {!onCatalogue && <HeaderSearch />}
+          {role !== 'STAFF' && role !== 'ADMIN' && <SnacksLink />}
           {role !== 'STAFF' && role !== 'ADMIN' && (
             <Link
               id="header-book"
               to="/movies"
-              className={`sweep hidden h-10.5 items-center gap-2 rounded-control bg-lamp px-4 font-semibold text-house ${session ? 'xl:inline-flex' : 'sm:inline-flex'}`}
+              className="sweep hidden h-10.5 items-center gap-2 rounded-control bg-lamp px-4 font-semibold text-house sm:inline-flex"
             >
               <Icon name="ticket" />
               Đặt vé
@@ -94,58 +95,11 @@ export function SiteHeader({ unreadRevision, sticky }: { unreadRevision: number;
               Soát vé
             </Link>
           )}
-          {role === 'CUSTOMER' && (
-            <Link
-              id="header-bookings"
-              to="/bookings"
-              aria-current={pathname === '/bookings' ? 'page' : undefined}
-              className={`max-sm:hidden ${link(pathname === '/bookings')}`}
-            >
-              Vé của tôi
-            </Link>
-          )}
-          {status === 'authenticated' && session && role === 'CUSTOMER' && (
-            <NotificationBell key={session.user.id} revision={unreadRevision} />
-          )}
-          {session && role === 'CUSTOMER' && (
-            <>
-              {/* Wide screens: the name opens the account page (UC06). Narrower ones have no
-                  room for the name and "Đăng xuất": "Tài khoản" opens the page, which signs out. */}
-              <Link
-                id="header-profile-desktop"
-                to="/profile"
-                title={`Tài khoản: ${session.user.displayName}`}
-                aria-current={pathname === '/profile' ? 'page' : undefined}
-                className={`hidden max-w-32 truncate lg:inline min-[90rem]:max-w-44 ${link(pathname === '/profile')}`}
-              >
-                {session.user.displayName}
-              </Link>
-              <Link
-                id="header-profile-compact"
-                to="/profile"
-                aria-label="Tài khoản"
-                aria-current={pathname === '/profile' ? 'page' : undefined}
-                className={`inline-flex h-11 min-w-11 items-center justify-center rounded-control lg:hidden ${link(pathname === '/profile')}`}
-              >
-                <Icon name="user" className="size-5 sm:hidden" />
-                <span className="hidden sm:inline">Tài khoản</span>
-              </Link>
-            </>
-          )}
-          {session && role !== 'CUSTOMER' && (
-            <span title={session.user.displayName} className="hidden max-w-44 truncate text-dust lg:inline">
-              {session.user.displayName}
-            </span>
-          )}
           {session ? (
-            <button
-              id="header-logout"
-              type="button"
-              onClick={() => void signOut()}
-              className={`text-dust hover:text-screen ${role === 'CUSTOMER' ? 'hidden lg:inline' : 'max-sm:hidden'}`}
-            >
-              Đăng xuất
-            </button>
+            <div className="flex items-center gap-1 sm:gap-2">
+              {role === 'CUSTOMER' && status === 'authenticated' && <NotificationBell key={session.user.id} revision={unreadRevision} />}
+              <AccountMenu />
+            </div>
           ) : (
             <Link id="header-login" to="/login" aria-current={pathname === '/login' ? 'page' : undefined} className={link(pathname === '/login')}>
               Đăng nhập
@@ -166,12 +120,12 @@ const KERNELS = [
 ]
 
 /** To the snack counter's place on Home. Snacks are not sold on the web (D37). */
-function SnacksLink({ wide }: { wide: boolean }) {
+function SnacksLink() {
   return (
     <Link
       id="header-snacks"
       to="/#bap-nuoc"
-      className={`group relative isolate hidden h-10.5 items-center rounded-control bg-pine px-4 font-semibold transition-colors duration-200 hover:bg-berry hover:text-white ${wide ? 'min-[96rem]:inline-flex' : 'xl:inline-flex'}`}
+      className="group relative isolate hidden h-10.5 items-center gap-2 rounded-control bg-pine px-4 font-semibold transition-colors duration-200 hover:bg-berry hover:text-white xl:inline-flex"
     >
       <span aria-hidden="true" className="popcorn">
         {KERNELS.map(({ x, y, r }, i) => (
@@ -181,13 +135,14 @@ function SnacksLink({ wide }: { wide: boolean }) {
           </svg>
         ))}
       </span>
+      <Icon name="popcorn" />
       Bắp nước
     </Link>
   )
 }
 
 /** Sends the text to the catalogue (?q=…), which runs the search (UC01). */
-function HeaderSearch({ wide }: { wide: boolean }) {
+function HeaderSearch() {
   const navigate = useNavigate()
   const [text, setText] = useState('')
   const id = 'header-search'
@@ -200,8 +155,7 @@ function HeaderSearch({ wide }: { wide: boolean }) {
   }
 
   return (
-    // A signed-in header holds more, so its search field needs a wider screen.
-    <form role="search" onSubmit={onSubmit} className={`hidden min-w-0 ${wide ? 'min-[84rem]:block' : 'lg:block'}`}>
+    <form role="search" onSubmit={onSubmit} className="hidden min-w-0 lg:block">
       <label htmlFor={id} className="sr-only">
         Tìm phim theo tên
       </label>

@@ -47,19 +47,24 @@ export function LogoMark({ className = 'h-7', christmas = false }: { className?:
         </>
       )}
       <path d="M158 35L182.3 50L158 65Z" className={christmas ? 'fill-lamp stroke-lamp' : 'fill-screen stroke-screen'} strokeWidth="4.5" strokeLinejoin="round" />
-      {christmas && <SantaHat />}
+      {christmas && (
+        <g transform="translate(38 12) rotate(-22) scale(.135)">
+          <SantaHat />
+        </g>
+      )}
     </svg>
   )
 }
 
-function SantaHat() {
+/** Drawn around the middle of its fur band, 432 wide: place and scale it with a `<g>`. */
+export function SantaHat() {
   return (
-    <g transform="translate(38 12) rotate(-22) scale(.135)">
+    <>
       <path d="M-178-44C-150-230-30-330 92-304 190-282 262-190 286-92 226-140 190-158 168-150 188-110 190-80 186-44Z" className="fill-berry" />
       <path d="M-60-60C-40-170 20-240 110-262 60-190 60-120 76-60Z" className="fill-berry-deep" opacity=".55" />
       <rect x="-214" y="-72" width="432" height="104" rx="52" className="fill-snow" />
       <circle cx="290" cy="-66" r="62" className="fill-snow" />
-    </g>
+    </>
   )
 }
 

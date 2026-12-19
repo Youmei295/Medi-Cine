@@ -89,6 +89,48 @@ test('the menu keeps focus inside, closes on Esc and lists only what the role ma
   await expect(menu).toBeHidden()
 })
 
+test('the account button opens the personal pages and signs out', async ({ page }) => {
+  await stub(page, 'CUSTOMER')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/offers')
+    const button = page.locator('#header-account')
+    const menu = page.locator('#account-menu')
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.locator('#header-logout')).toHaveCount(0)
+    await button.click()
+    await expect(menu.getByRole('link')).toHaveText(['Thông tin cá nhân', 'Vé của tôi'])
+    const box = (await menu.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(button).toBeFocused()
+    await button.click()
+    await page.getByRole('heading', { level: 1 }).click({ position: { x: 5, y: 5 } })
+    await expect(menu).toHaveCount(0)
+    // Walking out with Tab closes it too: two links, "Đăng xuất", then the page.
+    await button.click()
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
+    await expect(menu).toHaveCount(0)
+
+    await button.click()
+    await page.locator('#header-profile').click()
+    await expect(page).toHaveURL(/\/profile$/)
+    await expect(menu).toHaveCount(0)
+    await button.click()
+    await expect(page.locator('#header-profile')).toHaveAttribute('aria-current', 'page')
+    await page.locator('#header-bookings').click()
+    await expect(page).toHaveURL(/\/bookings$/)
+  }
+  await page.goto('/offers')
+  await page.locator('#header-account').click()
+  await page.locator('#header-logout').click()
+  await expect(page.locator('#header-login')).toBeVisible()
+  await expect(page.locator('#header-account')).toHaveCount(0)
+})
+
 test('the header fits every width for guests and customers', async ({ page }) => {
   for (const role of [null, 'CUSTOMER'] as const) {
     await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -97,6 +139,7 @@ test('the header fits every width for guests and customers', async ({ page }) =>
     for (const width of [320, 390, 640, 768, 1024, 1280, 1366, 1440, 1536, 1920]) {
       await page.setViewportSize({ width, height: 800 })
       await expect(page.locator(role ? '#header-notifications' : '#header-login')).toBeVisible()
+      await expect(page.locator('#header-snacks')).toBeVisible({ visible: width >= 1280 })
       const fit = await page.locator('header nav').first().evaluate((nav) => ({ page: document.documentElement.scrollWidth - innerWidth, nav: nav.scrollWidth - nav.clientWidth }))
       expect(fit, `${role ?? 'guest'} at ${width}px`).toEqual({ page: 0, nav: 0 })
     }
