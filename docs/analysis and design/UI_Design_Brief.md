@@ -27,6 +27,7 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 | 0.22 | The Christmas hero slides, event and pop-up share one rendered set with a bulb-lit sign and no people; ticket cards and the New Year pop-up keep their photographs; every slide in the hero's list has a small picture (user, 19/12/2026). |
 | 0.23 | Home hero: the list at the right is pictures only on every slide; its three films are the team's choice (Avengers, Mẹ Mìn, Hexed); the 10% offer is back to its photograph (user, 19/12/2026). |
 | 0.24 | Christmas music on every page, customer, admin and staff, with one button to switch it off that is always on screen on customer pages (user, 19/12/2026). |
+| 0.25 | Signed in, the header shows a person button; personal details, tickets and sign-out are in its menu, so "Bắp nước" (now with an icon) stays visible (user, 19/12/2026). |
 | 0.19 | Phase 9 (D37): §4 screen 0 adds the team's monthly picks and the services walk-through; the assistant gets its character, Lumi. |
 | 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
 | 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |

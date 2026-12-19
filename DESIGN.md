@@ -392,8 +392,11 @@ Header: the logo (`components/ui/Logo.tsx`, D38), main links, login / account on
 the right; the current page is underlined in `lamp`. Skip link first in the
 tab order. "Đang chiếu" and "Sắp chiếu" open the two catalogue tabs (one
 "Phim" link below 640 px); a search field (≥ 1024 px, hidden on the catalogue,
-which has its own) sends the text to `/movies?q=…`; the account name also shows
-from 1024 px so the bar never overflows at 768 px. Booking steps on screens 4–5: Chọn suất → Chọn ghế → Xác nhận →
+which has its own) sends the text to `/movies?q=…`. Signed in, a round person
+button on `pine` (with the logo's hat in season) stands right of the bell and opens the
+account menu (`layout/AccountMenu.tsx`): the name over the side menu's nebula, "Thông tin cá nhân",
+"Vé của tôi" and, below a rule, "Đăng xuất". So the bar holds the same things signed in or not:
+"Đặt vé" from 640 px, "Bắp nước" (`pine`, `popcorn` icon) from 1280 px. Booking steps on screens 4–5: Chọn suất → Chọn ghế → Xác nhận →
 Thanh toán. Done steps show a ✓ (plus "(đã xong)" for screen readers),
 the current step is bold `screen` with `aria-current="step"`, steps to do show
 their number. Below 640 px only the current step shows its name (others keep

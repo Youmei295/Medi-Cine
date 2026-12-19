@@ -18,12 +18,12 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 |---|---|---|
 | Đăng nhập | `id=header-login` | Guest. |
 | Menu | `id=header-menu` | Opens the side menu at every width. |
-| Đặt vé | `id=header-book` | 640 px or wider for guests, 1280 px or wider when signed in. |
-| Bắp nước | `id=header-snacks` | 1280 px or wider for guests, 1536 px or wider when signed in. Goes to `/#bap-nuoc`. |
+| Đặt vé | `id=header-book` | 640 px or wider. |
+| Bắp nước | `id=header-snacks` | 1280 px or wider. Goes to `/#bap-nuoc`. |
 | Đang chiếu | `id=header-now-showing` | 768 px or wider. |
 | Sắp chiếu | `id=header-coming-soon` | 768 px or wider. |
 | Ưu đãi | `id=header-offers` | 1280 px or wider. |
-| Tìm phim theo tên | `id=header-search; name=search` | 1024 px or wider for guests, 1344 px or wider when signed in, except on the catalogue. |
+| Tìm phim theo tên | `id=header-search; name=search` | 1024 px or wider, except on the catalogue. |
 
 ### Every page, in season
 
@@ -37,10 +37,10 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
-| Tài khoản (tên hiển thị) | `id=header-profile-desktop` | Desktop at 1024 px or wider. |
-| Tài khoản | `id=header-profile-compact` | Shown below 1024 px. |
-| Đăng xuất | `id=header-logout` | Desktop customer header. Mobile customers sign out in the profile. |
-| Vé của tôi | `id=header-bookings` | Customer only. |
+| Tài khoản (person button) | `id=header-account` | Every width. Click it first: the three rows below exist only while its menu is open. |
+| Thông tin cá nhân | `id=header-profile` | In the account menu. Customer only. |
+| Vé của tôi | `id=header-bookings` | In the account menu. Customer only. |
+| Đăng xuất | `id=header-logout` | In the account menu, every role. |
 
 ### Side menu
 
