@@ -42,7 +42,8 @@ export default function MovieListPage() {
     formats: params.getAll('format'),
     rating: RATING_LEVELS.includes(rating) ? Number(rating) : 0,
   }
-  const sort = SORTS.find((s) => s.value === params.get('sort'))?.value ?? 'release'
+  const selectedSort = SORTS.find((s) => s.value === params.get('sort')) ?? SORTS[0]
+  const sort = selectedSort.value
   usePageTitle(`Phim ${tab.label.toLowerCase()}`)
   const update = useCallback((key: string, values: string[]) => {
     setParams((prev) => {
@@ -164,7 +165,7 @@ export default function MovieListPage() {
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
           {groups.map((group, index) => {
             const values = [...new Set([...group.options, ...group.values])]
-            return <MovieFilterMenu key={group.key} label={group.label} count={group.values.length} alignEnd={index === 1}>
+            return <MovieFilterMenu key={group.key} label={group.label} count={group.values.length} align={index === 1 ? 'end-on-mobile' : 'start'}>
               <fieldset disabled={loading || failed}>
                 <legend className="sr-only">{group.label}</legend>
                 <div className="flex max-h-64 flex-col overflow-y-auto">
@@ -187,11 +188,11 @@ export default function MovieListPage() {
           </MovieFilterMenu>
         </div>
         <div className="flex items-center justify-between gap-2 lg:justify-end">
-          <label htmlFor="movies-sort" className="shrink-0 text-caption text-dust">Sắp xếp</label>
-          <select id="movies-sort" value={sort} onChange={(e) => update('sort', [e.target.value])}
-            className="h-11 min-w-0 rounded-control border border-transparent bg-house pr-2 pl-1 text-caption text-screen">
-            {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-          </select>
+          <span aria-hidden="true" className="shrink-0 text-caption text-dust">Sắp xếp</span>
+          <MovieFilterMenu label="Sắp xếp" triggerLabel={selectedSort.label} hint="Chọn thứ tự" align="end">
+            {SORTS.map((option) => <MovieFilterOption key={option.value} label={option.label}
+              selected={sort === option.value} onClick={() => update('sort', [option.value])} />)}
+          </MovieFilterMenu>
         </div>
       </div>
       {(chips.length > 0 || sort !== 'release') && <div aria-label="Bộ lọc đang áp dụng" className="mt-4 flex flex-wrap items-center gap-2">
