@@ -222,7 +222,6 @@
       gap: 0.5rem;
       overflow: hidden;
       white-space: nowrap;
-      font: inherit;
     }
 
     #admin-main select::picker-icon {

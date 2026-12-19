@@ -177,7 +177,7 @@ export default function AdminLayout() {
           <Navigation pinned={pinned} onToggle={toggle} />
         </aside>
       ) : (
-        <header className={`relative flex min-h-16 items-center gap-2 border-b border-aisle bg-wall px-3 sm:px-6 ${season ? 'pb-1 pt-10' : ''}`}>
+        <header className={`relative flex min-h-16 items-center gap-2 border-b border-aisle bg-wall px-3 sm:px-6 ${season ? (staff ? 'pb-1 pt-10' : 'pb-1 pt-13') : ''}`}>
           {season && <Garland />}
           {!staff && <button className={iconButton} aria-label="Mở điều hướng" aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}>
             <Icon name="menu" />
