@@ -120,7 +120,7 @@ test('room design preview, activation, maintenance and reopening require explici
   api.expectNoUnexpectedCalls()
 })
 
-test('an occupied room is read-only until a fresh check clears the schedule', async ({ page }) => {
+test('an occupied room keeps its status and layout locked until a fresh check clears the schedule', async ({ page }) => {
   let locked = true
   const api = await mockApi(page, 'ADMIN', ({ method, path, body }) => {
     const item = { ...room, hasActiveShowtimes: locked }
@@ -134,8 +134,7 @@ test('an occupied room is read-only until a fresh check clears the schedule', as
   await expect(page.locator('#admin-room-layout-rows')).toHaveCount(0)
   const first = page.locator('#admin-room-preview-1-1')
   await first.click()
-  await expect(page.getByRole('dialog', { name: 'Ghế A1' })).toContainText('Chưa thể đổi trạng thái ghế')
-  await expect(page.getByRole('dialog', { name: 'Ghế A1' }).locator('button[type=submit]')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Ghế A1' })).toContainText('bán lại ở mọi suất chưa bắt đầu')
   await page.keyboard.press('Escape')
   locked = false
   await page.locator('#admin-room-check').click()

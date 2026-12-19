@@ -86,6 +86,14 @@ export function roomWriteError(error: unknown, ids: FieldIds) {
   return roomFormFailure(links, message, code)
 }
 
+/** Copy for a seat the server keeps in service because a customer holds it or has bought it. */
+export function reservedSeatError(error: unknown, seat: SeatConfig) {
+  if (!(error instanceof ApiHttpError) || error.body.code !== 'LAYOUT_IN_USE') return undefined
+  const showtimes = error.body.context?.conflictingShowtimeIds?.length
+  if (!showtimes) return undefined
+  return `Ghế ${seat.label} đang được giữ hoặc đã bán ở ${showtimes} suất chưa kết thúc. Chờ các suất này kết thúc rồi thử lại.`
+}
+
 function layoutFailure(result: RoomFormFailure, gridId: string, issues: SeatIssue[]): RoomFormFailure {
   const seatIssues = new Map<string, SeatIssue[]>()
   for (const issue of issues) {

@@ -11,7 +11,7 @@ const room: AdminRoom = {
 }
 
 // The room response now includes the authoritative occupancy check, including cleaning time.
-async function preview(page: Page, read: () => Partial<AdminRoom> | null) {
+async function preview(page: Page, read: () => Partial<AdminRoom> | null, context?: Record<string, unknown>) {
   const api = await mockApi(page, 'ADMIN', call => {
     if (call.path.startsWith('/admin/rooms?')) return { json: { items: [room], nextCursor: null } }
     if (call.path === '/admin/rooms/' + room.id) {
@@ -19,7 +19,7 @@ async function preview(page: Page, read: () => Partial<AdminRoom> | null) {
       return result ? { json: { ...room, ...result } } : apiError(503, 'UNAVAILABLE', 'Offline')
     }
     if (call.method === 'PUT' && call.path === '/admin/rooms/' + room.id + '/layout') {
-      return apiError(409, 'LAYOUT_IN_USE', 'Room in use')
+      return apiError(409, 'LAYOUT_IN_USE', 'Room in use', context)
     }
   })
   await page.goto('/admin/rooms')
@@ -27,14 +27,21 @@ async function preview(page: Page, read: () => Partial<AdminRoom> | null) {
   return api
 }
 
-test('a fresh occupied room overrides a stale list and blocks both structure and service changes', async ({ page }) => {
-  const api = await preview(page, () => ({ hasActiveShowtimes: true }))
+test('a fresh occupied room overrides a stale list: structure is locked, a seat can still leave service', async ({ page }) => {
+  const api = await preview(page, () => ({ hasActiveShowtimes: true }), {
+    conflictingSeatIds: ['seat_1'], conflictingShowtimeIds: ['show_1', 'show_2'],
+  })
   await expect(page.locator('#admin-room-transition')).toBeDisabled()
   await expect(page.locator('#admin-room-design')).toHaveCount(0)
   await page.locator('#admin-room-preview-1-1').click()
-  await expect(page.getByText(/Chưa thể đổi trạng thái ghế/)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Tạm ngưng ghế' })).toHaveCount(0)
-  expect(api.to('PUT', /\/layout$/)).toHaveLength(0)
+  await expect(page.getByText(/ngừng bán ở mọi suất chưa bắt đầu/)).toBeVisible()
+  await page.getByRole('button', { name: 'Tạm ngưng ghế' }).click()
+  // The server knows who holds or bought the seat; the page names the seat and how many showtimes.
+  await expect(page.getByText('Ghế A1 đang được giữ hoặc đã bán ở 2 suất chưa kết thúc.', { exact: false })).toBeVisible()
+  expect(api.to('PUT', /\/layout$/).map(call => call.body)).toEqual([{
+    expectedVersion: room.version, rows: 1, columns: 2,
+    seats: [{ ...room.seats[0], operationalStatus: 'OUT_OF_SERVICE' }, room.seats[1]],
+  }])
   api.expectNoUnexpectedCalls()
 })
 
