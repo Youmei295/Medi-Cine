@@ -93,7 +93,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: backend
+        working-directory: src/backend
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
@@ -138,7 +138,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            backend -> target
+            src/backend -> target
             mock-payment-gateway/cloudflare -> target
           cache-on-failure: "true"
 
@@ -188,7 +188,7 @@ jobs:
         uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: backend
+          working-directory: src/backend
 
       - name: RustSec cargo-audit (Rust Cloudflare Worker)
         uses: rustsec/audit-check@v2
@@ -199,8 +199,8 @@ jobs:
       - name: cargo-deny advisories, licenses, bans
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          manifest-path: backend/Cargo.toml
-          arguments: --config backend/deny.toml
+          manifest-path: src/backend/Cargo.toml
+          arguments: --config src/backend/deny.toml
           command: check advisories licenses bans
 
       - name: Gitleaks secret scan

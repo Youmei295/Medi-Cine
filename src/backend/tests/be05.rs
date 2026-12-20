@@ -291,7 +291,7 @@ async fn history_read(fixture: &Fixture, path: &str, actor: Option<&str>) -> (St
         .await
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn uc11_history_pages_current_states_and_immutable_snapshots(pool: PgPool) {
     // This pagination fixture creates two concurrent bookings for the same owner on one showtime.
     sqlx::query(
@@ -453,7 +453,7 @@ async fn uc11_history_pages_current_states_and_immutable_snapshots(pool: PgPool)
     assert_eq!(expired_tickets, 0);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn uc11_history_conceals_foreign_bookings_and_validates_auth_and_queries(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let booking = history_booking(&fixture, &fixture.seats[0], "private").await;
@@ -514,7 +514,7 @@ async fn uc11_history_conceals_foreign_bookings_and_validates_auth_and_queries(p
     }
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn uc11_production_router_reads_history_and_reports_database_outage(pool: PgPool) {
     let mut fixture = Fixture::new(&pool).await;
     let booking = history_booking(&fixture, &fixture.seats[0], "production").await;
@@ -617,7 +617,7 @@ async fn assert_late_ipn_keeps_booking_closed(pool: &PgPool, booking: &Value, ca
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn expiry_worker_and_ipn_compete_at_the_deadline(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, booking, payment) = fixture.pending().await;
@@ -657,7 +657,7 @@ async fn expiry_worker_and_ipn_compete_at_the_deadline(pool: PgPool) {
     assert_eq!(seats, ["AVAILABLE", "AVAILABLE"]);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn gateway_post_contract_and_timeout_without_callback_preserve_expiry(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, booking, payment) = fixture.pending().await;
@@ -693,7 +693,7 @@ async fn gateway_post_contract_and_timeout_without_callback_preserve_expiry(pool
     assert_eq!(tickets, 0);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn cancellation_http_fences_concurrent_signed_ipn(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     // Scheduling uses the production router's clock. Place the fixture in its live window.
@@ -790,7 +790,7 @@ async fn cancellation_http_fences_concurrent_signed_ipn(pool: PgPool) {
     assert_eq!(state, ("CANCELLED".to_owned(), 0));
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (status, map) = fixture
@@ -985,7 +985,7 @@ async fn committed_confirmation_is_visible_and_conflicts_are_durable(pool: PgPoo
     assert_eq!(counts, (2, 1, 1));
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn backend_process_issues_tickets_after_simulated_ipn(pool: PgPool) {
     use std::{
         io,
@@ -1109,7 +1109,7 @@ async fn backend_process_issues_tickets_after_simulated_ipn(pool: PgPool) {
     assert_eq!(used_ticket["status"], "USED");
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn concurrent_and_partial_holds_and_ownership(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let unauthenticated = fixture
@@ -1178,7 +1178,7 @@ async fn concurrent_and_partial_holds_and_ownership(pool: PgPool) {
     assert_eq!(released.1["seatIds"], json!([fixture.seats[0]]));
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn quote_rounding_minimum_and_price_version(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (status, hold) = fixture
@@ -1221,7 +1221,7 @@ async fn quote_rounding_minimum_and_price_version(pool: PgPool) {
     assert_eq!(current["total"], 100_005);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_quote_expiry_rejects_booking_and_keeps_hold(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, quote) = fixture.quoted_hold(None).await;
@@ -1262,7 +1262,7 @@ async fn bookings_for_hold(pool: &PgPool, hold: &Value) -> i64 {
         .bind(id(hold)).fetch_one(pool).await.unwrap()
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_idempotency_exact_replay_and_seeded_booking_checkpoint(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, quote) = fixture.quoted_hold(Some("DEMO10")).await;
@@ -1342,7 +1342,7 @@ async fn sc_x_idempotency_exact_replay_and_seeded_booking_checkpoint(pool: PgPoo
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_idempotency_rejects_same_key_with_different_payload(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, original) = fixture.quoted_hold(None).await;
@@ -1368,7 +1368,7 @@ async fn sc_x_idempotency_rejects_same_key_with_different_payload(pool: PgPool) 
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_key_expiry_reuses_pending_then_rejects_terminal_booking(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, quote) = fixture.quoted_hold(None).await;
@@ -1410,7 +1410,7 @@ async fn sc_x_key_expiry_reuses_pending_then_rejects_terminal_booking(pool: PgPo
     assert_eq!(durable.1["quoteSnapshot"], quote);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn concurrent_booking_keys_and_database_constraint_allow_one_booking(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, quote) = fixture.quoted_hold(None).await;
@@ -1441,7 +1441,7 @@ async fn concurrent_booking_keys_and_database_constraint_allow_one_booking(pool:
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn recover_booking_from_durable_state_before_payment(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, quote) = fixture.quoted_hold(None).await;
@@ -1504,7 +1504,7 @@ async fn recover_booking_from_durable_state_before_payment(pool: PgPool) {
     assert_eq!(bookings_for_hold(&pool, &hold).await, 1);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn late_success_cannot_resell_or_issue_tickets(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (_, _, payment) = fixture.pending().await;
@@ -1546,7 +1546,7 @@ async fn late_success_cannot_resell_or_issue_tickets(pool: PgPool) {
     assert_eq!(owned_by_next, 2);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn late_success_after_resale_waits_for_authorized_refund(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (_, original_booking, original_payment) = fixture.pending().await;
@@ -1699,7 +1699,7 @@ async fn late_success_after_resale_waits_for_authorized_refund(pool: PgPool) {
     assert_eq!(audit_count, 2);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn ipn_retries_when_raw_evidence_or_reconciliation_job_cannot_commit(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (_, _, payment) = fixture.pending().await;
@@ -1773,7 +1773,7 @@ async fn ipn_retries_when_raw_evidence_or_reconciliation_job_cannot_commit(pool:
     assert_eq!(accepted_conflict, (true, 2, 1, 2));
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn callback_retries_after_transaction_rollback(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (_, _, payment) = fixture.pending().await;
@@ -1805,7 +1805,7 @@ async fn callback_retries_after_transaction_rollback(pool: PgPool) {
     assert_eq!(fixture.callback(&signed).await["RspCode"], "02");
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn verified_decline_releases_seats_and_records_the_failure(pool: PgPool) {
     let fixture = Fixture::new(&pool).await;
     let (hold, booking, payment) = fixture.pending().await;

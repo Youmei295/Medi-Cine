@@ -379,7 +379,7 @@ async fn uc16_notifications_read_only_explicit_mark_read_dedup_and_isolation() {
     assert!(failed.isolated_error.is_some());
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn pg_uc13_reports_includes_conflict_and_reconciliation_required_in_pending_amount(
     pool: sqlx::PgPool,
 ) {
@@ -586,7 +586,7 @@ async fn pg_uc13_reports_includes_conflict_and_reconciliation_required_in_pendin
     assert_eq!(cohort.admissions, 1);
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn pg_uc16_unread_count_is_owner_wide_through_filters_cursors_and_retries(
     pool: sqlx::PgPool,
 ) {
@@ -713,7 +713,7 @@ async fn pg_uc16_unread_count_is_owner_wide_through_filters_cursors_and_retries(
     }
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn pg_uc16_notification_event_worker_and_reminder_job(pool: sqlx::PgPool) {
     use medi_cine_backend::http::v1::notifications::PgNotificationStore;
 
@@ -977,7 +977,7 @@ async fn pg_uc16_notification_event_worker_and_reminder_job(pool: sqlx::PgPool) 
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn pg_uc16_notification_outbox_failure_rolls_back_atomically(pool: sqlx::PgPool) {
     use medi_cine_backend::http::v1::notifications::PgNotificationStore;
 

@@ -43,7 +43,7 @@ dist/
 build/
 
 # --- Rust (backend) ---
-/backend/target/
+/src/backend/target/
 
 # --- IDE and OS ---
 .idea/

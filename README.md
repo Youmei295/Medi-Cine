@@ -14,7 +14,7 @@ Database diagrams and documentation: [`docs/database/`](docs/database/). Backend
 
 ## Backend Status
 
-The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. It serves public discovery, seat inventory and holds, quotes and bookings, payment, tickets and staff admission, accounts, reviews, notifications, and the admin APIs. The operational and identity endpoints are listed below.
+The [Rust backend](src/backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection pool for PostgreSQL. It serves public discovery, seat inventory and holds, quotes and bookings, payment, tickets and staff admission, accounts, reviews, notifications, and the admin APIs. The operational and identity endpoints are listed below.
 
 | Endpoint | Behavior |
 | --- | --- |
@@ -29,9 +29,9 @@ The [Rust backend](backend/Cargo.toml) uses Axum, Tokio, and a SQLx connection p
 | `GET /api/v1/auth/session` | Authenticated user and absolute expiry of the current access token. |
 | `DELETE /api/v1/auth/session` | Revokes the current access session and refresh token family, clears `mc_refresh`, and returns `204`. |
 
-Apply migrations with `make migrate` before login. Provision accounts with Argon2id PHC password hashes and assign privileged grants in `user_permissions`. Legacy seed accounts have placeholder hashes. The independent dev/test seed `sql/seed/003_uc0609.sql` provides usable accounts with stable UUIDs; see the [UC06–UC09 handoff](docs/test/UC06-UC09-handoff.md) for credentials, migrations and verification. Generate a provisioning hash by piping a password to `cargo run --locked --manifest-path backend/Cargo.toml --example dev_account_hash`; privileged account provisioning remains deployment-only. Access tokens default to 15 minutes (`ACCESS_TOKEN_TTL_SECONDS=900`, falling back to `SESSION_TTL_SECONDS` when set) and refresh tokens default to 7 days (`REFRESH_TOKEN_TTL_SECONDS=604800`). Set `COOKIE_SECURE=false` for local HTTP development; `APP_ENV=production` requires `COOKIE_SECURE=true` and a strong payment webhook secret (`>= 16` chars). Deploy behind TLS.
+Apply migrations with `make migrate` before login. Provision accounts with Argon2id PHC password hashes and assign privileged grants in `user_permissions`. Legacy seed accounts have placeholder hashes. The independent dev/test seed `sql/seed/003_uc0609.sql` provides usable accounts with stable UUIDs; see the [UC06–UC09 handoff](docs/test/UC06-UC09-handoff.md) for credentials, migrations and verification. Generate a provisioning hash by piping a password to `cargo run --locked --manifest-path src/backend/Cargo.toml --example dev_account_hash`; privileged account provisioning remains deployment-only. Access tokens default to 15 minutes (`ACCESS_TOKEN_TTL_SECONDS=900`, falling back to `SESSION_TTL_SECONDS` when set) and refresh tokens default to 7 days (`REFRESH_TOKEN_TTL_SECONDS=604800`). Set `COOKIE_SECURE=false` for local HTTP development; `APP_ENV=production` requires `COOKIE_SECURE=true` and a strong payment webhook secret (`>= 16` chars). Deploy behind TLS.
 
-For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with database creation privileges and run `cargo test --locked --manifest-path backend/Cargo.toml`. SQLx creates and migrates a separate database per test.
+For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with database creation privileges and run `cargo test --locked --manifest-path src/backend/Cargo.toml`. SQLx creates and migrates a separate database per test.
 
 The `/admin/movies`, `/admin/rooms` and `/admin/showtimes` collections implement versioned management with durable idempotency and audit. Room layouts retain surviving seat IDs and immutable historical snapshots. Showtime cancellation requires the separate `SHOWTIME_CANCEL` grant and a current impact token. The process runs PostgreSQL background workers including cancellation, hold expiry, payment reconciliation, refunds, notifications, reminders, push dispatch, and movie release.
 
@@ -49,7 +49,7 @@ Set `DATABASE_URL` to a PostgreSQL connection URL in `.env` or the process envir
 - **Body size limits:** Tiered `DefaultBodyLimit` guards return `413 PAYLOAD_TOO_LARGE` (`16 KiB` auth/hold/payment/lookup/webhook, `32 KiB` profile/review/booking/assistant/push, `256 KiB` admin, `64 KiB` default).
 - **Database & outbound client resilience:** SQLx pool applies `statement_timeout` (10s), `lock_timeout` (3s), `max_connections` (20), and `acquire_timeout` (5s). Pooled `reqwest::Client` instances enforce `connect_timeout` and concurrency semaphores for payment, AI, and push providers (read-only `query-status` allows at most one retry).
 - **Headers, CORS & CSRF:** Every API response sets `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cache-Control: no-store`, and `Strict-Transport-Security` when `HSTS_ENABLED=true`. CORS is disabled by default unless `CORS_ALLOWED_ORIGINS` is configured. Cookie refresh requires `X-Requested-With: fetch` and same-origin/allowlisted `Origin`/`Sec-Fetch-Site`.
-- **Webhook & supply-chain security:** Payment webhooks support `keyId` multi-secret rotation (`MOCK_GATEWAY_WEBHOOK_SECRETS`), `eventId` deduplication (`02`), and a signed 5-minute `sentAt` window (valid-signature stale webhooks are durably saved and routed to `JOB-PAYMENT-RECONCILE` with ACK `00`, never discarded as `97`). Log redaction helpers live in [redact.rs](backend/src/shared/redact.rs). GitHub Actions CI ([ci.yml](.github/workflows/ci.yml)) runs `npm audit --audit-level=high`, `cargo audit`, `cargo deny`, and `Gitleaks`, alongside [dependabot.yml](.github/dependabot.yml).
+- **Webhook & supply-chain security:** Payment webhooks support `keyId` multi-secret rotation (`MOCK_GATEWAY_WEBHOOK_SECRETS`), `eventId` deduplication (`02`), and a signed 5-minute `sentAt` window (valid-signature stale webhooks are durably saved and routed to `JOB-PAYMENT-RECONCILE` with ACK `00`, never discarded as `97`). Log redaction helpers live in [redact.rs](src/backend/src/shared/redact.rs). GitHub Actions CI ([ci.yml](.github/workflows/ci.yml)) runs `npm audit --audit-level=high`, `cargo audit`, `cargo deny`, and `Gitleaks`, alongside [dependabot.yml](.github/dependabot.yml).
 
 ## Database (PostgreSQL 16)
 
@@ -161,10 +161,10 @@ The three sample accounts created by `make seed` have placeholder password hashe
 **Terminal 2: Rust backend**
 
 ```bash
-cargo run --manifest-path backend/Cargo.toml     # Listen on 127.0.0.1:3000; override with BIND_ADDR
+cargo run --manifest-path src/backend/Cargo.toml     # Listen on 127.0.0.1:3000; override with BIND_ADDR
 ```
 
-The backend automatically loads `.env` from the working directory or the nearest parent containing that file. Both the repository root and `backend/` can therefore use the root `.env`. You do not need to export `DATABASE_URL`; existing terminal environment variables take precedence over `.env`. If you change the PostgreSQL user, password, port, or gateway settings, update `.env` and restart the backend.
+The backend automatically loads `.env` from the working directory or the nearest parent containing that file. Both the repository root and `src/backend/` can therefore use the root `.env`. You do not need to export `DATABASE_URL`; existing terminal environment variables take precedence over `.env`. If you change the PostgreSQL user, password, port, or gateway settings, update `.env` and restart the backend.
 
 **Terminal 3: Vite frontend**
 
@@ -332,7 +332,7 @@ References:
 
 ## Repository Layout
 
-- `backend/` contains the Rust crate and Cargo lockfile. [main.rs](backend/src/main.rs) starts the server, [config.rs](backend/src/bootstrap/config.rs) loads settings, [pool.rs](backend/src/infrastructure/database/pool.rs) initializes the SQLx pool, [http/](backend/src/http) defines the router, middleware, and handlers, and [deny.toml](backend/deny.toml) holds dependency policy.
+- `src/backend/` contains the Rust crate and Cargo lockfile. [main.rs](src/backend/src/main.rs) starts the server, [config.rs](src/backend/src/bootstrap/config.rs) loads settings, [pool.rs](src/backend/src/infrastructure/database/pool.rs) initializes the SQLx pool, [http/](src/backend/src/http) defines the router, middleware, and handlers, and [deny.toml](src/backend/deny.toml) holds dependency policy.
 - `src/frontend/` contains the Vite + React web app: customer screens, the Staff/Admin shell, and the gateway QR checkout bundle ([README](src/frontend/README.md)).
 - `mock-payment-gateway/` contains the Rust Cloudflare Worker (`cloudflare/`), SQLite Durable Object storage, ngrok webhook policy, and smoke tests ([README](mock-payment-gateway/README.md)).
 - `sql/` contains PostgreSQL migrations (`001`–`029`), seeds, fixtures, and SQL constraint tests.

@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => {
   // and the dev server forwards API calls (same origin, no CORS needed).
   const forward = { target: backendOrigin, changeOrigin: true }
   // Live seat stream (UC02). The backend accepts a WebSocket only when Origin matches Host
-  // (backend/src/realtime/seats.rs), so the Host header is kept as the browser sent it.
+  // (src/backend/src/realtime/seats.rs), so the Host header is kept as the browser sent it.
   const seatStream = { target: backendOrigin, ws: true, changeOrigin: false }
 
   return {

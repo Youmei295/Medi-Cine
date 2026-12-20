@@ -850,7 +850,7 @@ async fn push_subscription_lifecycle_ownership_idempotency_and_limit() {
     assert!(check_notif.read_at.is_none());
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn pg_capabilities_reflects_push_enabled_flag(pool: PgPool) {
     let app = bootstrap::router::router(pool.clone(), Duration::hours(8));
 
@@ -887,7 +887,7 @@ async fn pg_capabilities_reflects_push_enabled_flag(pool: PgPool) {
     assert_eq!(body2["pushEnabled"], true);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_push_subscription_ownership_idempotency_and_disabled_unsubscribe(pool: PgPool) {
     let u1_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE full_name = 'usr_demo_01'")
         .fetch_one(&pool)
@@ -1081,7 +1081,7 @@ async fn pg_push_subscription_ownership_idempotency_and_disabled_unsubscribe(poo
     assert_eq!(transfer.status(), StatusCode::CREATED);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_push_dispatch_disabled_does_not_send_and_keeps_in_app_unread(pool: PgPool) {
     let u1_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE full_name = 'usr_demo_01'")
         .fetch_one(&pool)
@@ -1147,7 +1147,7 @@ async fn pg_push_dispatch_disabled_does_not_send_and_keeps_in_app_unread(pool: P
     assert!(in_app.read_at.is_none());
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_push_dispatch_submits_minimal_payload_and_preserves_unread(pool: PgPool) {
     sqlx::query("UPDATE system_settings SET value = 'true'::jsonb WHERE key = 'push_enabled'")
         .execute(&pool)
@@ -1248,7 +1248,7 @@ async fn pg_push_dispatch_submits_minimal_payload_and_preserves_unread(pool: PgP
     assert!(in_app.read_at.is_none());
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_push_dispatch_multi_device_stale_410_isolation(pool: PgPool) {
     // SC-X-PUSH-STALE
     sqlx::query("UPDATE system_settings SET value = 'true'::jsonb WHERE key = 'push_enabled'")
@@ -1357,7 +1357,7 @@ async fn pg_push_dispatch_multi_device_stale_410_isolation(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_push_dispatch_transient_failures_retry_and_cap_without_affecting_in_app(pool: PgPool) {
     // SC-U20-A02
     sqlx::query("UPDATE system_settings SET value = 'true'::jsonb WHERE key = 'push_enabled'")
@@ -1505,7 +1505,7 @@ async fn pg_push_dispatch_transient_failures_retry_and_cap_without_affecting_in_
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_notification_auth_and_live_status_after_push(pool: PgPool) {
     // SC-U20-A04 & SC-U20-A05
     let u1_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE full_name = 'usr_demo_01'")
@@ -1579,7 +1579,7 @@ async fn pg_notification_auth_and_live_status_after_push(pool: PgPool) {
     assert!(dto.read_at.is_none());
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_cancellation_emits_notification_outbox_and_dispatches_push(pool: PgPool) {
     sqlx::query("UPDATE system_settings SET value = 'true'::jsonb WHERE key = 'push_enabled'")
         .execute(&pool)

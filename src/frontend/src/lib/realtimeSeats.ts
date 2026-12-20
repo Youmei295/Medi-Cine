@@ -3,7 +3,7 @@ import { buildUrl } from '../api/client'
 import type { Id, SeatMap, SeatState } from '../types/api'
 
 // Live seat states for one showtime (UC02 §2.3; docs/api/STATE_AND_EVENTS.md "WSS seat stream";
-// backend/src/realtime/seats.rs). The stream only speeds up what the customer sees: the REST
+// src/backend/src/realtime/seats.rs). The stream only speeds up what the customer sees: the REST
 // snapshot and the hold response stay the authority (D4), so a gap or doubt means "reload".
 
 const PROTOCOL = 'medi-cine.seats.v1'
