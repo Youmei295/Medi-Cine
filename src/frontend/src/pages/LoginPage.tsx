@@ -4,7 +4,10 @@ import { loginApi, registerCustomerApi } from '../api/auth'
 import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getSeatMapApi } from '../api/discovery'
 import { getShowtimeContext, type ShowtimeContext } from '../api/reservations'
-import { Button, Field, Input, Notice } from '../components/ui'
+import { LoginScene } from '../components/season/LoginScene'
+import { CapsLockHint, PasswordLengthMeter } from '../components/PasswordFeedback'
+import { useCapsLock } from '../lib/accountUi'
+import { Button, Field, Input, Notice, PasswordInput } from '../components/ui'
 import { getApiErrorMessage } from '../lib/apiErrorMessages'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
@@ -20,7 +23,7 @@ import type { LoginPageState } from '../lib/loginPageState'
  */
 
 type Mode = 'login' | 'register'
-type FieldName = 'displayName' | 'email' | 'password'
+type FieldName = 'displayName' | 'email' | 'password' | 'confirmPassword'
 type Errors = Partial<Record<FieldName, string>>
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -59,7 +62,6 @@ export default function LoginPage() {
     )
   }
 
-  const backdrop = booking?.context.movie.backdropUrl
   usePageTitle(session ? 'Bạn đã đăng nhập' : mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản')
   const title = session
     ? 'Bạn đã đăng nhập'
@@ -72,65 +74,48 @@ export default function LoginPage() {
       : 'Tạo tài khoản'
 
   return (
-    <div className="relative isolate">
-      {/* House lights: the still of the movie being booked (brief §4 screen 3). */}
-      {backdrop && (
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-[34rem] overflow-hidden">
-          <img src={backdrop} alt="" width={1600} height={840} className="size-full object-cover" />
-          <div className="absolute inset-0 bg-house/75" />
-          <div className="absolute inset-0 bg-linear-to-t from-house via-house/40 to-transparent" />
-          {/* Many stills carry the title art and festival logos in their top part;
-              a third scrim from the top sinks them so they do not compete with the page title. */}
-          <div className="absolute inset-x-0 top-0 h-3/5 bg-linear-to-b from-house/90 via-house/50 to-transparent" />
-        </div>
-      )}
+    <LoginScene>
+      <h1 className="display-wide text-step-3 font-bold">{title}</h1>
+      {booking && <BookingContext booking={booking} signedIn={!!session} />}
 
-      <div className="mx-auto w-full max-w-[30rem] px-4 py-12 sm:py-20">
-        <div className="rounded-panel border border-aisle bg-wall p-6 sm:p-8">
-          <h1 className="display-wide text-step-3 font-bold">{title}</h1>
-          {booking && <BookingContext booking={booking} signedIn={!!session} />}
-
-          {session ? (
-            <SignedIn name={session.user.displayName} redirect={redirect} />
-          ) : (
-            <>
-              {passwordChanged && mode === 'login' && (
-                <Notice tone="success" title="Đã đổi mật khẩu" className="mt-6">
-                  Mọi phiên đăng nhập của tài khoản đã kết thúc. Đăng nhập lại bằng mật khẩu mới.
-                </Notice>
-              )}
-              <div role="group" aria-label="Đăng nhập hoặc đăng ký" className="mt-6 flex gap-6 border-b border-aisle">
-                {(['login', 'register'] as const).map((m) => (
-                  <button
-                    key={m}
-                    id={`login-tab-${m}`}
-                    type="button"
-                    aria-pressed={mode === m}
-                    onClick={() => switchMode(m)}
-                    // Not a box inside the panel (DESIGN.md: panels never hold panels): an underline tab.
-                    className={`-mb-px border-b-2 pb-2.5 pt-1 font-semibold transition-colors duration-150 ${
-                      mode === m ? 'border-lamp text-screen' : 'border-transparent text-dust hover:text-screen'
-                    }`}
-                  >
-                    {m === 'login' ? 'Đăng nhập' : 'Đăng ký'}
-                  </button>
-                ))}
-              </div>
-              {/* key: switching mode starts a clean form */}
-              <AuthForm
-                key={mode}
-                mode={mode}
-                redirect={redirect}
-                hasExplicitRedirect={hasExplicitRedirect}
-                initialEmail={carryEmail}
-                onEmailChange={setCarryEmail}
-                onSwitch={switchMode}
-              />
-            </>
+      {session ? (
+        <SignedIn name={session.user.displayName} redirect={redirect} />
+      ) : (
+        <>
+          {passwordChanged && mode === 'login' && (
+            <Notice tone="success" title="Đã đổi mật khẩu" className="mt-6">
+              Mọi phiên đăng nhập của tài khoản đã kết thúc. Đăng nhập lại bằng mật khẩu mới.
+            </Notice>
           )}
-        </div>
-      </div>
-    </div>
+          <div role="group" aria-label="Đăng nhập hoặc đăng ký" className="mt-5 grid grid-cols-2 rounded-control bg-house p-1">
+            {(['login', 'register'] as const).map((m) => (
+              <button
+                key={m}
+                id={`login-tab-${m}`}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => switchMode(m)}
+                className={`login-tab min-h-11 rounded-control font-semibold transition-colors duration-150 ${
+                  mode === m ? 'bg-lamp text-house' : 'text-dust hover:text-snow'
+                }`}
+              >
+                {m === 'login' ? 'Đăng nhập' : 'Đăng ký'}
+              </button>
+            ))}
+          </div>
+          {/* key: switching mode starts a clean form */}
+          <AuthForm
+            key={mode}
+            mode={mode}
+            redirect={redirect}
+            hasExplicitRedirect={hasExplicitRedirect}
+            initialEmail={carryEmail}
+            onEmailChange={setCarryEmail}
+            onSwitch={switchMode}
+          />
+        </>
+      )}
+    </LoginScene>
   )
 }
 
@@ -151,7 +136,9 @@ function AuthForm({
 }) {
   const navigate = useNavigate()
   const { signIn } = useSession()
-  const [values, setValues] = useState({ displayName: '', email: initialEmail, password: '' })
+  const [values, setValues] = useState({ displayName: '', email: initialEmail, password: '', confirmPassword: '' })
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [confirmVisible, setConfirmVisible] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<ReactNode>(null)
   const [busy, setBusy] = useState(false)
@@ -159,7 +146,13 @@ function AuthForm({
   const focusSummary = useRef(false)
   const registerRetryRef = useRef<{ inputKey: string; key: string } | null>(null)
   const registeredRef = useRef<string | null>(null)
-  const ids = { displayName: 'login-display-name', email: 'login-email', password: 'login-password' }
+  const { capsOn, capsHandlers } = useCapsLock()
+  const ids = {
+    displayName: 'login-display-name',
+    email: 'login-email',
+    password: 'login-password',
+    confirmPassword: 'login-confirm-password',
+  }
   const register = mode === 'register'
 
   useLayoutEffect(() => {
@@ -176,11 +169,17 @@ function AuthForm({
     if (!values.password) e.password = 'Nhập mật khẩu.'
     else if (register && values.password.length < MIN_PASSWORD)
       e.password = `Mật khẩu cần ít nhất ${MIN_PASSWORD} ký tự (đang có ${values.password.length}).`
+    if (register && values.password && values.password.length >= MIN_PASSWORD) {
+      if (!values.confirmPassword) e.confirmPassword = 'Nhập lại mật khẩu để tránh gõ nhầm.'
+      else if (values.confirmPassword !== values.password) e.confirmPassword = 'Mật khẩu nhập lại chưa khớp.'
+    }
     return e
   }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    setPasswordVisible(false)
+    setConfirmVisible(false)
     setFormError(null)
     const found = validate()
     setErrors(found)
@@ -308,7 +307,7 @@ function AuthForm({
         </div>
       )}
 
-      <div className="grid gap-5">
+      <div className={register ? 'grid gap-3.5' : 'grid gap-5'}>
         {register && (
           <Field id={ids.displayName} label="Họ tên" error={errors.displayName}>
             <Input name="displayName" type="text" autoComplete="name" maxLength={100} value={values.displayName} onChange={(e) => set('displayName')(e.target.value)} />
@@ -317,21 +316,49 @@ function AuthForm({
         <Field id={ids.email} label="Email" error={errors.email}>
           <Input name="email" type="email" autoComplete="email" inputMode="email" maxLength={254} value={values.email} onChange={(e) => set('email')(e.target.value)} />
         </Field>
-        <Field
-          id={ids.password}
-          label="Mật khẩu"
-          hint={register ? `Ít nhất ${MIN_PASSWORD} ký tự.` : undefined}
-          error={errors.password}
-        >
-          <Input
-            name="password"
-            type="password"
-            autoComplete={register ? 'new-password' : 'current-password'}
-            maxLength={128}
-            value={values.password}
-            onChange={(e) => set('password')(e.target.value)}
-          />
-        </Field>
+        <div className="torch" data-on={passwordVisible}>
+          <Field
+            id={ids.password}
+            label="Mật khẩu"
+            hint={register ? `Ít nhất ${MIN_PASSWORD} ký tự.` : undefined}
+            error={errors.password}
+          >
+            <PasswordInput
+              name="password"
+              visible={passwordVisible}
+              onToggleVisibility={() => setPasswordVisible((shown) => !shown)}
+              autoComplete={register ? 'new-password' : 'current-password'}
+              maxLength={128}
+              value={values.password}
+              onChange={(e) => set('password')(e.target.value)}
+              {...capsHandlers}
+            />
+          </Field>
+          {register && <PasswordLengthMeter length={values.password.length} min={MIN_PASSWORD} />}
+          <CapsLockHint active={capsOn} />
+        </div>
+
+        {register && (
+          <div>
+            <Field id={ids.confirmPassword} label="Nhập lại mật khẩu" error={errors.confirmPassword}>
+              <PasswordInput
+                name="confirmPassword"
+                visible={confirmVisible}
+                onToggleVisibility={() => setConfirmVisible((shown) => !shown)}
+                autoComplete="new-password"
+                maxLength={128}
+                value={values.confirmPassword}
+                onChange={(e) => set('confirmPassword')(e.target.value)}
+                {...capsHandlers}
+              />
+            </Field>
+            {values.confirmPassword.length > 0 && !errors.confirmPassword && (
+              <p className={`mt-1.5 text-caption ${values.confirmPassword === values.password ? 'text-moss' : 'text-dust'}`}>
+                {values.confirmPassword === values.password ? '✓ Khớp mật khẩu.' : 'Chưa khớp mật khẩu.'}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       <Button
@@ -339,10 +366,21 @@ function AuthForm({
         type="submit"
         busy={busy}
         busyLabel={register ? 'Đang tạo tài khoản…' : 'Đang đăng nhập…'}
-        className="mt-7 w-full"
+        className={register ? 'mt-5 w-full' : 'mt-7 w-full'}
       >
         {register ? 'Tạo tài khoản' : 'Đăng nhập'}
       </Button>
+
+      <p className="mt-3 text-center text-caption text-dust">
+        {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
+        <button
+          type="button"
+          onClick={() => onSwitch(register ? 'login' : 'register')}
+          className="font-semibold text-screen underline decoration-seat-line underline-offset-4 transition-colors hover:decoration-lamp"
+        >
+          {register ? 'Đăng nhập' : 'Tạo tài khoản mới'}
+        </button>
+      </p>
     </form>
   )
 }
@@ -358,11 +396,19 @@ function SignedIn({ name, redirect }: { name: string; redirect: string }) {
   return (
     <div className="mt-6">
       <p className="text-dust">
-        Bạn đang đăng nhập với tên <span className="text-screen">{name}</span>.
+        Bạn đang đăng nhập với tên <span className="font-semibold text-screen">{name}</span>.
       </p>
-      <Link to={redirect} className="mt-5 inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
-        {actionLabel}
-      </Link>
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <Link to={redirect} className="inline-flex rounded-control bg-lamp px-5 py-3 font-semibold text-house">
+          {actionLabel}
+        </Link>
+        <Link
+          to="/bookings"
+          className="inline-flex rounded-control border border-seat-line px-4 py-3 font-semibold text-screen transition-colors hover:border-lamp"
+        >
+          Vé của tôi
+        </Link>
+      </div>
     </div>
   )
 }
@@ -372,24 +418,36 @@ interface BookingInfo {
   seatLabels: string[]
 }
 
-/** What the customer was doing: movie, time, room and the seats picked (not held yet). */
+/** Compact cinema ticket-stub summary showing movie, showtime, room and seats not yet held. */
 function BookingContext({ booking, signedIn }: { booking: BookingInfo; signedIn: boolean }) {
   const { movie, showtime } = booking.context
   const roomName = showtime.roomName?.trim()
   return (
-    <div className="mt-3 text-dust">
-      <p className="text-pretty">
-        <span className="text-screen">{movie.title}</span>, suất{' '}
-        <span className="tabular">
-          {formatTime(showtime.startsAt)} {formatWeekdayDay(showtime.startsAt)}
-        </span>
-        {roomName && <>, {roomName}</>}
+    <div className="mt-4 rounded-control border border-dashed border-seat-line/70 bg-house/75 px-4 py-3">
+      <p className="font-semibold text-screen">{movie.title}</p>
+      <p className="mt-1 tabular text-caption text-dust">
+        Suất {formatTime(showtime.startsAt)} · {formatWeekdayDay(showtime.startsAt)}
+        {roomName && ` · ${roomName}`}
       </p>
       {booking.seatLabels.length > 0 && (
-        <p className="mt-2 text-caption">
-          Ghế bạn đã chọn: <span className="tabular text-screen">{booking.seatLabels.join(', ')}</span>.{' '}
-          {signedIn ? 'Ghế chỉ được giữ khi bạn bấm "Giữ ghế".' : 'Ghế chỉ được giữ sau khi bạn đăng nhập và bấm "Giữ ghế".'}
-        </p>
+        <div className="mt-2.5 border-t border-dashed border-aisle pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-caption text-dust">Ghế đang chọn:</span>
+            {booking.seatLabels.map((label) => (
+              <span
+                key={label}
+                className="rounded-sm border border-lamp/60 bg-lamp/12 px-2 py-0.5 tabular text-caption font-semibold text-lamp"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+          <p className="mt-1.5 text-caption text-dust">
+            {signedIn
+              ? 'Ghế chỉ được giữ khi bạn bấm "Giữ ghế".'
+              : 'Ghế chỉ được giữ sau khi bạn đăng nhập và bấm "Giữ ghế".'}
+          </p>
+        </div>
       )}
     </div>
   )

@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { music } from '../../components/season/music'
+import { Icon } from '../../components/ui/Icon'
 
-const LINK_STYLE = 'text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp'
+const BUTTON_STYLE = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-seat-line text-center font-semibold text-screen transition-[transform,border-color] duration-150 ease-(--ease-enter) hover:border-lamp active:scale-[.985]'
 
 function getYouTubeVideoId(url: URL) {
   let videoId: string | null = null
@@ -14,18 +16,27 @@ function getYouTubeVideoId(url: URL) {
   return videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null
 }
 
-export default function MovieTrailer({ title, trailerUrl }: { title: string; trailerUrl: string }) {
+export default function MovieTrailer({ title, trailerUrl, preview }: { title: string; trailerUrl: string; preview?: boolean }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [showPlayer, setShowPlayer] = useState(false)
+
+  // The trailer has the sound to itself.
+  useEffect(() => {
+    if (!showPlayer) return
+    music.hold('trailer')
+    return () => music.release('trailer')
+  }, [showPlayer])
 
   const url = URL.canParse(trailerUrl) ? new URL(trailerUrl) : null
   if (url?.protocol !== 'https:') return null
 
+  const style = `${BUTTON_STYLE} ${preview ? 'px-3' : 'mt-6 bg-house/60 px-5'}`
   const videoId = getYouTubeVideoId(url)
   if (!videoId) {
     return (
-      <a id="movie-trailer-open" href={url.href} target="_blank" rel="noreferrer" className={`mt-5 inline-block ${LINK_STYLE}`}>
-        Xem trailer (mở trang mới)
+      <a id="movie-trailer-open" href={url.href} target="_blank" rel="noreferrer" className={style}>
+        <Icon name="play" />
+        {preview ? 'Xem thử trailer (mở trang mới)' : 'Xem trailer (mở trang mới)'}
       </a>
     )
   }
@@ -40,14 +51,16 @@ export default function MovieTrailer({ title, trailerUrl }: { title: string; tra
           dialogRef.current?.showModal()
           setShowPlayer(true)
         }}
-        className={`mt-5 ${LINK_STYLE}`}
+        className={style}
       >
-        Xem trailer
+        <Icon name="play" />
+        {preview ? 'Xem thử trailer' : 'Xem trailer'}
       </button>
 
       <dialog
         ref={dialogRef}
         aria-label={`Trailer ${title}`}
+        onCancel={(event) => event.stopPropagation()}
         onClose={() => setShowPlayer(false)}
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close()

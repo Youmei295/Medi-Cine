@@ -11,8 +11,8 @@ DECLARE
   room_b BIGINT;
 BEGIN
   SELECT id INTO mid FROM movies ORDER BY id LIMIT 1;
-  SELECT id INTO room_a FROM rooms WHERE name = 'Room A';
-  SELECT id INTO room_b FROM rooms WHERE name = 'Room B';
+  SELECT id INTO room_a FROM rooms WHERE id = 1;
+  SELECT id INTO room_b FROM rooms WHERE id = 2;
 
   -- Base showtime in Room A: 10:00-12:00 + 15m cleaning -> occupied [10:00, 12:15)
   INSERT INTO showtimes (

@@ -17,11 +17,32 @@ INSERT INTO movies (
 )
 OVERRIDING SYSTEM VALUE
 VALUES
-  (1, 'Night Runner', 'An undercover agent races against time.', 120, 'T16', '2026-01-10',
-   'https://example.com/p/night.jpg', 'https://example.com/t/night',  ARRAY['2D', 'IMAX'], 'NOW_SHOWING'),
-  (2, 'Quiet Harbor', 'A coastal town hides a long-kept secret.', 105, 'T13', '2026-02-01',
-   'https://example.com/p/harbor.jpg', 'https://example.com/t/harbor', ARRAY['2D'],         'NOW_SHOWING')
+  (1, 'Godzilla Trừ Không',
+   'Năm 1949, hai năm sau biến cố với Godzilla, gia đình Shikishima lại phải đối mặt với một thảm họa mới khi Nhật Bản vẫn đang gượng dậy.',
+   135, 'T16', DATE '2026-11-06',
+   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6ae01274eb942641793330.webp',
+   'https://www.youtube.com/watch?v=-HhqsE1gK38', ARRAY['2D', 'IMAX'], 'NOW_SHOWING'),
+  (2, 'Thòng Lọng Ma: Quỷ Cái Đòi Mạng',
+   'Một buổi trừ tà phát trực tiếp đánh thức nữ quỷ Kuntilanak, kéo theo chuỗi cái chết bí ẩn từ Indonesia sang Đài Loan.',
+   105, 'T18', DATE '2026-11-13',
+   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6aeeb17430a81693272376.webp',
+   'https://www.youtube.com/watch?v=f3cerkvG0-A', ARRAY['2D'], 'NOW_SHOWING')
 ON CONFLICT (id) DO NOTHING;
+
+-- The upgrade test also loads these rows before migration 025.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'movies' AND column_name = 'backdrop_url') THEN
+    UPDATE movies m SET backdrop_url = art.url
+    FROM (VALUES
+      ('Godzilla Trừ Không', 'https://cdn.moveek.com/storage/media/cache/large_2x/6aab897d5dfb4137959568.webp'),
+      ('Thòng Lọng Ma: Quỷ Cái Đòi Mạng', 'https://cdn.moveek.com/storage/media/cache/large_2x/6ae9538659dcd348995400.webp')
+    ) AS art(title, url)
+    WHERE m.title = art.title AND m.backdrop_url IS NULL;
+  END IF;
+END;
+$$;
 
 SELECT setval(pg_get_serial_sequence('movies', 'id'), GREATEST((SELECT MAX(id) FROM movies), 1));
 
@@ -31,8 +52,8 @@ VALUES
   (2, 2)
 ON CONFLICT DO NOTHING;
 
--- Two non-overlapping future ACTIVE showtimes in Room A (15-min cleaning interval).
--- Room A's evening slots on Dec 11-13 are reserved for the fixed web demo in 005.
+-- Two non-overlapping future ACTIVE showtimes in room 1 (15-min cleaning interval).
+-- Room 1's evening slots on Dec 11-13 are reserved for the fixed web demo in 005.
 WITH target_day AS (
   SELECT (now() AT TIME ZONE 'UTC')::date + 2 AS day
 ), base_day AS (
@@ -58,7 +79,7 @@ SELECT
 FROM base_day b
 CROSS JOIN (
   VALUES
-    (1, 1, 1, interval '10 hours', interval '12 hours',             'EARLY'),
+    (1, 1, 1, interval '10 hours', interval '12 hours 15 minutes', 'EARLY'),
     (2, 2, 1, interval '13 hours', interval '14 hours 45 minutes',  'WEEKDAY')
 ) AS v(id, movie_id, room_id, start_offset, end_offset, pricing_category)
 ON CONFLICT (id) DO UPDATE SET

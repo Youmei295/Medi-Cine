@@ -18,7 +18,7 @@ export type ScreenFormat = '2D' | '3D' | 'IMAX'
 export type SeatType = 'REGULAR' | 'VIP' | 'SWEETBOX'
 export type SeatState = 'AVAILABLE' | 'HELD' | 'SOLD'
 export type SeatOperationalStatus = 'ACTIVE' | 'OUT_OF_SERVICE'
-export type RoomOperationalStatus = 'ACTIVE' | 'INACTIVE'
+export type RoomOperationalStatus = 'DRAFT' | 'ACTIVE' | 'MAINTENANCE'
 export type PricingCategory = 'WEEKDAY' | 'WEEKEND' | 'EARLY'
 export type ShowtimeStatus = 'DRAFT' | 'ACTIVE' | 'CANCELLED' | 'COMPLETED'
 export type HoldStatus = 'ACTIVE' | 'RELEASED' | 'EXPIRED' | 'CONSUMED'
@@ -78,9 +78,11 @@ export interface Movie {
   version: number
   averageRating: number | null
   reviewCount: number
+  releaseDate?: string | null
   title: string
   genres: string[]
-  durationMinutes: number
+  /** Null while the length of a coming-soon movie is not announced. */
+  durationMinutes: number | null
   supportedFormats: ScreenFormat[]
   posterUrl: string | null
   backdropUrl?: string | null
@@ -94,8 +96,11 @@ export interface Movie {
 export interface MovieInput {
   title: string
   synopsis?: string | null
+  directors?: string[]
+  cast?: string[]
   genres: string[]
-  durationMinutes: number
+  /** Null while the length of a coming-soon movie is not announced. */
+  durationMinutes: number | null
   supportedFormats: ScreenFormat[]
   posterUrl: string | null
   backdropUrl?: string | null
@@ -108,8 +113,10 @@ export interface MovieUpdate {
   expectedVersion: number
   title?: string
   synopsis?: string | null
+  directors?: string[]
+  cast?: string[]
   genres?: string[]
-  durationMinutes?: number
+  durationMinutes?: number | null
   supportedFormats?: ScreenFormat[]
   posterUrl?: string | null
   backdropUrl?: string | null
@@ -120,8 +127,8 @@ export interface MovieUpdate {
 
 export interface MovieDetails extends Movie {
   synopsis?: string | null
-  /** Local release date in YYYY-MM-DD format, when available. */
-  releaseDate?: string | null
+  directors?: string[]
+  cast?: string[]
 }
 
 export interface Showtime {
@@ -142,6 +149,8 @@ export interface Showtime {
   pricingCategory: PricingCategory
   status: ShowtimeStatus
   cancellationStatus: 'NONE' | 'PROCESSING' | 'COMPLETED'
+  /** Free seats when the public list answered; a display hint, the seat map decides. */
+  availableSeats?: number
 }
 
 export interface ShowtimeInput {
@@ -261,6 +270,7 @@ export interface AdminRoom {
   rows: number
   columns: number
   operationalStatus: RoomOperationalStatus
+  hasActiveShowtimes: boolean
   seats: SeatConfig[]
 }
 

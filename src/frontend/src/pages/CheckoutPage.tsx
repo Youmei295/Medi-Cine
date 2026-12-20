@@ -17,7 +17,7 @@ import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/forma
 import BookingSteps from '../components/BookingSteps'
 import HoldUrgency from '../components/HoldUrgency'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
-import { Button, Notice } from '../components/ui'
+import { AmbientGlow, Button, Notice } from '../components/ui'
 import { usePageTitle } from '../lib/pageTitle'
 import { apiErrorSentence, getApiErrorMessage } from '../lib/apiErrorMessages'
 import type { SeatPageState } from '../lib/seatPageState'
@@ -117,7 +117,11 @@ function Checkout() {
         if (h.bookingId) return navigate(`/bookings/${h.bookingId}`, { replace: true }) // already booked
         if (h.status !== 'ACTIVE') return setPhase('expired')
         const [ctx, q] = await Promise.all([
-          getShowtimeContext(h.showtimeId, controller.signal),
+          getShowtimeContext(h.showtimeId, controller.signal).catch((error: unknown) => {
+            // An inactive movie can disappear from discovery while the hold remains valid.
+            if (error instanceof ApiHttpError && error.status === 404) return null
+            throw error
+          }),
           createQuote(h.id, null),
         ])
         if (controller.signal.aborted) return
@@ -277,7 +281,7 @@ function Checkout() {
         </Problem>
       </Shell>
     )
-  if (effectivePhase === 'error' || !hold || !context || !quote)
+  if (effectivePhase === 'error' || !hold || !quote)
     return (
       <Shell>
         <Problem title="Không tải được thông tin đặt vé">
@@ -319,7 +323,7 @@ function Review({
   checkoutOpenRef,
 }: {
   hold: Hold
-  context: ShowtimeContext
+  context: ShowtimeContext | null
   quote: Quote
   setQuote: (q: Quote) => void
   remaining: number
@@ -330,7 +334,7 @@ function Review({
 }) {
   const navigate = useNavigate()
   const { verifySession } = useSession()
-  const { movie, showtime } = context
+  const backdropUrl = context?.movie.backdropUrl
   const [busy, setBusy] = useState(false)
   const [promotionBusy, setPromotionBusy] = useState(false)
   const [promotionNeedsReset, setPromotionNeedsReset] = useState(false)
@@ -494,12 +498,7 @@ function Review({
 
   return (
     <div className="relative isolate">
-      {movie.backdropUrl && (
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-[28rem] overflow-hidden">
-          <img src={movie.backdropUrl} alt="" className="size-full scale-110 object-cover opacity-25 blur-2xl" />
-          <div className="absolute inset-0 bg-linear-to-b from-house/40 to-house" />
-        </div>
-      )}
+      <AmbientGlow src={backdropUrl} />
 
       <Shell>
         <BookingSteps current={3} />
@@ -509,14 +508,16 @@ function Review({
             {/* The step bar above already says "Xác nhận"; no label over the title (Phase 7 polish). */}
             <h1 className="display-wide text-step-3 font-bold sm:text-step-4">
               <span className="sr-only">Xác nhận đặt vé: </span>
-              {movie.title}
+              {quote.movieTitle}
             </h1>
             <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-dust">
               <span>{quote.roomName}</span>
               <span className="tabular">
-                {formatTime(showtime.startsAt)}, {formatDate(showtime.startsAt)}
+                {formatTime(quote.startsAt)}, {formatDate(quote.startsAt)}
               </span>
-              <span className="rounded-control border border-seat-line px-2 text-caption leading-6 text-screen">{showtime.format}</span>
+              {context && (
+                <span className="rounded-control border border-seat-line px-2 text-caption leading-6 text-screen">{context.showtime.format}</span>
+              )}
             </p>
 
             {/* Phones: the hold time stays near the top (brief §7). */}
@@ -627,7 +628,7 @@ function Review({
       <dialog
         ref={dialogRef}
         aria-labelledby="leave-h"
-        className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-panel border border-aisle bg-wall p-6 text-screen backdrop:bg-house/80"
+        className="m-auto w-[min(28rem,calc(100%-2rem))] rounded-panel border border-aisle bg-wall shadow-float inset-shadow-edge p-6 text-screen backdrop:bg-house/80"
       >
         <h2 id="leave-h" className="text-step-1 font-semibold">
           Bỏ giữ ghế và quay lại?

@@ -1,11 +1,10 @@
 # MEDI-CINE - Contract scenarios
 
-For current UC04 execution, use the public Cloudflare Worker QR checkout and an
-ngrok HTTPS endpoint forwarding to the local backend. Browser confirmation defaults
-to success; alternative outcomes are available in the collapsed simulation selector
-on the phone confirmation page, or through signed gateway API tools. Follow the
-[Worker + ngrok runbook](../test/payment-worker-ngrok.md) and record results per scenario;
-expected results below are not evidence that public acceptance has passed.
+For UC04 execution, use the Rust gateway and its React QR checkout. Browser
+confirmation defaults to success. Alternative outcomes are available in the
+phone confirmation page's simulation selector and through signed gateway API
+tools. Follow the [gateway runbook](../test/payment-worker-ngrok.md) and record
+the observed results per scenario.
 
 These scenarios record prerequisites, inputs, expected results, and postconditions for contract acceptance. The OpenAPI examples were checked against their schemas. These scenarios describe future backend verification, including concurrency and latency checks.
 
@@ -123,19 +122,19 @@ Each scenario below resets fixtures/state unless explicitly a retry/race continu
 | Scenario / flow | Operation/event/client | Prerequisite + input | Expected response/outcome | Post-state |
 | --- | --- | --- | --- | --- |
 | SC-U08-B01 / basic 1-2 | listAdminRooms | Admin authenticated | 200 configured rooms/capacity/status. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
-| SC-U08-B02 / basic 3a-3d | CLIENT-FORM + createRoom | Room A,2D,rows1,columns2 | 201 rom_demo_01 with generated stable seat_a01/seat_a02 (fixture IDs). | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
-| SC-U08-B03 / basic 4a-4d | getAdminRoom + replaceRoomLayout | Full valid same-ID layout; expectedVersion current; no active refs | 200 layout version increment; configuration not inventory. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
-| SC-U08-B04 / basic 5a-5b | updateRoom | name/format/operationalStatus, expectedVersion | 200 if safe; future/historical capacity guards, audit. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
+| SC-U08-B02 / basic 3a-3d | CLIENT-FORM + createRoom | Room A,2D,rows1,columns2 | 201 DRAFT rom_demo_01 with generated stable seat_a01/seat_a02 (fixture IDs). | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
+| SC-U08-B03 / basic 4a-4d | getAdminRoom + replaceRoomLayout | Full valid same-ID layout; expectedVersion current; no active refs | 200 layout version increment in DRAFT or MAINTENANCE. ACTIVE only allows seat service changes; upcoming showtimes follow. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
+| SC-U08-B04 / basic 5a-5b | updateRoom | name/format/operationalStatus, expectedVersion | 200 DRAFT → ACTIVE ↔ MAINTENANCE with capacity guards and audit. Invalid transitions return 409 ROOM_STATE_CONFLICT. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
 | SC-U08-A01 / §8.2.2.1, p32 | createRoom + replaceRoomLayout | rows0,unknown format,duplicate label/out-of-bounds coordinate | 422 VALIDATION_ERROR/INVALID_LAYOUT/DUPLICATE_SEAT_LABEL | No partial grid/layout update. |
 | SC-U08-A02 / §8.2.2.2, p33 | createRoom + updateRoom | Room name already assigned | 409 ROOM_NAME_DUPLICATE | No conflicting name saved. |
-| SC-U08-A03 / §8.2.2.3, p33 | replaceRoomLayout + updateRoom | Active referenced showtime with HELD or SOLD seats | 409 LAYOUT_IN_USE | Existing room/seat/booking layout intact; wait completion/cancel safe shows. |
+| SC-U08-A03 / §8.2.2.3, p33 | replaceRoomLayout + updateRoom | ACTIVE showtime still occupying the room: a structural, format or room status change even when no seats are sold, or taking a HELD/SOLD seat out of service | 409 LAYOUT_IN_USE; for a reserved seat, context lists conflictingSeatIds and conflictingShowtimeIds | Existing room/seat/booking layout intact; wait completion/cancel safe shows. A seat without a reservation may leave service (SC-U08-B03). |
 | SC-U08-A04 / §8.2.2.4, p33 | listAdminRooms + replaceRoomLayout | Non-Admin attempts room config | 403 ROLE_FORBIDDEN | No room/seat change. |
 
 ### UC09 — Manage Showtime Schedule
 
 | Scenario / flow | Operation/event/client | Prerequisite + input | Expected response/outcome | Post-state |
 | --- | --- | --- | --- | --- |
-| SC-U09-B01 / basic 1-2 | listAdminShowtimes | Admin date/movie/room/format filters | 200 schedule with statuses and occupiedUntil. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
+| SC-U09-B01 / basic 1-2 | listAdminShowtimes | Admin date/movie/room/format filters | 200 schedule with statuses, occupiedUntil, server time and cleaning configuration, including overnight occupancy for windowDays. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
 | SC-U09-B02 / basic 3a-3e | listAdminMovies + listAdminRooms + createShowtime | Active movie/room compatible; startsAt=2026-11-21T12:00Z,cleaning configured | 201 nonoverlapping showtime, ACTIVE inventory initialized; computed end14:00Z+15m fixture. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
 | SC-U09-B03 / basic 4a-4c | getAdminShowtime + updateShowtime | expectedVersion; unbooked room/time update or DRAFT->ACTIVE | 200 validated room window; ACTIVE seat snapshot initialized once. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
 | SC-U09-B04 / basic 5a-5b | getCancellationImpact + CLIENT-CONFIRM + cancelShowtime + JOB-SHOWTIME-CANCEL | Current impact token+explicit confirm+reason | 202 CANCELLED/PROCESSING, slot released, admissions/new selection fenced, background resolution. | The outcome follows the guards and concurrency rules in STATE_AND_EVENTS.md. Client-only actions leave domain state unchanged. |
@@ -357,16 +356,18 @@ Success/fail exercise the basic and refusal flows; delay may finish before or
 after expiry. The late UI preset derives its delay from server-stored expiry,
 while the administrative API tool can set an explicit delay.
 
-| Worker control | Existing acceptance scenario | Backend evidence |
+| Gateway control | Existing acceptance scenario | Backend evidence |
 | --- | --- | --- |
 | duplicate | SC-U04-A03, SC-X-GATEWAY-VERIFY | Same signed payload twice yields 00 then 02; one transition and durable evidence row. |
 | late / delay | SC-U04-A05, SC-X-PAYMENT-EXPIRY-RACE, SC-X-LATE-SUCCESS-RESOLD | Success after expiry records collected money and queues reconciliation/refund approval; booking stays EXPIRED and seats are not reacquired. |
 | timeout | SC-U04-A04, SC-X-PROVIDER-ORDER | No callback; expiry worker releases the hold, payment remains unresolved for reconciliation until verified terminal provider evidence exists. |
 | conflict | SC-X-PROVIDER-ORDER, SC-X-GATEWAY-VERIFY | Success followed by failure stores distinct evidence; reconciliation verifies provider success without undoing ticket fulfillment. |
 
-`mock-payment-gateway/test/gateway.test.js` covers all four controls and offline
-replay. PostgreSQL `be05` and job tests cover the corresponding transaction guards,
-retries and refund approval. A unit-test PASS is not evidence of public deployment.
+The [Worker unit tests](../../mock-payment-gateway/cloudflare/src/tests.rs) cover
+signing, scenario rules and stored event schedules. The
+[Worker smoke test](../../mock-payment-gateway/cloudflare/smoke.ts) checks QR
+checkout, signed status queries and concurrent confirmation. PostgreSQL `be05`
+and job tests cover transaction guards, retries and refund approval.
 
 ## Frontend payment continuation
 

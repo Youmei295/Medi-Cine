@@ -1,9 +1,8 @@
 # MEDI-CINE - States, recovery, and events
 
-Current demo transport: Cloudflare Worker QR checkout → HTTPS ngrok → local Rust
-webhook handler. Backend state transitions below remain authoritative; opening QR
-or showing gateway success does not issue tickets. See the
-[Worker + ngrok runbook](../test/payment-worker-ngrok.md). The phone page offers
+The Rust gateway sends signed results from QR checkout to the backend webhook
+handler. The backend controls state transitions and ticket issuance. See the
+[gateway runbook](../test/payment-worker-ngrok.md). The phone page offers
 7 simulation presets. The late preset schedules success after the stored expiry
 plus at least 5 seconds; it must be submitted before expiry and does not bypass
 backend confirmation fences. Scenario selection alone has no domain effect. See
@@ -46,6 +45,23 @@ SAD PENDING_PAYMENT maps to PENDING, CONFIRMED maps to SUCCESS, and ticket ACTIV
 | UNUSED -> USED | `confirmAdmission`, Staff/Admin confirm + current payment/showtime/window/unused guard | Ticket CAS + admission record/audit atomic in local DB; unique admission/ticket. Same actor+attempt replay returns original, new attempt => USED 409. |
 | UNUSED -> CANCELLED | cancelled showtime resolution worker | Immediate showtime fence already blocks admission; no reactivation. USED history remains USED and validation rejects by cancelled showtime. |
 | ACTIVE showtime -> CANCELLED | `cancelShowtime`, Admin with SHOWTIME_CANCEL and an explicit current impact token | Fence immediately and release room slot; cancellationStatus PROCESSING until release/expiry/ticket/notification intents durable; then COMPLETED. Paid financial record stays SUCCESS, SOLD history retained, resolution REQUIRED (Q-03). |
+
+## Room lifecycle (UC08)
+
+| Operation | Allowed changes |
+| --- | --- |
+| Create | A room starts in DRAFT with regular seats. Only ACTIVE rooms can be scheduled. |
+| DRAFT → ACTIVE | Check the saved layout and require at least one working seat. |
+| ACTIVE → MAINTENANCE | Block if any ACTIVE session still occupies the room, including future sessions and cleanup. |
+| MAINTENANCE → ACTIVE | Reopen with at least one working seat. A room cannot return to DRAFT. |
+| Update layout or format | DRAFT and MAINTENANCE allow design changes. ACTIVE permits only seat service-status changes with at least one working seat remaining. Renaming remains possible. |
+
+The read-only `hasActiveShowtimes` flag reflects ACTIVE sessions whose `occupied_until` is later than server time.
+Writes recheck occupancy under the shared scheduling lock and require the current room version.
+An occupied room returns `409 LAYOUT_IN_USE`, except for seat service-status changes (UCS §8.2.2.3): those are refused only when a seat leaving service is HELD or SOLD for an occupying session, and the error context lists `conflictingSeatIds` and `conflictingShowtimeIds`.
+After an accepted change, ACTIVE sessions that have not started take the new layout version and capacity, and open seat maps receive `resync_required` with `LAYOUT_CHANGED`. Sessions already running keep theirs.
+An illegal transition, a locked structure or no working seats on activation returns `409 ROOM_STATE_CONFLICT`.
+Past showtime capacity, past layout snapshots and issued tickets stay unchanged.
 
 ## Showtime update transition matrix
 

@@ -17,12 +17,20 @@ UC11 implements the owner-scoped booking history list and booking detail. Both r
 3. See [API_GUIDE.md](API_GUIDE.md) for conventions, permissions, and operation rules. See [STATE_AND_EVENTS.md](STATE_AND_EVENTS.md) for payment races, admission, WSS, and background processing.
 4. [TRACEABILITY.md](TRACEABILITY.md) maps all 20 use cases and 90 alternative flows to operations, events, client actions, jobs, and scenarios. [CONTRACT_SCENARIOS.md](CONTRACT_SCENARIOS.md) describes expected behavior for future acceptance testing.
 
-Eighteen core use cases and two optional use cases map to the fourteen Vision capabilities. UC17 covers AI discovery, and UC20 covers PWA push notifications. Each optional feature has a fallback and can be disabled independently of booking, payment, and admission. Feature flags and administrative payment queries are supporting operations. The team selected Mock Payment Gateway on Cloudflare Workers. See [setup and protocol](../../mock-payment-gateway/README.md); the current demo uses QR-only checkout on the public Worker and ngrok HTTPS
-forwarding to the local backend. Follow the [Worker + ngrok runbook](../test/payment-worker-ngrok.md)
-for deployment configuration and acceptance evidence. The phone confirmation
-page includes seven simulation presets in a collapsed selector, defaulting to
-success. See the [scenario checklist](../test/payment-simulation-checklist.md);
-these controls belong to the gateway and do not add Medi-Cine API operations.
+Eighteen core use cases and two optional use cases map to the fourteen Vision
+capabilities. UC17 covers AI discovery, and UC20 covers PWA push notifications.
+Each optional feature has a fallback and can be disabled independently of
+booking, payment and admission. Feature flags and administrative payment
+queries are supporting operations.
+
+For UC04, the Rust mock gateway runs on Cloudflare Workers. The backend selects
+the Worker using
+`MOCK_GATEWAY_BASE_URL`. The Worker sends signed JSON to
+`POST /api/v1/integrations/payments/gateway/webhook` at its configured
+`BACKEND_WEBHOOK_URL`. The Worker serves a QR checkout with seven simulation
+presets and default to success. See the [gateway setup and protocol](../../mock-payment-gateway/README.md),
+the [scenario checklist](../test/payment-simulation-checklist.md) and the
+[deployed Worker verification record](../test/payment-worker-ngrok.md#worker-rust-đã-triển-khai).
 
 Static validation covers the OpenAPI specification, references, JSON Schema examples, unique operation IDs, source branches, forward and reverse traceability, and document links. NFR-01 through NFR-10 remain NOT RUN. Run them once the relevant backend and UI workflows are implemented.
 
@@ -32,9 +40,7 @@ Use the operation IDs below to find request and response examples in [OpenAPI](o
 
 1. **Browse.** Call [listShowtimes](API_GUIDE.md#listshowtimes), then [getSeatMap](API_GUIDE.md#getseatmap) for the chosen showtime.
 2. **Hold, quote, and book.** Sign in as a Customer. Send the selected seat IDs to [createHold](API_GUIDE.md#createhold) and keep the hold ID and expiry. Call [createQuote](API_GUIDE.md#createquote) for that hold, then [createBooking](API_GUIDE.md#createbooking) with the hold and quote IDs after confirming the price. Include Idempotency-Key wherever required and reuse it for exact retries.
-3. **Pay and check status.** Call [initiatePayment](API_GUIDE.md#initiatepayment) for the booking. Use the returned Worker checkout URL to scan QR and confirm simulated payment on
-   the phone, or continue on the same device; card entry is unavailable. Worker
-   webhooks reach the local backend through ngrok. The browser return only displays status. Poll [getPayment](API_GUIDE.md#getpayment) while payment is pending and reuse the existing payment if initiation is uncertain.
+3. **Pay and check status.** Call [initiatePayment](API_GUIDE.md#initiatepayment) for the booking. Use the returned gateway checkout URL to scan QR and confirm simulated payment on the phone, or continue on the same device. The gateway sends the signed result to the backend. Poll [getPayment](API_GUIDE.md#getpayment) while payment is pending and reuse the existing payment if initiation is uncertain.
 4. **Retrieve tickets.** After verified payment, call [listBookingTickets](API_GUIDE.md#listbookingtickets) as the booking owner. A 202 response means ticket issuance is pending. Wait for a 200 response before using the ticket IDs or QR codes.
 5. **Check in.** Staff may use [lookupTicket](API_GUIDE.md#lookupticket) or scan the QR code, then call [previewAdmission](API_GUIDE.md#previewadmission) and [confirmAdmission](API_GUIDE.md#confirmadmission). Confirmation records admission once. The server accepts check-in from 30 minutes before showtime inclusive until 15 minutes after showtime exclusive, and rejects cancelled showtimes.
 

@@ -5,7 +5,7 @@ import { ApiHttpError } from '../api/client'
 import { listMyBookings } from '../api/bookings'
 import { getBookingFailureMessage } from '../lib/bookingFailureMessages'
 import { useSession } from '../lib/session'
-import { dateKey, formatDate, formatTime, formatVnd } from '../lib/format'
+import { bookingCode, dateKey, formatDate, formatTime, formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
 import { RequireCustomer } from '../components/RequireCustomer'
 import { CursorPagination, EmptyState, ErrorState, LinkButton, Notice, StatusBadge } from '../components/ui'
@@ -168,6 +168,7 @@ function History() {
         ) : state.items.length === 0 ? (
           filter ? (
             <EmptyState
+              illustration="search"
               title="Không có đơn nào ở trạng thái này"
               description={`Bạn chưa có đơn nào ở trạng thái "${activeLabel}".`}
               action={
@@ -178,6 +179,7 @@ function History() {
             />
           ) : (
             <EmptyState
+              illustration="tickets"
               title="Bạn chưa có đơn đặt vé nào"
               description="Chọn một phim đang chiếu để đặt vé. Đơn của bạn sẽ hiện ở đây."
               action={<LinkButton to="/movies">Xem phim đang chiếu</LinkButton>}
@@ -217,7 +219,7 @@ function BookingCard({ booking: b }: { booking: Booking }) {
   const titleId = `booking-${b.id}`
 
   return (
-    <article data-booking-code={b.id} aria-labelledby={titleId} className="rounded-panel border border-aisle bg-wall p-5 sm:p-6">
+    <article data-booking-code={bookingCode(b.id)} aria-labelledby={titleId} className="rounded-panel border border-aisle bg-wall p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <h2 id={titleId} className="min-w-0 text-step-1 font-semibold">
           <Link data-booking-action="open" to={detailPath} className="underline decoration-transparent underline-offset-4 hover:decoration-lamp">
@@ -268,8 +270,8 @@ function BookingCard({ booking: b }: { booking: Booking }) {
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-aisle pt-4">
         <p className="text-caption text-dust">
-          Mã đơn <span className="font-semibold text-screen tabular">{b.id}</span>, đặt lúc{' '}
-          <span className="tabular">
+          Mã đơn <span className="font-semibold text-screen tabular">{bookingCode(b.id)}</span>, đặt lúc{' '}
+          <span className="whitespace-nowrap tabular">
             {formatTime(b.createdAt)}, {formatDate(b.createdAt)}
           </span>
         </p>

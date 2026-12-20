@@ -145,7 +145,7 @@ export default function MovieReviews({
 
   return (
     <section aria-labelledby="reviews-h" className="mx-auto w-full max-w-content px-4 pb-24 pt-4 sm:px-6">
-      <h2 id="reviews-h" className="display-wide text-step-3 font-bold sm:text-step-4">
+      <h2 id="reviews-h" className="display-wide heading-rule text-step-3 font-bold sm:text-step-4">
         Đánh giá của khán giả
       </h2>
 
@@ -162,6 +162,7 @@ export default function MovieReviews({
           )}
           {list.status === 'ready' && list.items.length === 0 && (
             <EmptyState
+              illustration="reviews"
               headingLevel={3}
               title="Chưa có đánh giá nào"
               description="Khách đã xem phim tại rạp có thể là người đầu tiên chấm điểm."

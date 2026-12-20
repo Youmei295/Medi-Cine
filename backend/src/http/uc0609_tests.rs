@@ -191,6 +191,16 @@ impl Server {
             .await;
         (uid, login["accessToken"].as_str().unwrap().into())
     }
+    async fn activate_room(&self, admin: &str, room: &Value) -> Value {
+        self.write(
+            "PATCH",
+            &format!("/admin/rooms/{}", room["id"].as_str().unwrap()),
+            admin,
+            json!({"expectedVersion":room["version"], "operationalStatus":"ACTIVE"}),
+            200,
+        )
+        .await
+    }
     async fn room_show(&self, admin: &str, name: &str, start: &str) -> (Value, Value) {
         let room = self
             .write(
@@ -201,6 +211,7 @@ impl Server {
                 201,
             )
             .await;
+        let room = self.activate_room(admin, &room).await;
         let show=self.write("POST","/admin/showtimes",admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":start,"pricingCategory":"WEEKDAY","status":"ACTIVE"}),201).await;
         (room, show)
     }
@@ -676,6 +687,140 @@ async fn uc07_movie_admin_and_regression(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn uc07_credits_and_unannounced_length(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    let mut soon = film();
+    soon["durationMinutes"] = Value::Null;
+    app.write("POST", "/admin/movies", &admin, soon.clone(), 422)
+        .await; // NOW_SHOWING needs a length
+    soon["status"] = json!("COMING_SOON");
+    soon["directors"] = json!([" Đạo Diễn Một ", "Đạo Diễn Một", "Đạo Diễn Hai"]);
+    soon["cast"] = json!(["Diễn Viên"]);
+    let movie = app
+        .write("POST", "/admin/movies", &admin, soon.clone(), 201)
+        .await;
+    assert_eq!(movie["durationMinutes"], Value::Null);
+    assert_eq!(
+        app.write("POST", "/admin/movies", &admin, soon, 409).await["code"],
+        "MOVIE_DUPLICATE"
+    );
+    let id = movie["id"].as_str().unwrap();
+    let public = app.read(&format!("/movies/{id}"), None, 200).await;
+    assert_eq!(public["directors"], json!(["Đạo Diễn Một", "Đạo Diễn Hai"]));
+    assert_eq!(public["cast"], json!(["Diễn Viên"]));
+
+    let room = app
+        .write(
+            "POST",
+            "/admin/rooms",
+            &admin,
+            json!({"name":"Credits room","format":"2D","rows":1,"columns":2}),
+            201,
+        )
+        .await;
+    let room = app.activate_room(&admin, &room).await;
+    let show = json!({"movieId":id,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"});
+    app.write("POST", "/admin/showtimes", &admin, show.clone(), 422)
+        .await;
+
+    let path = format!("/admin/movies/{id}");
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":1,"status":"NOW_SHOWING"}),
+        422,
+    )
+    .await;
+    let known = app
+        .write(
+            "PATCH",
+            &path,
+            &admin,
+            json!({"expectedVersion":1,"durationMinutes":95,"cast":[]}),
+            200,
+        )
+        .await;
+    assert_eq!(known["durationMinutes"], 95);
+    assert_eq!(known["directors"], json!(["Đạo Diễn Một", "Đạo Diễn Hai"]));
+    assert_eq!(known["cast"], json!([]));
+    app.write("POST", "/admin/showtimes", &admin, show, 201)
+        .await;
+    // Its showtime has an end time computed from 95 minutes.
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":2,"durationMinutes":null}),
+        422,
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn movie_release_date_in_lists_and_details(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    let movie = app
+        .write("POST", "/admin/movies", &admin, film(), 201)
+        .await;
+    assert_eq!(movie.get("releaseDate"), Some(&Value::Null));
+    let id = movie["id"].as_str().unwrap();
+    sqlx::query("UPDATE movies SET release_date = DATE '2026-12-01' WHERE public_id::text = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for list in ["/movies", "/admin/movies"] {
+        let page = app.read(list, Some(&admin), 200).await;
+        let listed = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == id)
+            .unwrap();
+        let detail = app.read(&format!("{list}/{id}"), Some(&admin), 200).await;
+        assert_eq!(listed["releaseDate"], "2026-12-01");
+        assert_eq!(detail["releaseDate"], listed["releaseDate"]);
+    }
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn coming_soon_movie_opens_on_its_vietnam_release_day(pool: PgPool) {
+    let run = async |at: &str| {
+        crate::jobs::movie_release::run_once(&pool, at.parse().unwrap())
+            .await
+            .unwrap()
+    };
+    // The only scheduled movie (active showtimes up to 2026-11-20T18:00Z) opens on 21/11, Vietnam time.
+    sqlx::query("UPDATE movies SET status='COMING_SOON', release_date='2026-11-21' WHERE title='BE04 Example Film'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Released, but nothing scheduled: left to the administrator.
+    sqlx::query("UPDATE movies SET release_date='2026-11-01' WHERE title='BE04 Coming Soon'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(run("2026-11-20T16:59:00Z").await, 0);
+    assert_eq!(run("2026-11-20T17:00:00Z").await, 1);
+    assert_eq!(run("2026-11-20T17:01:00Z").await, 0);
+    let movies: Vec<(String, String, i32)> =
+        sqlx::query_as("SELECT title,status,version FROM movies ORDER BY title")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let state = |title: &str| {
+        let movie = movies.iter().find(|m| m.0 == title).unwrap();
+        (movie.1.as_str(), movie.2)
+    };
+    assert_eq!(state("BE04 Example Film"), ("NOW_SHOWING", 2));
+    assert_eq!(state("BE04 Coming Soon"), ("COMING_SOON", 1));
+    assert_eq!(state("BE04 Hidden"), ("INACTIVE", 1));
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
 async fn uc07_movie_backdrop_round_trip(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -838,6 +983,8 @@ async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
         .await;
     let path = format!("/admin/rooms/{}", room["id"].as_str().unwrap());
     let mut seats = room["seats"].clone();
+    assert_eq!(seats[0]["label"], "A1");
+    assert_eq!(seats[1]["label"], "A2");
     seats[0]["label"] = json!("Blue");
     seats[1]["number"] = json!(3);
     seats[1]["operationalStatus"] = json!("OUT_OF_SERVICE");
@@ -868,14 +1015,68 @@ async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
         "DUPLICATE_SEAT_LABEL"
     );
     assert_eq!(app.read(&path, Some(&admin), 200).await, updated);
+    assert_eq!(updated["operationalStatus"], "DRAFT");
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":2,"operationalStatus":"MAINTENANCE"}),
+        409,
+    )
+    .await;
+    let active = app.activate_room(&admin, &updated).await;
+    assert_eq!(active["version"], 3);
+    assert_eq!(active["hasActiveShowtimes"], false);
+    let mut changed = seats.clone();
+    changed[0]["type"] = json!("VIP");
+    assert_eq!(
+        app.write(
+            "PUT",
+            &format!("{path}/layout"),
+            &admin,
+            json!({"expectedVersion":3,"rows":1,"columns":3,"seats":changed}),
+            409
+        )
+        .await["code"],
+        "ROOM_STATE_CONFLICT"
+    );
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":3,"format":"IMAX"}),
+        409,
+    )
+    .await;
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":3,"operationalStatus":"DRAFT"}),
+        409,
+    )
+    .await;
+    seats[1]["operationalStatus"] = json!("ACTIVE");
+    app.write(
+        "PUT",
+        &format!("{path}/layout"),
+        &admin,
+        json!({"expectedVersion":3,"rows":1,"columns":3,"seats":seats}),
+        200,
+    )
+    .await;
     let show=app.write("POST","/admin/showtimes",&admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"}),201).await;
+    assert_eq!(
+        app.read(&path, Some(&admin), 200).await["hasActiveShowtimes"],
+        true
+    );
     seats[0]["label"] = json!("Moon");
     assert_eq!(
         app.write(
             "PUT",
             &format!("{path}/layout"),
             &admin,
-            json!({"expectedVersion":2,"rows":1,"columns":3,"seats":seats}),
+            json!({"expectedVersion":4,"rows":1,"columns":3,"seats":seats}),
             409
         )
         .await["code"],
@@ -885,22 +1086,130 @@ async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
         "PATCH",
         &path,
         &admin,
-        json!({"expectedVersion":2,"operationalStatus":"INACTIVE"}),
+        json!({"expectedVersion":4,"operationalStatus":"MAINTENANCE"}),
         409,
     )
     .await;
     app.cancel(&admin, &show).await;
     assert!(cancellation::run_once(&pool, app.now()).await.unwrap());
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":4,"operationalStatus":"MAINTENANCE"}),
+        200,
+    )
+    .await;
+    app.write("POST","/admin/showtimes",&admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"}),422).await;
     let final_room = app
         .write(
             "PUT",
             &format!("{path}/layout"),
             &admin,
-            json!({"expectedVersion":2,"rows":1,"columns":3,"seats":seats}),
+            json!({"expectedVersion":5,"rows":1,"columns":3,"seats":seats}),
             200,
         )
         .await;
-    assert_eq!(final_room["version"], 3);
+    assert_eq!(final_room["version"], 6);
+    let reopened = app.activate_room(&admin, &final_room).await;
+    assert_eq!(reopened["operationalStatus"], "ACTIVE");
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn uc08_seat_service_changes_reach_upcoming_showtimes_but_spare_reserved_seats(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    let (customer, _) = app.provision(&pool, "customer", "CUSTOMER", false).await;
+    let (room, first) = app
+        .room_show(&admin, "Service room", "2026-11-21T12:00:00Z")
+        .await;
+    let second = app.write("POST","/admin/showtimes",&admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-22T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"}),201).await;
+    let path = format!("/admin/rooms/{}", room["id"].as_str().unwrap());
+    let layout = format!("{path}/layout");
+    let seat =
+        |index: usize| Uuid::parse_str(room["seats"][index]["id"].as_str().unwrap()).unwrap();
+    let mut b =
+        json!({"expectedVersion":room["version"],"rows":1,"columns":2,"seats":room["seats"]});
+    let shows: Vec<String> = [&first, &second]
+        .iter()
+        .map(|show| format!("/showtimes/{}", show["id"].as_str().unwrap()))
+        .collect();
+    let mut ids = vec![];
+    for show in [&first, &second] {
+        let id: i64 = sqlx::query_scalar("SELECT id FROM showtimes WHERE public_id::text=$1")
+            .bind(show["id"].as_str().unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+
+    // Someone holds A2 for the second showtime: A2 stays, and nothing changes.
+    let held = acquire_hold(&pool, customer, ids[1], &[seat(1)], app.now())
+        .await
+        .unwrap();
+    b["seats"][1]["operationalStatus"] = json!("OUT_OF_SERVICE");
+    let refused = app.write("PUT", &layout, &admin, b.clone(), 409).await;
+    assert_eq!(refused["code"], "LAYOUT_IN_USE");
+    assert_eq!(
+        refused["context"],
+        json!({"conflictingSeatIds":[room["seats"][1]["id"]],"conflictingShowtimeIds":[second["id"]]})
+    );
+    assert_eq!(
+        app.read(&path, Some(&admin), 200).await["version"],
+        room["version"]
+    );
+
+    // A1 is free everywhere: it leaves service and both showtimes stop selling it at once.
+    b["seats"][1]["operationalStatus"] = json!("ACTIVE");
+    b["seats"][0]["operationalStatus"] = json!("OUT_OF_SERVICE");
+    let paused = app.write("PUT", &layout, &admin, b.clone(), 200).await;
+    assert_eq!(paused["seats"][0]["operationalStatus"], "OUT_OF_SERVICE");
+    for (path, id) in shows.iter().zip(&ids) {
+        let map = app.read(&format!("{path}/seats"), None, 200).await;
+        assert_eq!(map["layoutVersion"], 2);
+        assert_eq!(map["seats"][0]["operationalStatus"], "OUT_OF_SERVICE");
+        assert_eq!(map["seats"][0]["state"], Value::Null);
+        assert!(
+            acquire_hold(&pool, customer, *id, &[seat(0)], app.now())
+                .await
+                .is_err()
+        );
+        let (capacity, events): (i32, i64) = sqlx::query_as("SELECT capacity_snapshot,(SELECT count(*) FROM outbox_events WHERE aggregate_type='SHOWTIME' AND aggregate_id=$1 AND payload->>'type'='layout_changed') FROM showtimes WHERE id=$1")
+            .bind(id).fetch_one(&pool).await.unwrap();
+        assert_eq!((capacity, events), (1, 1));
+    }
+    assert_eq!(app.read(&shows[0], None, 200).await["availableSeats"], 1);
+    // The customer's hold survived the change.
+    let state: String = sqlx::query_scalar("SELECT ss.status FROM showtime_seats ss JOIN seats s ON s.id=ss.seat_id WHERE ss.held_hold_id=$1 AND s.public_id=$2")
+        .bind(held).bind(seat(1)).fetch_one(&pool).await.unwrap();
+    assert_eq!(state, "HELD");
+
+    // A showtime created meanwhile has no inventory for A1; reopening the seat adds it everywhere.
+    let third = app.write("POST","/admin/showtimes",&admin,json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-23T12:00:00Z","pricingCategory":"WEEKDAY","status":"ACTIVE"}),201).await;
+    b["expectedVersion"] = paused["version"].clone();
+    b["seats"][0]["operationalStatus"] = json!("ACTIVE");
+    app.write("PUT", &layout, &admin, b.clone(), 200).await;
+    for show in [&first, &second, &third] {
+        let map = app
+            .read(
+                &format!("/showtimes/{}/seats", show["id"].as_str().unwrap()),
+                None,
+                200,
+            )
+            .await;
+        assert_eq!(map["seats"][0]["state"], "AVAILABLE");
+    }
+    acquire_hold(&pool, customer, ids[0], &[seat(0)], app.now())
+        .await
+        .unwrap();
+
+    // Anything beyond the service status still waits for the schedule to end.
+    b["expectedVersion"] = json!(paused["version"].as_i64().unwrap() + 1);
+    b["seats"][0]["type"] = json!("VIP");
+    let refused = app.write("PUT", &layout, &admin, b, 409).await;
+    assert_eq!(refused["code"], "LAYOUT_IN_USE");
+    assert_eq!(refused["context"], Value::Null);
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
@@ -994,6 +1303,36 @@ async fn uc09_schedule_transitions_overlap_permissions_and_stale_impact(pool: Pg
     );
 }
 
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn uc09_week_includes_previous_night_cleaning(pool: PgPool) {
+    let app = Server::start(pool.clone()).await;
+    let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
+    // The film ends at 23:55 local time, but the room is occupied until 00:10.
+    let (room, show) = app
+        .room_show(&admin, "Midnight", "2026-11-21T14:55:00Z")
+        .await;
+    let url = format!(
+        "/admin/showtimes?roomId={}&date=2026-11-22",
+        room["id"].as_str().unwrap()
+    );
+    assert_eq!(app.read(&url, Some(&admin), 200).await["items"], json!([]));
+    sqlx::query("UPDATE system_settings SET value='20' WHERE key='cleaning_minutes'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let week = app
+        .read(&format!("{url}&windowDays=7"), Some(&admin), 200)
+        .await;
+    assert_eq!(week["items"][0]["id"], show["id"]);
+    assert_eq!(week["items"][0]["cleaningMinutes"], 15);
+    assert_eq!(week["cleaningMinutes"], 20);
+    assert!(week["serverTime"].is_string());
+    app.read(&format!("{url}&windowDays=9"), Some(&admin), 400)
+        .await;
+    app.read("/showtimes?date=2026-11-22&windowDays=7", None, 400)
+        .await;
+}
+
 #[sqlx::test(migrations = "../sql/migrations")]
 async fn uc0609_dev_seed_repeatability_and_historical_layout(pool: PgPool) {
     const SEED: &str = concat!(
@@ -1042,6 +1381,14 @@ async fn uc0609_dev_seed_repeatability_and_historical_layout(pool: PgPool) {
     .unwrap();
     let path = format!("/admin/rooms/{rid}");
     let room = app.read(&path, Some(&admin), 200).await;
+    app.write(
+        "PATCH",
+        &path,
+        &admin,
+        json!({"expectedVersion":room["version"],"operationalStatus":"MAINTENANCE"}),
+        200,
+    )
+    .await;
     let mut seats = room["seats"].clone();
     seats[0]["label"] = json!("Renamed");
     seats.as_array_mut().unwrap().remove(2);
@@ -1049,7 +1396,7 @@ async fn uc0609_dev_seed_repeatability_and_historical_layout(pool: PgPool) {
         "PUT",
         &format!("{path}/layout"),
         &admin,
-        json!({"expectedVersion":1,"rows":2,"columns":3,"seats":seats}),
+        json!({"expectedVersion":2,"rows":2,"columns":3,"seats":seats}),
         200,
     )
     .await;
@@ -1162,6 +1509,9 @@ async fn uc09_draft_activation_validation_and_concurrent_schedule(pool: PgPool) 
         )
         .await;
     let mut input = json!({"movieId":MOVIE,"roomId":room["id"],"startsAt":"2026-11-21T12:00:00Z","pricingCategory":"WEEKDAY","status":"DRAFT"});
+    app.write("POST", "/admin/showtimes", &admin, input.clone(), 422)
+        .await;
+    app.activate_room(&admin, &room).await;
     let draft = app
         .write("POST", "/admin/showtimes", &admin, input.clone(), 201)
         .await;

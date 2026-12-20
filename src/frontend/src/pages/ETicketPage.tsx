@@ -7,6 +7,7 @@ import { getTicketApi, listBookingTicketsApi } from '../api/tickets'
 import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { ETicketCard } from '../components/tickets/ETicketCard'
 import {
+  AmbientGlow,
   Button,
   EmptyState,
   ErrorState,
@@ -16,7 +17,7 @@ import {
   StatusBadge,
 } from '../components/ui'
 import { apiErrorSentence, getApiErrorMessage } from '../lib/apiErrorMessages'
-import { formatDate, formatTime, formatVnd } from '../lib/format'
+import { bookingCode, formatDate, formatTime, formatVnd } from '../lib/format'
 import { usePageTitle } from '../lib/pageTitle'
 import { defaultRouteForRole } from '../lib/roles'
 import { useSession } from '../lib/session'
@@ -38,11 +39,6 @@ type SingleTicketState =
   | { kind: 'unauthenticated' }
   | { kind: 'forbidden' }
   | { kind: 'error'; message: string }
-
-function shortCode(id: string): string {
-  const head = id.split('-')[0] || id
-  return head.slice(0, 8).toUpperCase()
-}
 
 function formatDurationDelta(absMs: number): string {
   const totalMinutes = Math.floor(absMs / 60000)
@@ -330,7 +326,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
     stickyState === null
       ? null
       : stickyState.kind === 'ready'
-        ? `Vé điện tử (${shortCode(bookingId)})`
+        ? `Vé điện tử (${bookingCode(bookingId)})`
         : stickyState.kind === 'pending'
           ? 'Đang phát hành vé điện tử'
           : stickyState.kind === 'unpaid'
@@ -439,7 +435,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
   const hero = resolveHeroCopy(tickets, nowMs)
 
   return (
-    <Shell statusMessage={tickets.length > 0 ? 'Vé điện tử đã sẵn sàng để xem.' : undefined}>
+    <Shell statusMessage={tickets.length > 0 ? 'Vé điện tử đã sẵn sàng để xem.' : undefined} backdrop={movie?.backdropUrl}>
       <div className="space-y-7">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-2">
@@ -451,7 +447,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
                 Chi tiết đơn đặt vé
               </Link>
               <span aria-hidden="true">/</span>
-              <span className="tabular text-screen">Đơn {shortCode(bookingId)}</span>
+              <span className="tabular text-screen">Đơn {bookingCode(bookingId)}</span>
             </nav>
 
             <h1 className="display-wide pt-2 text-step-3 font-bold text-screen sm:text-step-4">
@@ -473,6 +469,7 @@ function BookingTicketsView({ bookingId }: { bookingId: string }) {
 
         {tickets.length === 0 ? (
           <EmptyState
+            illustration="tickets"
             title="Chưa có vé nào được hiển thị"
             description="Đơn đặt vé chưa có vé điện tử nào trong danh sách. Bạn có thể làm mới lại để kiểm tra."
             action={<Button onClick={reload}>Làm mới</Button>}
@@ -701,7 +698,7 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
   const hero = resolveHeroCopy([ticket], nowMs)
 
   return (
-    <Shell>
+    <Shell backdrop={movie?.backdropUrl}>
       <div className="space-y-7">
         <div className="min-w-0 space-y-2">
           <nav aria-label="Đường dẫn" className="flex flex-wrap items-center gap-2 text-caption text-dust">
@@ -709,7 +706,7 @@ function SingleTicketView({ ticketId }: { ticketId: string }) {
               to={`/bookings/${encodeURIComponent(ticket.bookingId)}/tickets`}
               className="inline-flex min-h-6 items-center hover:text-screen hover:underline"
             >
-              Đơn {shortCode(ticket.bookingId)}
+              Đơn {bookingCode(ticket.bookingId)}
             </Link>
             <span aria-hidden="true">/</span>
             <Link
@@ -782,7 +779,7 @@ function PendingIssuancePanel({
     <Panel className="animate-panel-in max-w-2xl space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge status="SUCCESS" />
-        <span className="tabular text-caption text-dust">Mã đơn {bookingId}</span>
+        <span className="tabular text-caption text-dust">Mã đơn {bookingCode(bookingId)}</span>
       </div>
 
       <div className="space-y-2">
@@ -859,7 +856,7 @@ function UnpaidBookingView({ bookingId, booking }: { bookingId: string; booking:
         {booking && (
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={booking.status} />
-            <span className="tabular text-caption text-dust">Mã đơn {booking.id}</span>
+            <span className="tabular text-caption text-dust">Mã đơn {bookingCode(booking.id)}</span>
           </div>
         )}
 
@@ -1009,11 +1006,14 @@ function BeforeArrivalChecklist() {
   )
 }
 
-function Shell({ children, statusMessage }: { children: ReactNode; statusMessage?: string }) {
+function Shell({ children, statusMessage, backdrop }: { children: ReactNode; statusMessage?: string; backdrop?: string | null }) {
   return (
-    <div className="mx-auto max-w-content px-4 py-8 sm:px-6">
+    <div className="relative isolate">
+      <AmbientGlow src={backdrop} />
+      <div className="mx-auto max-w-content px-4 py-8 sm:px-6">
       <p role="status" aria-atomic="true" className="sr-only">{statusMessage}</p>
       {children}
+      </div>
     </div>
   )
 }

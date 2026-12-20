@@ -9,10 +9,13 @@ import { useSession } from '../lib/session'
 import { useCountdown } from '../hooks/useCountdown'
 import { formatCountdown, formatDate, formatTime, formatVnd } from '../lib/format'
 import BookingSteps from '../components/BookingSteps'
+import { AmbientGlow, EmptyIllustration, Icon, type IconName } from '../components/ui'
+import AgeBadge from '../components/movie/AgeBadge'
+import MoviePoster from '../components/movie/MoviePoster'
 import HoldUrgency from '../components/HoldUrgency'
 import SeatMap from '../components/seat-map/SeatMap'
-import SeatLegend from '../components/seat-map/SeatLegend'
-import { SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
+import { SeatStateLegend, SeatTypeCards } from '../components/seat-map/SeatLegend'
+import { SEAT_TYPE_COLOR, SEAT_TYPE_LABEL } from '../components/seat-map/seatVisual'
 import { usePageTitle } from '../lib/pageTitle'
 import type { SeatPageState } from '../lib/seatPageState'
 import { holdLive } from '../lib/holdStatus'
@@ -72,6 +75,8 @@ export default function SeatSelectionPage() {
   const holdRetry = useRef<{ selection: string; key: string } | null>(null)
   const releaseRetry = useRef<{ holdId: Id; key: string } | null>(null)
   const [notice, setNotice] = useState<Notice>(() => noticeFromState(location.state))
+  // Seat type picked on the price cards: SeatMap dims the others.
+  const [highlight, setHighlight] = useState<SeatType | null>(null)
   // Seats lost to another customer in the last hold attempt (2.2.2.2): SeatMap pulses them once.
   const [taken, setTaken] = useState<{ ids: ReadonlySet<Id>; key: number } | null>(null)
 
@@ -412,31 +417,30 @@ export default function SeatSelectionPage() {
 
   return (
     <div className="relative isolate">
-      {/* House lights: the movie's still, dimmed, behind the page (brief §2) */}
-      {backdrop && (
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 -z-10 h-[28rem] overflow-hidden">
-          <img src={backdrop} alt="" className="size-full scale-110 object-cover opacity-25 blur-2xl" />
-          <div className="absolute inset-0 bg-gradient-to-b from-house/40 to-house" />
-        </div>
-      )}
+      {/* House lights: the movie's still, blurred, colours the top of the page (brief §2, D36) */}
+      <AmbientGlow src={backdrop} />
 
       <PageShell>
         <BookingSteps current={2} />
 
-        <header className="mt-6 flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="display-wide text-step-4 font-bold">{movie.title}</h1>
-            <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-dust">
-              {showtime.roomName?.trim() && <span className="wrap-anywhere">{showtime.roomName.trim()}</span>}
-              <span className="tabular">
-                {formatTime(showtime.startsAt)}, {formatDate(showtime.startsAt)}
-              </span>
-              <span className="rounded-control border border-seat-line px-2 text-caption leading-6 text-screen">{showtime.format}</span>
-            </p>
+        <header className="mt-6 flex gap-4 sm:gap-5">
+          <MoviePoster title={movie.title} src={movie.posterUrl} eager className="w-16 shrink-0 self-start sm:w-20" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <h1 className="display-wide text-step-2 font-bold sm:text-step-3">{movie.title}</h1>
+              <AgeBadge rating={movie.ageRating} />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
+              <dl className="contents">
+                <Fact icon="room" label="Phòng chiếu" value={[showtime.roomName?.trim(), showtime.format].filter(Boolean).join(', ')} />
+                <Fact icon="calendar" label="Ngày chiếu" value={formatDate(showtime.startsAt)} />
+                <Fact icon="clock" label="Giờ chiếu" value={`${formatTime(showtime.startsAt)} đến ${formatTime(showtime.endsAt)}`} />
+              </dl>
+              <Link to={`/movies/${movie.id}`} className="inline-flex min-h-11 items-center px-1 text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
+                Đổi suất
+              </Link>
+            </div>
           </div>
-          <Link to={`/movies/${movie.id}`} className="text-screen underline decoration-seat-line underline-offset-4 hover:decoration-lamp">
-            Đổi suất
-          </Link>
         </header>
 
         {/* Below 1024 px the notice sits above the map (the panel becomes a bottom bar). */}
@@ -451,17 +455,21 @@ export default function SeatSelectionPage() {
           </p>
         )}
 
-        <div className="mt-8 grid gap-8 pb-28 lg:grid-cols-12 lg:pb-0">
+        <div className="mt-6 grid gap-8 pb-28 lg:grid-cols-12 lg:pb-0">
           <section aria-label="Sơ đồ ghế" className="min-w-0 lg:col-span-8">
-            <SeatMap seatMap={seatMap} selectedIds={selected} mineIds={mine} locked={!!hold || ended} onToggle={toggle} taken={taken} />
-            <LiveStatus status={live} />
-            <div className="mt-10">
-              <SeatLegend prices={prices} />
+            <SeatTypeCards prices={prices} active={highlight} onToggle={(type) => setHighlight((now) => (now === type ? null : type))} />
+            {/* A solid panel: the season's snow falls behind it, never over the seats (D37). */}
+            <div className="mt-3 rounded-panel bg-wall p-3 inset-shadow-edge sm:p-5">
+              <SeatMap seatMap={seatMap} selectedIds={selected} mineIds={mine} locked={!!hold || ended} onToggle={toggle} taken={taken} highlight={highlight} />
+              <div className="mt-4">
+                <SeatStateLegend />
+              </div>
             </div>
+            <LiveStatus status={live} />
           </section>
 
           {/* Bottom bar, < 1024 px (brief §7): count, total, countdown, main action */}
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-aisle bg-wall/95 px-4 py-3 backdrop-blur lg:hidden">
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-aisle bg-wall/95 shadow-float-up px-4 py-3 backdrop-blur lg:hidden">
             <div className="mx-auto flex max-w-content items-center gap-4">
               {ended ? (
                 <>
@@ -535,16 +543,31 @@ export default function SeatSelectionPage() {
                 <>
                   <h2 className="text-step-1 font-semibold">Ghế đã chọn</h2>
                   {chosen.length === 0 ? (
-                    <p className="mt-2 text-pretty text-dust">Chọn ghế trên sơ đồ. Mỗi lần đặt tối đa {maxSeats} ghế.</p>
+                    <div className="mt-3 flex items-center gap-4">
+                      <EmptyIllustration kind="seats" className="h-18 w-22" />
+                      <p className="text-pretty text-dust">Chọn ghế trên sơ đồ. Mỗi lần đặt tối đa {maxSeats} ghế.</p>
+                    </div>
                   ) : (
                     <ul className="mt-3 divide-y divide-aisle">
                       {chosen.map((seat) => (
-                        <li key={seat.seatId} className="flex items-baseline justify-between gap-3 py-2">
-                          <span>
+                        <li key={seat.seatId} className="flex min-h-11 items-center gap-3 py-0.5">
+                          <span aria-hidden="true" className="h-6 w-2 shrink-0 rounded-sm border border-seat-line" style={{ background: SEAT_TYPE_COLOR[seat.type] }} />
+                          <span className="min-w-0 flex-1">
                             <span className="tabular font-semibold">{seat.label}</span>{' '}
                             <span className="text-dust">{SEAT_TYPE_LABEL[seat.type]}</span>
                           </span>
                           <span className="tabular">{formatVnd(seat.price ?? 0)}</span>
+                          {!hold && (
+                            <button
+                              type="button"
+                              aria-label={`Bỏ ghế ${seat.label}`}
+                              disabled={busy}
+                              onClick={() => toggle(seat)}
+                              className="-mr-2 grid size-10 shrink-0 place-items-center rounded-control text-dust hover:text-screen"
+                            >
+                              <Icon name="close" />
+                            </button>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -766,4 +789,15 @@ function clearStoredHold(showtimeId: Id) {
   } catch {
     /* ignore */
   }
+}
+
+/** One fact of the showtime: icon, label, value. On phones a plain line; the label stays for screen readers. */
+function Fact({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+  return (
+    <div className="grid w-full grid-cols-[auto_1fr] items-center gap-x-2.5 rounded-control sm:w-auto sm:border sm:border-aisle sm:bg-wall sm:px-3 sm:py-1.5">
+      <Icon name={icon} className="size-5 text-sky sm:row-span-2" />
+      <dt className="text-caption leading-tight text-dust max-sm:sr-only">{label}</dt>
+      <dd className="tabular wrap-anywhere font-semibold leading-snug">{value}</dd>
+    </div>
+  )
 }

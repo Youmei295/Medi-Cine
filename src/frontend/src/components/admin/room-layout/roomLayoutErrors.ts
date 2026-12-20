@@ -5,7 +5,8 @@ import { cellKey, gridCellId, seatPosition, type CoupleIssue } from './roomLayou
 
 const ROOM_ERROR_COPY = {
   ROOM_NAME_DUPLICATE: ['Tên phòng đã được sử dụng', 'Nhập tên khác cho phòng chiếu.'],
-  LAYOUT_IN_USE: ['Phòng đang có suất chiếu chưa kết thúc', 'Huỷ hoặc chờ các suất đó kết thúc rồi thử lại.'],
+  ROOM_STATE_CONFLICT: ['Trạng thái phòng không cho phép thay đổi này', 'Kiểm tra sơ đồ, trạng thái phòng và số ghế hoạt động.'],
+  LAYOUT_IN_USE: ['Phòng đang có suất chiếu chưa kết thúc', 'Chờ hết lịch chiếu và thời gian dọn phòng rồi thử lại.'],
   VERSION_CONFLICT: ['Thông tin phòng vừa thay đổi', 'Tải lại phòng mới nhất rồi thực hiện lại thao tác.'],
   DUPLICATE_SEAT_LABEL: ['Có nhãn ghế bị trùng', 'Đổi nhãn bị trùng hoặc bấm Đặt lại nhãn tự động.'],
   INVALID_LAYOUT: ['Sơ đồ ghế chưa hợp lệ', 'Kiểm tra kích thước và các ghế trên sơ đồ rồi lưu lại.'],
@@ -83,6 +84,14 @@ export function roomWriteError(error: unknown, ids: FieldIds) {
       : VALIDATION_COPY[field] }]
   })
   return roomFormFailure(links, message, code)
+}
+
+/** Copy for a seat the server keeps in service because a customer holds it or has bought it. */
+export function reservedSeatError(error: unknown, seat: SeatConfig) {
+  if (!(error instanceof ApiHttpError) || error.body.code !== 'LAYOUT_IN_USE') return undefined
+  const showtimes = error.body.context?.conflictingShowtimeIds?.length
+  if (!showtimes) return undefined
+  return `Ghế ${seat.label} đang được giữ hoặc đã bán ở ${showtimes} suất chưa kết thúc. Chờ các suất này kết thúc rồi thử lại.`
 }
 
 function layoutFailure(result: RoomFormFailure, gridId: string, issues: SeatIssue[]): RoomFormFailure {

@@ -1,9 +1,7 @@
 # MEDI-CINE - API guide
 
-Payment deployment: the current demo uses QR-only checkout on Cloudflare Workers
-and signed POST webhooks through ngrok to the local Rust backend. See the
-[Worker + ngrok runbook](../test/payment-worker-ngrok.md). The tunnel changes transport
-configuration; operation IDs, HMAC validation, ownership and expiry rules below still apply.
+The Rust gateway serves QR checkout and sends signed POST webhooks to the
+backend. See the [gateway runbook](../test/payment-worker-ngrok.md).
 The phone confirmation page exposes seven simulation presets (success by default);
 only an explicit confirmation submits the selected preset. See the
 [acceptance checklist](../test/payment-simulation-checklist.md) for expected backend
@@ -19,7 +17,7 @@ Use integer VND. For a percentage discount in basis points calculate floor((subt
 
 Timestamps use RFC 3339 with an offset. Responses use UTC with the Z suffix. The cinema UI uses Asia/Ho_Chi_Minh and the date filter uses that local calendar date. Report intervals are half-open [from,to) instant ranges. The server clock determines expiry. A hold expires when now >= expiresAt. Responses give serverTime, expiresAt, and remainingSeconds=max(0,floor((expiresAt-now)/1s)). The client countdown is informational. The configurable hold TTL defaults to 600 seconds. Quoting, booking creation, payment, and retries never extend it. Quote expiry cannot exceed the hold expiry or the configured quote TTL. A change in current price or pricing version can invalidate a quote before expiresAt.
 
-Collection cursors are opaque and bound to the filters, sort order, and user where applicable. The limit defaults to 20 and accepts 1 through 100. A total count is not guaranteed. An empty collection returns 200 with an empty items array and nextCursor=null. The default order is createdAt descending, then id descending. Showtime lists use startsAt ascending, then id ascending. Each cursor uses the corresponding sort tuple. The API accepts no arbitrary sort parameter. Unsupported query input returns 400 INVALID_QUERY. A malformed or foreign cursor returns 400 INVALID_CURSOR. listBookingTickets returns every ticket for a single booking, up to 20, with nextCursor=null and no pagination request. Movie search matches a trimmed, case-insensitive title substring. Genre matches a configured value exactly, ignoring case. The status enum defaults to all active statuses when omitted. Showtime date, format, movie, and room filters intersect. Public showtimes must be active and bookable, while Staff and Admin can see additional states. Empty search returns 400, and omitting it clears the filter. Booking history tests the status enum exactly. Notification read=true or read=false filters readAt. Omit read to include both. Reports require from and to with from<to and a proposed maximum range of 366 days. Report filters intersect, and groupBy defaults to DAY.
+Collection cursors are opaque and bound to the filters, sort order, and user where applicable. The limit defaults to 20 and accepts 1 through 100. A total count is not guaranteed. An empty collection returns 200 with an empty items array and nextCursor=null. The default order is createdAt descending, then id descending. Showtime lists use startsAt ascending, then id ascending. Each cursor uses the corresponding sort tuple. The API accepts no arbitrary sort parameter. Unsupported query input returns 400 INVALID_QUERY. A malformed or foreign cursor returns 400 INVALID_CURSOR. listBookingTickets returns every ticket for a single booking, up to 20, with nextCursor=null and no pagination request. Movie search matches a trimmed title substring, ignoring case and Vietnamese tone marks ("dau truong" finds "Đấu Trường"). Genre matches a configured value exactly, ignoring case. The status enum defaults to all active statuses when omitted. Showtime date, format, movie, and room filters intersect. Public showtimes must be active and bookable, while Staff and Admin can see additional states. Empty search returns 400, and omitting it clears the filter. Booking history tests the status enum exactly. Notification read=true or read=false filters readAt. Omit read to include both. Reports require from and to with from<to and a proposed maximum range of 366 days. Report filters intersect, and groupBy defaults to DAY.
 
 ## Authentication and authorization
 
@@ -117,9 +115,11 @@ Public movie/showtime/seat reads do not hold; client highlight/deselect only upd
 
 PENDING booking holds HELD seats and snapshot price, no valid ticket. Price/promo changes later affect future quotes, never PENDING/SUCCESS snapshot (UCS §10.2.2.3 p39, §15.2.2.3 p52). `initiatePayment`, redirect client navigation, provider inbound callback, owner status query and internal reconciliation are separate steps. `listBookingTickets` returns202 while SUCCESS issuance pending; `getBooking` shows same issuance state. Binary PDF/PNG owner-protected no-store; historical USED ticket download changes no usage. Detailed race/recovery contract is in STATE_AND_EVENTS, including late money without seat sale.
 
-Admin movie duration edit recalculates affected occupied intervals (duration+cleaning) in room serialization, rejects overlap409. Deactivate hides from new scheduling but preserves existing active showtimes/historical snapshots; public currently inactive movie returns404, existing owner's bookings stay accessible. No hard-delete contract. Room create auto grid; layout replacement validates unique IDs/coordinates/labels and bounds. Block structural/type/status/room format/deactivation while active referenced shows exist (conservative proposal); cancel/reschedule unbooked shows first, never rewrite sold/history capacity. Room rows*columns config cap10000 and held purchase cap20 are proposals, cinema scale15-20 rooms is target not cap.
+Movie duration may be null until it is announced: a NOW_SHOWING movie, or one that has showtimes, needs a duration (422 on durationMinutes), and a showtime cannot be created for a movie without one (422 on movieId). directors and cast are ordered name lists returned by movie detail reads only. Admin movie duration edit recalculates affected occupied intervals (duration+cleaning) in room serialization, rejects overlap409. Deactivate hides from new scheduling but preserves existing active showtimes/historical snapshots; public currently inactive movie returns404, existing owner's bookings stay accessible. No hard-delete contract. Room create auto grid; layout replacement validates unique IDs/coordinates/labels and bounds. Block structural/type/status/room format/deactivation while active referenced shows exist (conservative proposal); cancel/reschedule unbooked shows first, never rewrite sold/history capacity. Room rows*columns config cap10000 and held purchase cap20 are proposals, cinema scale15-20 rooms is target not cap.
 
-Showtime future startsAt, active compatible room/movie, server derives format/end/occupiedUntil and configured cleaning interval, no client price/end overrides. Occupied room interval `[startsAt,endsAt+cleaningMinutes)`; adjacent start exactly occupiedUntil allowed, less conflicts. Serialize overlap check/create/update/duration edits per room. Cleaning defaults to 15 minutes. An invalid stored setting returns 422 CLEANING_INTERVAL_UNCONFIGURED. Pricing rule unique seatType/category; active showtime cannot open bookable seats without valid price. Mapping category assignment explicit Admin, never inferred client-side timezone. Reschedule with HELD/SOLD blocked409; cancellation requires current impact warning/confirmation and works with HELD/SOLD (UCS §9.2.2.3 p36). Eligible paid cancellations enter the authorized full-refund queue.
+A COMING_SOON movie opens by itself: once its `releaseDate` has come in Vietnam time, and it has a duration and an ACTIVE showtime still to come, the server sets it to NOW_SHOWING and raises its version. A movie with no schedule, or whose showtimes were cancelled, keeps the status the administrator chose.
+
+Showtime future startsAt, active compatible room/movie, server derives format/end/occupiedUntil and configured cleaning interval, no client price/end overrides. Occupied room interval `[startsAt,endsAt+cleaningMinutes)`; adjacent start exactly occupiedUntil allowed, less conflicts. Serialize overlap check/create/update/duration edits per room. Migration 010 initializes cleaning to 15 minutes. A missing or invalid stored setting returns 422 CLEANING_INTERVAL_UNCONFIGURED. Pricing rule unique seatType/category; active showtime cannot open bookable seats without valid price. Mapping category assignment explicit Admin, never inferred client-side timezone. Reschedule with HELD/SOLD blocked409; cancellation requires current impact warning/confirmation and works with HELD/SOLD (UCS §9.2.2.3 p36). Eligible paid cancellations enter the authorized full-refund queue.
 
 Reviews require own SUCCESS booking and >=1 USED ticket for the **same movie** (UCS §§14.2.2.1/14.3.1 pp49-50); unused paid ticket alone ineligible. Duplicate per Customer/movie409, no update policy endpoint chosen. Public response reveals displayName/rating/text only. Display sanitized/escaped; reject control/invalid text per documented limits, plain text only.
 
@@ -163,6 +163,8 @@ See [OpenAPI](openapi.yaml) for request fields and examples.
 | 503 | SERVICE_UNAVAILABLE. The response never reports an unverified success. |
 
 ### listMovies
+
+Public and admin movie lists and detail reads return `releaseDate` as a calendar date (YYYY-MM-DD) or `null` when unknown.
 
 `GET /api/v1/movies` — **PROPOSED**. UC: UC01.
 
@@ -989,7 +991,7 @@ Find the applicable examples under `paths./admin/rooms.get` in `openapi.yaml`. T
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34.
 
-Security/ownership: ADMIN / NONE. Preconditions: Unique room name; generate grid stable IDs; capacity rows*columns.
+Security/ownership: ADMIN / NONE. Preconditions: Unique room name. Generate a DRAFT with stable seat IDs and rows*columns seats.
 
 Effects: Persist validated resource; audit; no historical rewrite. Retry: REQUIRED; Follow the retry and domain rules above.
 
@@ -1035,7 +1037,7 @@ Find the applicable examples under `paths./admin/rooms/{roomId}.get` in `openapi
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34.
 
-Security/ownership: ADMIN / NONE. Preconditions: expectedVersion; format/deactivation blocked with active shows/HELD/SOLD. Name edit preserves IDs.
+Security/ownership: ADMIN / NONE. Preconditions: Require expectedVersion. Allow DRAFT to ACTIVE and ACTIVE to or from MAINTENANCE. Lock format while ACTIVE. Block maintenance during occupancy.
 
 Effects: Update room without rewriting historical capacity. Retry: REQUIRED; Follow the retry and domain rules above.
 
@@ -1044,7 +1046,7 @@ Parameters: path `roomId` (required), header `Idempotency-Key` (required). Body:
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
 | 200 | application/json / Room | Update room without rewriting historical capacity. |
-| 409 | application/json / Error | VERSION_CONFLICT / ROOM_NAME_DUPLICATE / LAYOUT_IN_USE. The response never reports an unverified success. |
+| 409 | application/json / Error | VERSION_CONFLICT / ROOM_NAME_DUPLICATE / LAYOUT_IN_USE / ROOM_STATE_CONFLICT. The response never reports an unverified success. |
 | 404 | application/json / Error | RESOURCE_NOT_FOUND. The response never reports an unverified success. |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | application/json / Error | ROLE_FORBIDDEN. The response never reports an unverified success. |
@@ -1060,15 +1062,17 @@ Find the applicable examples under `paths./admin/rooms/{roomId}.patch` in `opena
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §9.2-9.5; PDF pp35-37.
 
-Security/ownership: ADMIN / NONE. Preconditions: Admin sees inactive/drafts; all lists cursor order createdAt desc,id desc.
+Security/ownership: ADMIN / NONE. Preconditions: Admin sees inactive/drafts; cursor order startsAt asc,id asc.
 
 Effects: Read-only Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
 
-Parameters: query `limit` (optional), query `cursor` (optional), query `movieId` (optional), query `roomId` (optional), query `date` (optional), query `format` (optional), query `status` (optional). Body: none.
+Parameters: query `limit` (optional), query `cursor` (optional), query `movieId` (optional), query `roomId` (optional), query `date` (optional), query `windowDays` (optional), query `format` (optional), query `status` (optional). Body: none.
+
+With `date` alone, select start dates in Vietnam. With `date` and `windowDays` (1–8), select intervals [startsAt, occupiedUntil) overlapping the specified local days. The page supplies serverTime and the current cleaningMinutes (null if misconfigured). Each row keeps its own cleaning duration. The scheduler derives playing and finished states for ACTIVE rows from server time after loading every page. The status parameter filters stored values.
 
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
-| 200 | application/json / ShowtimePage | The operation succeeds without changing domain state. |
+| 200 | application/json / AdminShowtimePage | The operation succeeds without changing domain state. |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | application/json / Error | ROLE_FORBIDDEN. The response never reports an unverified success. |
 | 400 | application/json / Error | INVALID_QUERY / INVALID_CURSOR |
@@ -1084,7 +1088,7 @@ Sources: pa/pa3/Use_Case_Specification_v1.1.pdf §9.2-9.5; PDF pp35-37.
 
 Access: ADMIN. Ownership: NONE.
 
-Future start, compatible active movie/room, pricing configured; occupied [start,end+cleaning), same room serialized overlap check. Default cleaning time is 15 minutes when no override is configured. Reject an invalid cleaning setting. Use approved classification and room-format configuration. Persist validated resource; audit; no historical rewrite. Each request requires Idempotency-Key. Reuse it for exact retries.
+Future start, compatible active movie/room, pricing configured; occupied [start,end+cleaning), same room serialized overlap check. Migration 010 sets cleaning time to 15 minutes. Reject a missing or invalid cleaning setting. Use approved classification and room-format configuration. Persist validated resource; audit; no historical rewrite. Each request requires Idempotency-Key. Reuse it for exact retries.
 
 See [OpenAPI](openapi.yaml) for request fields and examples.
 
@@ -1128,7 +1132,7 @@ Sources: pa/pa3/Use_Case_Specification_v1.1.pdf §9.2-9.5; PDF pp35-37.
 
 Access: ADMIN. Ownership: NONE.
 
-expectedVersion; DRAFT/ACTIVE only, terminal CANCELLED/COMPLETED reject409 SHOWTIME_TERMINAL. Movie/room/time/pricingCategory effective changes blocked409 SHOWTIME_HAS_RESERVATIONS if any HELD/SOLD. status may only be ACTIVE: DRAFT->ACTIVE validates references/format/future time/prices/overlap/layout; ACTIVE->ACTIVE no-op unless safe unreserved field edit. DRAFT demotion rejected422. Cancellation only cancelShowtime explicit warning. Serialize with hold/payment/admission/cancel using authoritative showtime/version fence. Default cleaning time is 15 minutes when no override is configured. Reject an invalid cleaning setting. Use approved classification and room-format configuration. Update safe schedule; no overlap; active inventory initialized idempotently. Each request requires Idempotency-Key. Reuse it for exact retries.
+expectedVersion; DRAFT/ACTIVE only, terminal CANCELLED/COMPLETED reject409 SHOWTIME_TERMINAL. Movie/room/time/pricingCategory effective changes blocked409 SHOWTIME_HAS_RESERVATIONS if any HELD/SOLD. status may only be ACTIVE: DRAFT->ACTIVE validates references/format/future time/prices/overlap/layout; ACTIVE->ACTIVE no-op unless safe unreserved field edit. DRAFT demotion rejected422. Cancellation only cancelShowtime explicit warning. Serialize with hold/payment/admission/cancel using authoritative showtime/version fence. Migration 010 sets cleaning time to 15 minutes. Reject a missing or invalid cleaning setting. Use approved classification and room-format configuration. Update safe schedule; no overlap; active inventory initialized idempotently. Each request requires Idempotency-Key. Reuse it for exact retries.
 
 See [OpenAPI](openapi.yaml) for request fields and examples.
 
@@ -1335,17 +1339,17 @@ Find the applicable examples under `paths./admin/promotions/{promotionId}.patch`
 
 Source: pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34.
 
-Security/ownership: ADMIN / NONE. Preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained for surviving seats. Active future showtime uses layout => block structural/type/status changes until completed or unbooked shows cancelled.
+Security/ownership: ADMIN / NONE. Preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with at least one working seat left; while a showtime occupies the room, a seat that is HELD or SOLD for it cannot leave service.
 
-Effects: Version new room layout; no change past showtime capacity or booking snapshots. Retry: REQUIRED; Follow the retry and domain rules above.
+Effects: Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots. Retry: REQUIRED; Follow the retry and domain rules above.
 
 Parameters: path `roomId` (required), header `Idempotency-Key` (required). Body: `LayoutInput`.
 
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
-| 200 | application/json / Room | Version new room layout; no change past showtime capacity or booking snapshots. |
+| 200 | application/json / Room | Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots. |
 | 404 | application/json / Error | RESOURCE_NOT_FOUND. The response never reports an unverified success. |
-| 409 | application/json / Error | VERSION_CONFLICT / LAYOUT_IN_USE. The response never reports an unverified success. |
+| 409 | application/json / Error | VERSION_CONFLICT / LAYOUT_IN_USE / ROOM_STATE_CONFLICT. The response never reports an unverified success. |
 | 422 | application/json / Error | DUPLICATE_SEAT_LABEL / INVALID_LAYOUT / LIMIT_EXCEEDED |
 | 401 | application/json / Error | AUTH_REQUIRED. The response never reports an unverified success. |
 | 403 | application/json / Error | ROLE_FORBIDDEN. The response never reports an unverified success. |

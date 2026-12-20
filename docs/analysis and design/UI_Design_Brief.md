@@ -1,16 +1,15 @@
 # MEDI-CINE — UI Design Brief (Customer Web App)
 
-Current implementation addendum (2026-12-07): UC04 is now active. The original
+Implementation addendum (2026-12-17): UC04 is active. The original
 UC01–UC03 prototype screens and disabled-payment descriptions below are historical.
-Current checkout uses QR on Cloudflare Workers, with signed webhooks through ngrok
-to the local backend. The phone confirmation page has seven simulation presets;
-card entry is removed. See the [payment checklist](../test/payment-simulation-checklist.md)
-and [checkout screenshots/evidence](../test/gateway-checkout-handoff.md).
+Checkout uses a React/TypeScript QR page served by the Rust gateway. The phone
+confirmation page has seven simulation presets. See the
+[payment checklist](../test/payment-simulation-checklist.md).
 
 | | |
 |---|---|
-| Version | 0.10 |
-| Date | 09/12/2026 |
+| Version | 0.17 |
+| Date | 18/12/2026 |
 | Author | Vân Hoàng Nhật (24120209), Group 04 |
 | Scope | PA4-b UI prototype: UC01 Browse Movies and View Movie Details, UC02 Select Seats, UC03 Book Movie Tickets (+ login prompt from UC06) |
 | Sources | Use-Case Specification v1.1, SAD v1.1 §4.1, Vision v1.2, `docs/api/openapi.yaml`, `PRODUCT.md`, `CLAUDE.md` (D10–D23) |
@@ -23,6 +22,24 @@ tokens from `src/frontend/src/index.css` (`@theme`), which must match §3.
 
 | Version | Change |
 |---|---|
+| 0.20 | §9: the limit on borrowing from other cinemas is lifted, this is a local course demo (D39). Final Lumi, garland and couple-seat pictures. |
+| 0.21 | Offers, event and pop-up show real photographs of their own subject; the pop-up sets its discount very large (user, 19/12/2026). |
+| 0.22 | The Christmas hero slides, event and pop-up share one rendered set with a bulb-lit sign and no people; ticket cards and the New Year pop-up keep their photographs; every slide in the hero's list has a small picture (user, 19/12/2026). |
+| 0.23 | Home hero: the list at the right is pictures only on every slide; its three films are the team's choice (Avengers, Mẹ Mìn, Hexed); the 10% offer is back to its photograph (user, 19/12/2026). |
+| 0.24 | Christmas music on every page, customer, admin and staff, with one button to switch it off that is always on screen on customer pages (user, 19/12/2026). |
+| 0.25 | Signed in, the header shows a person button; personal details, tickets and sign-out are in its menu, so "Bắp nước" (now with an icon) stays visible (user, 19/12/2026). |
+| 0.26 | Home hero films: Avengers, Mẹ Mìn, Hexed; Mẹ Mìn gets its own wide picture made from the full poster, because the distributor's still cuts off her head (user, 19/12/2026). |
+| 0.27 | Customer header: menu and search on the left, the logo in the middle, snacks, "Đặt vé" and the account on the right. "Đang chiếu", "Sắp chiếu" and "Ưu đãi" are in the menu only (user, 19/12/2026). |
+| 0.28 | Home hero films: Avengers, Mẹ Mìn, Đơn Hàng Ma Ám (Hexed leaves). Avengers and Đơn Hàng Ma Ám get their own wide pictures, sharper and without lettering (user, 19/12/2026). |
+| 0.19 | Phase 9 (D37): §4 screen 0 adds the team's monthly picks and the services walk-through; the assistant gets its character, Lumi. |
+| 0.18 | Phase 9 (D37): §4 screen 0 gets a self-changing hero (month, films, event, offer) that replaces the manual-only one; screen 3 becomes the projector scene; §8 names the Christmas motion. |
+| 0.17 | Phase 9 (F9-03): §4 screen 2 groups showtimes by part of the day with end time and free seats; facts as labelled pills; credits; early screenings say so. |
+| 0.16 | Phase 9 (D37): §5 seat types also have a colour, with ratios in §3.1; SOLD is dark with a light ✕; aisles come from empty columns. |
+| 0.15 | Phase 9 (D37, D38): §3.1 adds `berry`, `pine`, `snow` with ratios and two exceptions to the amber rule; §8 allows a self-changing Home hero with a pause button; §9 real promotion codes. Christmas layer and logo: `DESIGN.md`. |
+| 0.14 | §13 no longer rejects pop-ups (user, 18/12/2026). |
+| 0.13 | §3.2 adds the section-heading rule (D36 rule 4, option B): a short sky bar, moss for now showing. |
+| 0.12 | Phase 8 UI refresh (D36): §3.1 lighter `wall`, new `raised` and `sky` tokens with ratios, page-top glow; §3.2 display face Be Vietnam Pro; §3.3 depth for floating layers; §9 short "·" meta lines allowed. |
+| 0.11 | §3.2 restores natural title width. §5 keeps scrolling row labels clear of seats. |
 | 0.10 | §3.1 adds moss for confirmed, valid or successful states (D34) and clarifies neutral warnings and badges. |
 | 0.9 | §8 adds the Home movie switch (Phase 7). |
 | 0.8 | §3.1 adds the backdrop top fade and seat-map scroll fade. |
@@ -75,7 +92,8 @@ instead. The seat page keeps its small blurred band behind the map.
 | Token | Name | Hex | Use |
 |---|---|---|---|
 | `--color-house` | Khán phòng (auditorium) | `#0B1A1C` | Page background. Deep teal, not navy, not black |
-| `--color-wall` | Tường (wall) | `#13282B` | Raised surfaces: panels, inputs, menus |
+| `--color-wall` | Tường (wall) | `#162E31` | Raised surfaces: panels, inputs, menus (v0.12: lighter, 1.25:1 against `house`) |
+| `--color-raised` | Bục (raised) | `#1A3539` | Third surface tier: icon wells, current admin menu item, hovered tiles. Never a control fill (`seat-line` 3.02:1 on it) |
 | `--color-aisle` | Lối đi (aisle) | `#24403F` | Decorative dividers, SOLD seat fill. **Never** the only boundary of a control |
 | `--color-seat-line` | Tay vịn (armrest) | `#5E807F` | Outline of AVAILABLE seats, input and button borders (UI boundaries) |
 | `--color-screen` | Màn bạc (silver screen) | `#E4EEEC` | Primary text, the screen arc |
@@ -83,18 +101,29 @@ instead. The seat page keeps its small blurred band behind the map.
 | `--color-lamp` | Đèn chiếu (projector lamp) | `#F4B23E` | Primary action, selected seats, focus ring, countdown |
 | `--color-velvet` | Ghế nhung (velvet seat) | `#E07280` | Errors, conflicts, expiring hold (≤ 60 s) |
 | `--color-moss` | Rêu (moss) | `#6EC49C` | Confirmed, valid or successful states only: `SUCCESS`, `UNUSED`, `VALID`, `ACTIVE`, `NOW_SHOWING`, and success notices |
+| `--color-sky` | Trời (sky) | `#86B9EA` | Information and waiting (v0.12): `PENDING` and `COMING_SOON` badges, info notices, admin chart bars. Never an action |
+| `--color-berry` (`-deep`) | Quả mọng (berry) | `#D8364C` (`#8F1429`) | Logo ribbon and seasonal red (v0.15). A fill, never text on the dark surfaces, never an error |
+| `--color-pine` | Thông (pine) | `#134A42` | Seasonal green surface (v0.15). Never a status |
+| `--color-snow` | Tuyết (snow) | `#F4F8F8` | Snow, fur trim, film holes of the logo (v0.15) |
 
 Contrast, computed with the WCAG 2.1 formula:
 
 | Pair | Ratio | Needed | Result |
 |---|---|---|---|
-| `screen` on `house` / `wall` | 15.05 / 12.99 | 4.5 (text) | Pass |
-| `dust` on `house` / `wall` | 8.22 / 7.09 | 4.5 (text) | Pass |
-| `lamp` on `house` / `wall`; `house` text on `lamp` | 9.57 / 8.26; 9.57 | 4.5 (text) | Pass |
-| `velvet` on `house` / `wall` | 5.84 / 5.04 | 4.5 (text) | Pass |
-| `moss` on `house` / `wall` | 8.52 / 7.35 | 4.5 (text) | Pass |
-| `seat-line` on `house` / `wall` | 4.13 / 3.56 | 3.0 (UI boundary, 1.4.11) | Pass |
-| `aisle` on `house` / `wall` | 1.60 / 1.38 | 3.0 | Fails → decoration only |
+| `screen` on `house` / `wall` / `raised` | 15.05 / 12.07 / 11.00 | 4.5 (text) | Pass |
+| `dust` on `house` / `wall` / `raised` | 8.22 / 6.59 / 6.01 | 4.5 (text) | Pass |
+| `lamp` on `house` / `wall`; `house` text on `lamp` | 9.57 / 7.68; 9.57 | 4.5 (text) | Pass |
+| `velvet` on `house` / `wall` | 5.84 / 4.69 | 4.5 (text) | Pass |
+| `moss` on `house` / `wall` | 8.52 / 6.83 | 4.5 (text) | Pass |
+| `sky` on `house` / `wall` / `raised` | 8.60 / 7.42 / 6.29 | 4.5 (text) | Pass |
+| `sky` 60 % badge border on `house`; `sky` 75 % chart bar on `wall` | 3.89; 4.57 | 3.0 (graphics, 1.4.11) | Pass |
+| `seat-line` on `house` / `wall` | 4.13 / 3.31 | 3.0 (UI boundary, 1.4.11) | Pass |
+| `berry` on `house` / `wall` | 3.86 / 3.10 | 3.0 (graphics, 1.4.11) | Pass; not for text |
+| white on `berry`; `screen` on `pine` | 4.61; 8.50 | 4.5 (text) | Pass |
+| `screen` on `seat-regular` / `seat-vip` / `seat-couple` | 5.67 / 4.85 / 5.62 | 4.5 (text) | Pass |
+| Seat outline (type colour mixed half with white) on `wall` | 6.27 / 6.66 / 6.17 | 3.0 (graphics, 1.4.11) | Pass |
+| Seat fill alone on `wall` | 2.13 / 2.49 / 2.15 | 3.0 | Fails → always drawn with its outline |
+| `aisle` on `house` / `wall` | 1.60 / 1.28 | 3.0 | Fails → decoration only |
 
 Revisions:
 - v0.1 used `velvet #D0606F` (4.22 on `wall`, failed) and `aisle` for seat
@@ -107,13 +136,19 @@ Rules:
 - Text on `house`/`wall` uses `screen` or `dust`. Text on `lamp` uses
   `house` (dark on amber).
 - `lamp` is never used for decoration; if something is amber, it is either
-  the main action, a selected seat, focus, or time.
-- Warning notices and pending and coming-soon badges use neutral colours,
-  an icon and a written label.
+  the main action, a selected seat, focus, or time. Exceptions (v0.15): the
+  logo's reel and hyphen, and light sources in the Christmas layer.
+- Pending and coming-soon badges and info notices use `sky` (v0.12);
+  warning notices stay neutral. Every state keeps an icon and a written
+  label.
 - No gradients as decoration. The only gradients are the projector beam
   (amber, low opacity) on the seat map, the dark fades over backdrops
-  (including a top fade that sinks title art printed on some stills), and
-  the edge fade that shows a seat map scrolls sideways on phones (v0.8).
+  (including a top fade that sinks title art printed on some stills), the
+  edge fade that shows a seat map scrolls sideways on phones (v0.8), and the
+  page-top glow (v0.12): a soft teal glow on every page, and on the seat,
+  checkout and e-ticket pages the film's still, blurred, at 40 % under a fade
+  that starts at 65 % `house`. Text at the top keeps 86 % `house` behind it,
+  so `dust` stays 5.4:1 even over a white still.
 - Text placed over posters/backdrops always sits on a dark scrim strong
   enough to keep the ratios above; re-check in Phase 5 on real screenshots.
 
@@ -121,7 +156,7 @@ Rules:
 
 | Role | Typeface | Notes |
 |---|---|---|
-| Display: movie titles, page titles, hero | **Anybody** (variable: weight + width) | Set titles **wide** (width ≈ 120–130) like a widescreen frame; used large and sparingly |
+| Display: movie titles, page titles, hero | **Be Vietnam Pro** 600 / 700 / 800 | v0.12 (D36, 15/12/2026), replacing Anybody: designed for Vietnamese, so stacked diacritics sit cleanly at display sizes; line-height 1.15, letter-spacing −0.01em. |
 | Text and UI: body, labels, buttons, prices, times | **Commissioner** (variable) | Tabular numerals for prices, times, countdown (`font-variant-numeric: tabular-nums`) |
 
 Both are on Google Fonts and include the Vietnamese subset (checked
@@ -133,6 +168,7 @@ steps.
 
 Type rules:
 - Sentence case everywhere. No all-caps labels, no tracked-out eyebrows.
+- Section headings (`h2`) may carry a 40 × 3 px rule under the text (`heading-rule`): `sky` by default, `moss` only for now-showing or success sections (D34), never `lamp`. Not on page titles, dialogs or item titles. Ratios: sky 8.60:1 on house, 6.90:1 on wall; moss 8.52:1 and 6.83:1.
 - No single-word colour/italic accent in headlines.
 - Movie titles are never truncated on the details page; in grids they wrap
   to 2 lines then ellipsis, with the full title in `title`/`aria-label`.
@@ -142,8 +178,11 @@ Type rules:
 - Spacing scale 4 px base: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96.
 - Radius by role, not one value everywhere: seats 6 px (top corners larger:
   backrest), inputs and buttons 8 px, panels 12 px, posters 4 px.
-- Elevation by light, not grey shadows: raised surfaces use `wall` plus a
-  1 px `aisle` border. The only glow is amber around focused/selected items.
+- Elevation (v0.12, D36): three surface tiers (`house` → `wall` → `raised`);
+  panels and dialogs get a 1 px lit top edge (white at 6 %); only floating
+  layers (dialogs, the assistant, the phone bottom bar) get a soft **black**
+  shadow; posters a small one. Static panels have no drop shadow and nothing
+  gets a grey one. The only glow is amber around focused/selected items.
 - Layout: max content width 1200 px, 12-column grid, 24 px gutters on
   desktop; 16 px side padding on mobile.
 
@@ -163,7 +202,7 @@ allowed): **Chọn suất → Chọn ghế → Xác nhận → Thanh toán**.
 ├──────────────────────────────────────────────────────────────────────┤
 │ ░░░░░░░░░░░ backdrop of the featured movie, dimmed ░░░░░░░░░░░░░░░░░░ │
 │                                                                      │
-│  Đấu Trường Sinh Tử:                      (Anybody, wide, large)       │
+│  Đấu Trường Sinh Tử:                      (Be Vietnam Pro, large)     │
 │  Bình Minh Ngày Chiêu Quân                                            │
 │  [T16]  158 phút  [IMAX]                                              │
 │  Suất hôm nay:  [11:00 IMAX]  [19:30 IMAX]       [Xem chi tiết phim]   │
@@ -196,6 +235,14 @@ visitor switch between several movies):
 - Backdrops use Moveek's 1600 px size (`large_2x`); the 800 px size looked
   soft when stretched across the hero.
 
+**Revised again in Phase 9 (D37, v0.18):** the hero now changes by itself every
+7 s with a pause button and shows the month's films, single films, the cinema's
+event and the current offer; each film keeps at most five showtimes, the full day
+is on its own page. Rails can be dragged and drift slowly. An offers section and a
+page `/offers` follow, then the team's five picks of the month (its opinion, never a
+sales count) and the services at the cinema. As built: `DESIGN.md`, "Home hero",
+"Offers", "Monthly picks", "Services at the cinema".
+
 ### 1. Movie catalogue (UC01)
 
 ```
@@ -215,34 +262,39 @@ visitor switch between several movies):
 - Coming soon tab shows the release date instead of duration.
 - **As built (Phase 3):** tab, search text and genre live in the URL
   (`?status=coming-soon&q=…&genre=…`) so the header search lands here; grid
-  6 / 4 / 3 / 2 columns. Header: "Đang chiếu", "Sắp chiếu" (one "Phim" link
-  below 640 px); the header search field and the account name show from
-  1024 px (they overflowed at 768 px when signed in).
+  6 / 4 / 3 / 2 columns. The header search field shows from 1024 px; the links to
+  the two tabs are in the side menu.
 
 ### 2. Movie details + showtimes (UC01)
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │ ░░░ backdrop, dimmed, not blurred (house lights, v0.4) ░░░░░░░░░░░░░░░ │
-│ ┌────────┐  Bò Sữa Bay                         (Anybody, wide)          │
+│ ┌────────┐  Bò Sữa Bay                         (Be Vietnam Pro)          │
 │ │ poster │  [T18]  108 phút  Hài, Hành động, Chính kịch  [2D]            │
 │ │        │  Synopsis (≤ 72 ch per line)                                │
 │ └────────┘                                                            │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Lịch chiếu                                                            │
-│ [Hôm nay 20/11] [T7 21/11] [CN 22/11] [T2 23/11]   ← date strip        │
-│ 2D   [14:30 Phòng 1]  [17:00 Phòng 1]  [19:30 Phòng 1]                  │
-│ IMAX [21:45 Phòng IMAX — Hết vé]                                       │
+│  Hôm nay  Thứ 7   CN     Thứ 2   ← date strip, line under the open day  │
+│  18/12    19/12   20/12  21/12                                         │
+│ Sáng    [09:50 đến 12:22 / IMAX, Phòng 3 / Còn 96 ghế]                  │
+│ Tối     [19:55 đến 22:27 / 3D, Phòng 5 / Hết vé]  [20:20 …]             │
 └──────────────────────────────────────────────────────────────────────┘
 ```
-- Showtimes grouped by date, then format. Each time chip shows start time
-  and room; selecting one → screen 4 (or screen 3 if not logged in).
-- Sold-out showtime: chip disabled with the text "Hết vé" (not colour only).
+- Showtimes grouped by date, then part of the day: Sáng (before 12:00),
+  Chiều (12:00 to 18:00), Tối (from 18:00). Each slot shows start and end
+  time, format, room and free seats; selecting one → screen 4 (or screen 3 if
+  not logged in). Under 10 free seats: "Chỉ còn n ghế".
+- A showtime before the release date is announced as "Suất chiếu sớm".
+- Length, release date, formats and genres are pills; length and release date
+  say so when they are not announced. Directors and cast appear when known.
+- Sold-out showtime: slot disabled with the text "Hết vé" (not colour only).
 - Age rating: badge plus its meaning written out on the page, not only in a
   tooltip (tooltips do not work on touch). Example: "T18: Phim dành cho khán
   giả từ đủ 18 tuổi trở lên" (pattern seen on Cinestar, §13).
-- Format chips (2D / 3D / IMAX) carry a one-line explanation the first time
-  they appear on the page (pattern seen on Alamo Drafthouse, §13).
+- The formats of the day (2D / 3D / IMAX) are explained in one line each under
+  the slots (pattern seen on Alamo Drafthouse, §13).
 - The first date in the strip is labelled "Hôm nay".
 
 ### 3. Login / register (UC06, UC02 alt 2.2.2.1)
@@ -267,6 +319,9 @@ visitor switch between several movies):
   follows `RegisterInput` (name, email, password 12–128) and then logs in.
   The seats picked as a guest are restored on the seat page and the saved
   copy is dropped at once.
+- **Phase 9 (D37, v0.18):** a projector scene replaces the film's still. The card,
+  its fields, messages and ids are unchanged; the film and seats being booked are
+  still named at the top of the card.
 
 ### 4. Seat selection (UC02) — the signature screen
 
@@ -339,16 +394,17 @@ After "Tiếp tục thanh toán" → **booking created** page:
 
 | State | Fill / outline | Extra cue | Interactive | Screen-reader label (example) |
 |---|---|---|---|---|
-| AVAILABLE | `seat-line` outline, transparent fill | seat label visible | yes | "Ghế D7, ghế VIP, 95.000 ₫, còn trống" |
+| AVAILABLE | type colour with a lighter outline | seat label visible | yes | "Ghế D7, ghế VIP, 95.000 ₫, còn trống" |
 | Selected (mine) | `lamp` fill, `house` text | ✓ check mark | yes (deselect) | "… đang chọn" |
-| HELD (others) | diagonal hatch in `aisle` | small clock icon | no | "… đang được người khác giữ" |
-| SOLD | solid `aisle`, dimmed | ✕ mark | no | "… đã bán" |
+| HELD (others) | diagonal hatch in `seat-line` | small clock icon | no | "… đang được người khác giữ" |
+| SOLD | solid `house`, `aisle` edge | `dust` ✕ mark | no | "… đã bán" |
 | OUT_OF_SERVICE | dashed outline, no label | — | no, skipped by keyboard | "Ghế D9 tạm ngưng phục vụ" |
 
-Seat types use **shape**, not colour:
+Seat types use **shape**; colour repeats it (v0.16, D37), so the map still reads
+with colour removed:
 - REGULAR "Ghế thường": square with a slightly rounded top (backrest).
 - VIP "Ghế VIP": same footprint, taller backrest with a small diamond mark
-  in it. Outline only when available: a solid band would read as SOLD.
+  in it. SOLD is the only near-black seat, so a filled VIP no longer reads as SOLD.
 - SWEETBOX "Ghế đôi": one double-width couple sofa (two grid columns wide,
   one seat in data, one price for two people). `SeatView` has no width, so
   the UI treats a SWEETBOX as covering columns `number` and `number + 1`
@@ -357,7 +413,7 @@ Seat types use **shape**, not colour:
 Keyboard: the map is a grid; arrow keys move between seats (roving
 tabindex), Space/Enter toggles, skipping gaps. Minimum target 32 px desktop,
 28 px mobile (map scrolls horizontally inside its frame on small screens,
-rows labels stay pinned).
+row labels scroll with the seats to avoid covering them).
 
 **Implementation status (20/11/2026, D24):** the "Phòng chiếu" seat map is
 built. The two gaps found in Phase 2 are fixed in Phase 3 (user chose to
@@ -365,7 +421,7 @@ keep this rule and change the drawing): (1) the VIP headrest is outlined
 with a diamond mark instead of filled, so only SOLD seats are solid;
 (2) SWEETBOX is drawn double-width; the sample data now stores each couple
 seat once (`SS` in `rooms.json` = one seat) with one price for the pair
-(180.000 ₫ on weekdays).
+(180.000 ₫ on weekdays). v0.16 replaces the outline-only rule of (1).
 
 ## 6. States to design (alternative flows, UCS v1.1)
 
@@ -407,7 +463,7 @@ flow.
 |---|---|
 | ≥ 1280 | As wireframes. |
 | 768–1279 | Catalogue 3–4 columns; seat summary panel moves under the map as a sticky bottom bar (selected count, total, main button). |
-| < 768 | One column; navigation collapses to a menu; date strip scrolls horizontally; seat map scrolls inside its frame with pinned row letters; hold countdown stays visible in the sticky bar. |
+| < 768 | One column. Navigation collapses to a menu. The date strip scrolls horizontally. The seat map and row letters scroll together inside the frame. The sticky bar keeps the hold countdown visible. |
 
 ## 8. Motion (details decided in Phase 6)
 
@@ -416,19 +472,23 @@ flow.
   in Phase 7) switching the movie in the Home hero: the still crossfades,
   the text fades up, never the longer page-load entrance. 150–250 ms,
   `transform` and `opacity` only.
-- Not allowed: fade-up on every section, auto-playing carousels, auto-play
-  trailers with sound.
+- Home and sign-in only (v0.15, D37): a hero that changes by itself every 7 s
+  with a visible pause button, slowly drifting rails, Santa's ride (about 6 s, once
+  per page load, sound can be switched off), the projector's lamp and cord.
+- Not allowed: fade-up on every section, any other auto-playing carousel,
+  auto-play trailers with sound.
 - `prefers-reduced-motion`: no movement, state changes still visible.
 - Phase 6 values (durations, curves, what stays still): `DESIGN.md`,
   section "Motion (Phase 6)".
 
 ## 9. Do not
 
-- Copy the look of CGV, Lotte, Galaxy, BHD or Moveek.
-- Invent ratings, reviews, promotions or audience numbers.
+- Invent ratings, reviews or audience numbers, or show a promotion whose code
+  does not exist in the system (v0.15).
 - Use cream backgrounds, terracotta accents, neon green, card grids with
   identical grey shadows, ALL-CAPS eyebrows, "→" in button text, monospace
-  data labels, or meta strings joined with middle dots.
+  data labels, or long meta strings joined with middle dots (a short line of
+  two or three items may use "·", v0.12).
 - Show payment success, tickets or SOLD seats as a result of UC03.
 
 ## 10. Plan review (frontend-design pass 2)
@@ -441,7 +501,7 @@ Checked the first plan against the generic defaults it might fall into:
 | Poster grid in rounded cards with shadows | SaaS card kit | Posters are the tiles; no card chrome; outline only on focus/hover |
 | Hero with slogan + big CTA | Templated hero | Hero is a working object: today's showtimes of one movie, clickable |
 | Meta line "T16 · 158 phút · IMAX" | Middle-dot meta string tell | Age rating badge + separate items with spacing |
-| Display font chosen for "cinema" feel (condensed marquee) | Common pick for cinema sites | Anybody set **wide**, echoing widescreen frames; condensed only if Phase 2 shows wide fails on long Vietnamese titles |
+| Display font chosen for "cinema" feel (condensed marquee) | Common pick for cinema sites | Anybody in sentence case; Be Vietnam Pro since v0.12 (§3.2) |
 
 ## 11. Settled points (user, 20/11/2026)
 
@@ -486,7 +546,7 @@ or held).
 → v0.1 palette (ink blue + amber) was too close to Cinestar. Changed to
 teal (§3.1). Amber for actions and selected seats is kept: every dark site
 uses a yellow/amber action colour, so it matches what users expect.
-Sentence-case wide titles (Anybody) also separate MEDI-CINE from the
+Sentence-case titles (Anybody then, Be Vietnam Pro since v0.12) also separate MEDI-CINE from the
 uppercase condensed titles of Cinestar and Alamo.
 
 **Patterns confirmed (kept in the brief):**
@@ -506,8 +566,8 @@ format explanation; "Hôm nay" in the date strip; available seats most
 visible; zoom control on small screens; "Đổi suất" link on the seat screen.
 
 **Patterns rejected:**
-- Promo carousels and pop-ups on Home (Galaxy, Cinestar, CGV, BHD): no
-  promotions exist in our data and pop-ups block the main task.
+- Promo carousels on Home (Galaxy, Cinestar, CGV, BHD): no promotions
+  existed in our data at the time. Pop-ups were rejected here too until v0.14.
 - Cinema/location picker (Galaxy, BHD): MEDI-CINE is one venue (D23).
 - Seat map on the same page as showtimes (Alamo): UCS keeps UC01 and UC02
   as separate steps.

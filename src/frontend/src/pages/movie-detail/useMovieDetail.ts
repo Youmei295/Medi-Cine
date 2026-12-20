@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { MovieDetails, Showtime } from '../../types/api'
 import { ApiHttpError } from '../../api/client'
-import { getMovieApi, getSeatMapApi, getShowtimeApi, listAllShowtimesApi } from '../../api/discovery'
+import { getMovieApi, listAllShowtimesApi } from '../../api/discovery'
 import { dateKey } from '../../lib/format'
 
 export interface ShowtimeOption {
   showtime: Showtime
-  /** Remaining AVAILABLE seats from getSeatMap. */
-  availableSeats: number
-  /** No seat left AVAILABLE (UC02 alt 2.2.2.3); the chip is shown disabled with "Hết vé". */
+  /** Free seats from the showtime list; null when the server does not send the count. */
+  availableSeats: number | null
+  /** No seat left (UC02 alt 2.2.2.3); the chip is shown disabled with "Hết vé". */
   soldOut: boolean
 }
 
@@ -18,8 +18,8 @@ export type MovieDetailState =
   | { status: 'ready'; movie: MovieDetails; showtimes: ShowtimeOption[]; today: string }
 
 /**
- * Data for screen 2 (UC01): getMovie + listShowtimes({ movieId }),
- * then getShowtime + getSeatMap per showtime to confirm live status and availability.
+ * Data for screen 2 (UC01): getMovie + listShowtimes({ movieId }), which carries the
+ * free-seat count of each showtime. The seat map re-checks the showtime on the next screen.
  */
 export function useMovieDetail(movieId: string): [MovieDetailState, () => void] {
   const [attempt, setAttempt] = useState(0)
@@ -36,41 +36,15 @@ export function useMovieDetail(movieId: string): [MovieDetailState, () => void] 
       getMovieApi(movieId, controller.signal),
       listAllShowtimesApi({ movieId }, controller.signal),
     ])
-      .then(async ([movieOutcome, showtimesOutcome]) => {
+      .then(([movieOutcome, showtimesOutcome]) => {
+        // The movie's own error wins: a 404 there means "not found", not "try again".
         if (movieOutcome.status === 'rejected') throw movieOutcome.reason
         if (showtimesOutcome.status === 'rejected') throw showtimesOutcome.reason
-
-        const movie = movieOutcome.value as MovieDetails
-        const showtimes = showtimesOutcome.value
-        let serverTime: string | null = null
-
-        const hydrated = await Promise.all(
-          showtimes.map(async (item): Promise<ShowtimeOption | null> => {
-            try {
-              const [freshShowtime, map] = await Promise.all([
-                getShowtimeApi(item.id, controller.signal),
-                getSeatMapApi(item.id, controller.signal),
-              ])
-              if (!serverTime && map.serverTime) serverTime = map.serverTime
-              const availableSeats = map.seats.filter((s) => s.state === 'AVAILABLE').length
-              const roomName = freshShowtime.roomName?.trim()
-                || (freshShowtime.roomId === item.roomId ? item.roomName?.trim() : undefined)
-              return {
-                showtime: { ...freshShowtime, roomName },
-                availableSeats,
-                soldOut: availableSeats === 0,
-              }
-            } catch (error: unknown) {
-              // Showtime may have just started or been cancelled between list and detail fetches.
-              if (error instanceof ApiHttpError && error.status === 404) return null
-              throw error
-            }
-          }),
-        )
-
-        const options = hydrated.filter((o): o is ShowtimeOption => o !== null)
-        const today = dateKey(serverTime ?? new Date().toISOString())
-        if (alive) setState({ status: 'ready', movie, showtimes: options, today })
+        const showtimes = showtimesOutcome.value.map((showtime): ShowtimeOption => {
+          const availableSeats = showtime.availableSeats ?? null
+          return { showtime, availableSeats, soldOut: availableSeats === 0 }
+        })
+        if (alive) setState({ status: 'ready', movie: movieOutcome.value, showtimes, today: dateKey(new Date()) })
       })
       .catch((error: unknown) => {
         if (alive) {

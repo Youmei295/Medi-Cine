@@ -65,6 +65,80 @@ async function openSeats(page: Page, role: 'CUSTOMER' | null, extra: Parameters<
 const notice = (page: Page, text: string) => page.locator('[role=status], [role=alert]').filter({ hasText: text, visible: true })
 const seatButton = (page: Page, label: string) => page.getByRole('grid').getByRole('button', { name: new RegExp(`^Ghế ${label},`) })
 
+test('a seven-column map fits a phone and row letters never cover the couple seat when zoomed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const map = seatMap()
+  map.columns = 7
+  map.seats.push(seat(1, 6, 'SWEETBOX', 'AVAILABLE'))
+  await openSeats(page, null, undefined, () => map)
+  const grid = page.getByRole('grid')
+  const frame = grid.locator('xpath=../..')
+  await expect(seatButton(page, 'A6')).toBeInViewport({ ratio: 1 })
+  expect(await frame.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  const gap = () => grid.getByRole('row').first().evaluate(row => {
+    const seat = row.querySelector('[data-seat="A6"]')!
+    return row.lastElementChild!.getBoundingClientRect().left - seat.getBoundingClientRect().right
+  })
+  expect(await gap()).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Phóng to sơ đồ ghế' }).click()
+  await page.getByRole('button', { name: 'Phóng to sơ đồ ghế' }).click()
+  const overflow = await frame.evaluate(el => el.scrollWidth - el.clientWidth)
+  expect(overflow).toBeGreaterThan(0)
+  for (const offset of [0, overflow / 2, overflow]) {
+    await frame.evaluate((el, x) => { el.scrollLeft = x }, offset)
+    expect(await gap()).toBeGreaterThan(0)
+  }
+  await expect(seatButton(page, 'A6')).toBeInViewport({ ratio: 1 })
+})
+
+/** The team's room: A-G in real columns 1-3, 5-12, 14-16 around two aisles; five couple seats in H. */
+function bigRoom(): SeatMap {
+  const seats: SeatView[] = []
+  const add = (row: number, number: number, index: number, type: SeatView['type']) => {
+    const label = `${'ABCDEFGH'[row - 1]}${index + 1}`
+    seats.push({ seatId: `seat_${label}`, row, number, label, type, operationalStatus: 'ACTIVE', state: 'AVAILABLE', price: 75000 })
+  }
+  for (let row = 1; row <= 7; row += 1) [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16].forEach((column, i) => add(row, column, i, row > 3 && i > 2 && i < 11 ? 'VIP' : 'REGULAR'))
+  ;[2, 5, 8, 11, 14].forEach((column, i) => add(8, column, i, 'SWEETBOX'))
+  return { ...seatMap(), rows: 8, columns: 16, seats }
+}
+
+test('a 103-seat room with aisles: no seat covers another, it fits a desktop, arrows cross the aisle', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openSeats(page, null, undefined, bigRoom)
+  const grid = page.getByRole('grid')
+  await expect(grid.locator('[data-seat]')).toHaveCount(103)
+  expect(await grid.evaluate((el) => {
+    const boxes = [...el.querySelectorAll('[data-seat]')].map((seat) => seat.getBoundingClientRect())
+    return boxes.some((a, i) => boxes.slice(i + 1).some((b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5))
+  }), 'overlapping seats').toBe(false)
+  expect(await grid.locator('xpath=../..').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await expect(seatButton(page, 'H5')).toBeInViewport({ ratio: 1 })
+
+  await seatButton(page, 'G3').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(seatButton(page, 'G4')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(seatButton(page, 'H2')).toBeFocused() // G4 stands above the left half of couple seat H2
+})
+
+test('a type card dims the other seats only, and a chosen seat can be dropped from the summary', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openSeats(page, null, undefined, bigRoom)
+  const vip = page.locator('[data-seat-type=VIP]')
+  await vip.click()
+  await expect(vip).toHaveAttribute('aria-pressed', 'true')
+  await expect(seatButton(page, 'A1')).toHaveCSS('opacity', '0.25')
+  await expect(seatButton(page, 'E5')).toHaveCSS('opacity', '1')
+  await seatButton(page, 'A1').click() // dimmed, still for sale
+  await expect(seatButton(page, 'A1')).toHaveCSS('opacity', '1')
+  await vip.click()
+  await expect(seatButton(page, 'A2')).toHaveCSS('opacity', '1')
+  await page.getByRole('button', { name: 'Bỏ ghế A1' }).click()
+  await expect(seatButton(page, 'A1')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('#seats-hold')).toBeDisabled()
+})
+
 test('seat states are spoken in words, and sold or out-of-service seats cannot be picked', async ({ page }) => {
   const clean = watchConsole(page)
   const api = await openSeats(page, null)

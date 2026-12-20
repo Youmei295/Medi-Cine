@@ -1,12 +1,14 @@
 # MEDI-CINE
 
-Current payment demo: Cloudflare Worker hosts QR-only checkout; ngrok forwards signed
-webhooks to the local Rust backend (or run the Worker locally with zero external tunnel).
-Jump to [Mock Payment Gateway](#mock-payment-gateway) or the [Worker + ngrok runbook](docs/test/payment-worker-ngrok.md).
+Current payment demo: the Rust Cloudflare Worker (`mock-payment-gateway/cloudflare/`) hosts
+the React/TypeScript QR-only checkout; ngrok forwards signed webhooks to the local Rust
+backend (or use a local `wrangler dev` instance). Jump to
+[Mock Payment Gateway](#mock-payment-gateway) or the
+[Worker + ngrok runbook](docs/test/payment-worker-ngrok.md).
 
 Medi-Cine is a student project for cinema ticket booking and operations. The target workflows cover browsing movies and showtimes, reserving seats, paying through Mock Payment Gateway, retrieving e-tickets, and checking guests in at the cinema.
 
-Developed by Group 04. The database uses PostgreSQL 16, with the v6 schema and subsequent API alignment and security migrations (`001`–`026`) in `sql/migrations/`.
+Developed by Group 04. The database uses PostgreSQL 16, with the v6 schema and subsequent API alignment, catalogue, room lifecycle, credits, and security migrations (`001`–`029`) in `sql/migrations/`.
 
 Database diagrams and documentation: [`docs/database/`](docs/database/). Backend integration notes: [`docs/database/db-notes.md`](docs/database/db-notes.md).
 
@@ -31,7 +33,7 @@ Apply migrations with `make migrate` before login. Provision accounts with Argon
 
 For router tests, point `DATABASE_URL` at a disposable PostgreSQL instance with database creation privileges and run `cargo test --locked --manifest-path backend/Cargo.toml`. SQLx creates and migrates a separate database per test.
 
-The `/admin/movies`, `/admin/rooms` and `/admin/showtimes` collections implement versioned management with durable idempotency and audit. Room layouts retain surviving seat IDs and immutable historical snapshots. Showtime cancellation requires the separate `SHOWTIME_CANCEL` grant and a current impact token. The process runs a PostgreSQL cancellation worker; failed transactions retry without losing the durable job.
+The `/admin/movies`, `/admin/rooms` and `/admin/showtimes` collections implement versioned management with durable idempotency and audit. Room layouts retain surviving seat IDs and immutable historical snapshots. Showtime cancellation requires the separate `SHOWTIME_CANCEL` grant and a current impact token. The process runs PostgreSQL background workers including cancellation, hold expiry, payment reconciliation, refunds, notifications, reminders, push dispatch, and movie release.
 
 Public `GET /movies`, `/movies/{id}`, `/showtimes` and `/showtimes/{id}` use the `/api/v1` base and contract response shapes. Seat inventory supports REST and WebSocket updates at `/api/v1/realtime/seats`. The mock gateway integration handles signed webhook callbacks and reconciliation when configured. The booking UI reads the payment outcome from the backend.
 
@@ -104,14 +106,14 @@ Example connection URL from the host: `postgresql://medi_cine:medi_cine_dev_pass
 
 ## Run the Full Stack
 
-Run PostgreSQL, the Rust backend, and the Vite frontend in three separate terminals on your development machine (plus an optional fourth terminal for Mock Payment Gateway). The browser connects to Vite on port `5173`. Vite proxies `/api`, `/health`, and `/ready` to the backend, so this development setup does not require backend CORS configuration.
+Run PostgreSQL, the Rust backend, and the Vite frontend in three separate terminals on your development machine (plus an optional webhook tunnel or local Worker for Mock Payment Gateway). The browser connects to Vite on port `5173`. Vite proxies `/api`, `/health`, and `/ready` to the backend, so this development setup does not require backend CORS configuration.
 
 ```text
 Browser --> Vite frontend :5173 --> Rust backend :3000 --> PostgreSQL :5432
                                 HTTP proxy  |   ^
                                             v   | signed webhook
-                               Mock Payment Gateway (:8787 local
-                               or Cloudflare Worker + ngrok)
+                        Rust Cloudflare Worker (deployed or local :8787)
+                        via ngrok-webhook.yml for local backends
 ```
 
 ### Prerequisites
@@ -143,7 +145,7 @@ COOKIE_SECURE=false
 
 ```bash
 make up              # Start PostgreSQL 16 and wait for readiness
-make migrate         # Apply pending migrations (001-026); safe to rerun
+make migrate         # Apply pending migrations (001-029); safe to rerun
 make seed            # Load the catalogue, future showtimes, and sample accounts
 make seed-dev-auth   # DEVELOPMENT ONLY: enable password login for the three sample accounts
 ```
@@ -207,11 +209,11 @@ git diff --check
 # Backend Rust format, lints, unit tests, and PostgreSQL integration tests
 (cd backend && cargo fmt --all -- --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
 
-# Frontend lint, typecheck/build, dependency audit, and Playwright E2E
-(cd src/frontend && npm run lint && npm run build && npm audit --audit-level=high)
+# Frontend lint, typecheck/build, Worker smoke typecheck, and dependency audit
+(cd src/frontend && npm run lint && npm run build && npx tsc --project ../../mock-payment-gateway/cloudflare/tsconfig.json && npm audit --audit-level=high)
 
-# Mock Payment Gateway unit tests and dependency audit
-(cd mock-payment-gateway && npm test && npm audit --audit-level=high)
+# Rust Cloudflare Worker format, wasm clippy, and unit tests
+(cd mock-payment-gateway/cloudflare && cargo fmt --all -- --check && cargo clippy --target wasm32-unknown-unknown --locked -- -D warnings && cargo test --locked)
 ```
 
 ### Troubleshooting
@@ -226,102 +228,83 @@ git diff --check
 
 ## Mock Payment Gateway
 
-UC04 uses the Cloudflare Worker in [`mock-payment-gateway/`](mock-payment-gateway/README.md) for checkout, signed webhooks, payment status polling, and approved full refunds. No real money moves. Callbacks arrive at `POST /api/v1/integrations/payments/gateway/webhook` as JSON signed with HMAC-SHA256 using integer VND amounts.
+UC04 uses the **Rust Cloudflare Worker** in [`mock-payment-gateway/cloudflare/`](mock-payment-gateway/README.md) (`workers-rs` + SQLite Durable Objects) serving the React/TypeScript QR checkout built from `src/frontend`. No real money moves. Callbacks arrive at `POST /api/v1/integrations/payments/gateway/webhook` as JSON signed with HMAC-SHA256 using integer VND amounts, optional `eventId` deduplication, signed `sentAt` timestamps, and optional `keyId` key rotation.
 
-You can run it **locally** (no Cloudflare account or ngrok required) or **publicly** via Cloudflare Worker + ngrok for phone QR demos over the internet.
+### Option A: Use the Deployed Worker + ngrok (Recommended Demo Flow)
 
-### Option A: Run Locally (Offline / Dev)
-
-1. **Install dependencies:**
-
-   ```bash
-   cd mock-payment-gateway
-   npm install
-   ```
-
-2. **Create `mock-payment-gateway/.dev.vars`** (git-ignored) with a shared random secret:
+1. Start PostgreSQL and the Rust backend (see [Run the Full Stack](#run-the-full-stack)). Confirm `curl -i http://127.0.0.1:3000/ready` returns `200`.
+2. Configure root `.env` with the deployed Rust Worker URL and shared secret, then restart the backend:
 
    ```dotenv
-   MOCK_GATEWAY_WEBHOOK_SECRET=replace-with-a-random-local-secret-at-least-16-chars
-   BACKEND_WEBHOOK_URL=http://127.0.0.1:3000/api/v1/integrations/payments/gateway/webhook
-   # Optional: set when scanning QR from a phone on the same Wi-Fi LAN
-   # CHECKOUT_PUBLIC_ORIGIN=http://192.168.1.10:8787
-   # Optional: set when testing keyId multi-secret rotation
-   # MOCK_GATEWAY_WEBHOOK_KEY_ID=k1
-   ```
-
-3. **Configure root `.env`** to point at the loopback Worker with the **exact same secret** (then restart the Rust backend):
-
-   ```dotenv
-   MOCK_GATEWAY_BASE_URL=http://localhost:8787/
-   MOCK_GATEWAY_WEBHOOK_SECRET=replace-with-a-random-local-secret-at-least-16-chars
+   MOCK_GATEWAY_BASE_URL=https://medi-cine-mock-payment-gateway-rust.medi-cine.workers.dev/
+   MOCK_GATEWAY_WEBHOOK_SECRET=<same-value-as-the-worker-secret>
    # Optional multi-key rotation ring (first entry is active signing key; all entries verify inbound):
    # MOCK_GATEWAY_WEBHOOK_SECRETS=k2:new-secret-value-2222,k1:old-secret-value-1111
    ```
 
-   The backend adapter permits `http://` only on loopback (`localhost`, `127.0.0.1`, `[::1]`) and requires `https://` for remote gateways.
-
-4. **Start the local Worker** (Terminal 4):
-
-   ```bash
-   cd mock-payment-gateway
-   npm run dev                  # Listens on http://localhost:8787
-   # Or expose to phones on the same Wi-Fi (allow port 8787 in firewall + set CHECKOUT_PUBLIC_ORIGIN):
-   # npm run dev -- --ip 0.0.0.0
-   ```
-
-5. **Run local checks:**
-
-   ```bash
-   cd mock-payment-gateway
-   npm test                     # Node built-in tests (signing, scenarios, replay, refunds)
-   # With `npm run dev` running and env vars exported in your terminal:
-   node scripts/runtime-smoke.js
-   ```
-
-### Option B: Public Cloudflare Worker + ngrok (Phone QR Demo)
-
-1. Start PostgreSQL and the Rust backend (see [Run the Full Stack](#run-the-full-stack)). Confirm `curl -i http://127.0.0.1:3000/ready` returns `200`.
-2. Start ngrok in a separate terminal and copy the `https://` forwarding URL:
+3. Forward only the webhook POST route with ngrok from the repository root:
 
    ```bash
    ngrok config add-authtoken <YOUR_NGROK_AUTHTOKEN>   # first time only
-   ngrok http 3000
+   ngrok http 3000 --url https://<YOUR_NGROK_DOMAIN> --traffic-policy-file mock-payment-gateway/cloudflare/ngrok-webhook.yml
    ```
 
-3. Update **only** `vars.BACKEND_WEBHOOK_URL` in [`mock-payment-gateway/wrangler.jsonc`](mock-payment-gateway/wrangler.jsonc) to:
-
-   ```text
-   https://<YOUR_NGROK_DOMAIN>/api/v1/integrations/payments/gateway/webhook
-   ```
-
-4. Set the public Worker URL and shared secret in root `.env`, then restart the backend:
-
-   ```dotenv
-   MOCK_GATEWAY_BASE_URL=https://medi-cine-mock-payment-gateway.medi-cine.workers.dev/
-   MOCK_GATEWAY_WEBHOOK_SECRET=<your-shared-secret>
-   ```
-
-5. From `mock-payment-gateway/`, configure the Worker secret (first time or when rotating) and deploy:
+4. If your tunnel URL differs from the Worker's configured `BACKEND_WEBHOOK_URL`, redeploy from `mock-payment-gateway/cloudflare/` (see Option B below). Probe the deployed Worker and tunnel:
 
    ```bash
-   cd mock-payment-gateway
-   npm ci
-   npx wrangler login
-   npx wrangler secret put MOCK_GATEWAY_WEBHOOK_SECRET
-   npx wrangler deploy --durable-objects-code-update-mode immediate
-   ```
-
-   Redeploy whenever the ngrok URL changes.
-
-6. Probe the tunnel and webhook route:
-
-   ```bash
-   curl -i -H "ngrok-skip-browser-warning: true" https://<YOUR_NGROK_DOMAIN>/ready
+   curl -i https://medi-cine-mock-payment-gateway-rust.medi-cine.workers.dev/health
    curl -i -X POST -H "Content-Type: application/json" -d "{}" https://<YOUR_NGROK_DOMAIN>/api/v1/integrations/payments/gateway/webhook
    ```
 
-   `/ready` must return `200`; the empty POST must return `RspCode: "97"` (invalid/missing signature), confirming requests reach the backend.
+   `/health` must return `200`; the empty POST must return `RspCode: "97"` (missing/invalid signature), confirming requests reach the backend.
+
+### Option B: Build, Run Locally, or Deploy the Rust Worker
+
+1. **Install Wasm build tooling and build the React checkout bundle** (from the repository root):
+
+   ```bash
+   npm --prefix src/frontend ci
+   npm --prefix src/frontend run build:gateway
+   rustup target add wasm32-unknown-unknown
+   cargo install worker-build --locked --version 0.9.0
+   ```
+
+2. **Verify locally:**
+
+   ```bash
+   cargo test --locked --manifest-path mock-payment-gateway/cloudflare/Cargo.toml
+   cargo check --locked --target wasm32-unknown-unknown --manifest-path mock-payment-gateway/cloudflare/Cargo.toml
+   cd mock-payment-gateway/cloudflare
+   npx --yes --package wrangler@4.171.0 wrangler deploy --dry-run
+   ```
+
+3. **Run locally with Wrangler** (optional offline environment):
+
+   Create `mock-payment-gateway/cloudflare/.dev.vars` (git-ignored) containing `MOCK_GATEWAY_WEBHOOK_SECRET` and `BACKEND_WEBHOOK_URL=http://127.0.0.1:3000/api/v1/integrations/payments/gateway/webhook` (plus optional `MOCK_GATEWAY_WEBHOOK_KEY_ID`). Point root `.env` at `MOCK_GATEWAY_BASE_URL=http://localhost:8787/` with the same secret, restart the backend, then run:
+
+   ```bash
+   cd mock-payment-gateway/cloudflare
+   npx --yes --package wrangler@4.171.0 wrangler dev --port 8787
+   ```
+
+4. **Deploy to Cloudflare Workers** (from `mock-payment-gateway/cloudflare/`):
+
+   Keep a JSON secrets file containing `MOCK_GATEWAY_WEBHOOK_SECRET` (outside version control), then run:
+
+   ```bash
+   npx --yes --package wrangler@4.171.0 wrangler login
+   npx --yes --package wrangler@4.171.0 wrangler deploy \
+     --secrets-file <PATH_TO_GATEWAY_SECRETS_JSON> \
+     --var "BACKEND_WEBHOOK_URL:https://<YOUR_NGROK_DOMAIN>/api/v1/integrations/payments/gateway/webhook"
+   ```
+
+   Omitting `--secrets-file` preserves existing Worker secrets when updating `BACKEND_WEBHOOK_URL`.
+
+5. **Run the smoke test** (from `mock-payment-gateway/cloudflare/` with `MOCK_GATEWAY_WEBHOOK_SECRET` set in your shell):
+
+   ```bash
+   node smoke.ts https://<YOUR_WORKER>.<YOUR_SUBDOMAIN>.workers.dev
+   ```
 
 ### Exercising Checkout & Simulation Scenarios
 
@@ -342,7 +325,7 @@ python scripts/verify_mock_gateway.py scenario --ref <PROVIDER_REF> --scenario l
 
 References:
 - [Worker + ngrok operating runbook](docs/test/payment-worker-ngrok.md)
-- [Gateway protocol, deploy, and replay guide](mock-payment-gateway/README.md)
+- [Rust Worker protocol, deploy, and replay guide](mock-payment-gateway/README.md)
 - [7-case simulation checklist](docs/test/payment-simulation-checklist.md)
 - [Mock gateway verification evidence](docs/test/mock-gateway-handoff.md)
 - [Frontend payment verification](docs/test/frontend-payment-handoff.md)
@@ -350,9 +333,9 @@ References:
 ## Repository Layout
 
 - `backend/` contains the Rust crate and Cargo lockfile. [main.rs](backend/src/main.rs) starts the server, [config.rs](backend/src/bootstrap/config.rs) loads settings, [pool.rs](backend/src/infrastructure/database/pool.rs) initializes the SQLx pool, [http/](backend/src/http) defines the router, middleware, and handlers, and [deny.toml](backend/deny.toml) holds dependency policy.
-- `src/frontend/` contains the Vite + React web app: customer screens and the Staff/Admin shell ([README](src/frontend/README.md)).
-- `mock-payment-gateway/` contains the Cloudflare Worker simulated payment gateway, Durable Object storage, QR checkout, and Node test suite ([README](mock-payment-gateway/README.md)).
-- `sql/` contains PostgreSQL migrations (`001`–`026`), seeds, fixtures, and SQL constraint tests.
+- `src/frontend/` contains the Vite + React web app: customer screens, the Staff/Admin shell, and the gateway QR checkout bundle ([README](src/frontend/README.md)).
+- `mock-payment-gateway/` contains the Rust Cloudflare Worker (`cloudflare/`), SQLite Durable Object storage, ngrok webhook policy, and smoke tests ([README](mock-payment-gateway/README.md)).
+- `sql/` contains PostgreSQL migrations (`001`–`029`), seeds, fixtures, and SQL constraint tests.
 - `docs/api/` contains the [target API guide](docs/api/README.md), the [OpenAPI 3.1 contract](docs/api/openapi.yaml), and the use-case mappings and acceptance scenarios. The contract validator checks the specification and related documents.
 - `.github/` contains CI workflows ([ci.yml](.github/workflows/ci.yml)) and [dependabot.yml](.github/dependabot.yml).
 - `pa/` contains course deliverables, including the cinema requirements and architecture.

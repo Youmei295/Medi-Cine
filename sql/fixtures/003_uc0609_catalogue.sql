@@ -1,8 +1,44 @@
--- Test-only UC06-09 films and booking history. Apply after sql/seed/003_uc0609.sql.
-INSERT INTO movies(public_id,title,duration_min,age_rating,supported_formats,status)
-VALUES (md5('uc0609/movie/published')::uuid,'UC0609 Published Film',120,'T13',ARRAY['2D'],'NOW_SHOWING'),
-       (md5('uc0609/movie/inactive')::uuid,'UC0609 Historical Film',90,'P',ARRAY['2D'],'INACTIVE')
+-- Test-only UC06-09 room, films and booking history. Apply after sql/seed/003_uc0609.sql.
+INSERT INTO rooms(public_id,name,format,row_count,column_count,status)
+VALUES(md5('uc0609/room/aisle')::uuid,'UC0609 Aisle Room','2D',2,3,'ACTIVE') ON CONFLICT DO NOTHING;
+INSERT INTO seats(public_id,room_id,seat_type_id,row_index,col_index,label,is_active)
+SELECT md5('uc0609/seat/'||v.label)::uuid,r.id,t.id,v.row,v.col,v.label,v.active
+FROM rooms r CROSS JOIN seat_types t CROSS JOIN
+    (VALUES(1,1,'Blue',true),(1,3,'Moon',true),(2,1,'Leaf',false),(2,3,'Sun',true)) v(row,col,label,active)
+WHERE r.public_id=md5('uc0609/room/aisle')::uuid AND r.layout_version=1 AND t.name='REGULAR'
 ON CONFLICT DO NOTHING;
+INSERT INTO room_layout_versions(room_id,layout_version,row_count,column_count,seats_snapshot)
+SELECT r.id,1,2,3,jsonb_agg(jsonb_build_object('seatId',s.public_id,'row',s.row_index,'number',s.col_index,'label',s.label,'type',t.name,'operationalStatus',CASE WHEN s.is_active THEN 'ACTIVE' ELSE 'OUT_OF_SERVICE' END) ORDER BY s.row_index,s.col_index)
+FROM rooms r JOIN seats s ON s.room_id=r.id JOIN seat_types t ON t.id=s.seat_type_id
+WHERE r.public_id=md5('uc0609/room/aisle')::uuid AND r.layout_version=1 AND s.retired_at IS NULL
+GROUP BY r.id ON CONFLICT DO NOTHING;
+INSERT INTO movies(public_id, title, duration_min, age_rating, release_date, poster_url, trailer_url, supported_formats, status)
+VALUES
+  (md5('uc0609/movie/published')::uuid, 'Ebenezer Phép Màu Đêm Giáng Sinh',
+   116, 'T13', DATE '2026-11-13',
+   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6ad5787b94836043712512.webp',
+   'https://www.youtube.com/watch?v=PiaHewTuzSk', ARRAY['2D'], 'NOW_SHOWING'),
+  (md5('uc0609/movie/inactive')::uuid, 'Thiên Đường Tăm Tối',
+   100, 'T18', NULL,
+   'https://cdn.moveek.com/storage/media/cache/hero_poster_2x/6ad5860d0b48a220037851.webp',
+   'https://www.youtube.com/watch?v=Ut4iV_ttQB4', ARRAY['2D'], 'INACTIVE')
+ON CONFLICT DO NOTHING;
+
+-- The upgrade test also loads these rows before migration 025.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'movies' AND column_name = 'backdrop_url') THEN
+    UPDATE movies m SET backdrop_url = art.url
+    FROM (VALUES
+      ('Ebenezer Phép Màu Đêm Giáng Sinh', '/backdrops/mv-005.jpg'),
+      ('Thiên Đường Tăm Tối', 'https://cdn.moveek.com/storage/media/cache/large/6ac85b584320a097842323.webp')
+    ) AS art(title, url)
+    WHERE m.title = art.title AND m.backdrop_url IS NULL;
+  END IF;
+END;
+$$;
+
 INSERT INTO genres(name) VALUES('UC0609 Drama') ON CONFLICT DO NOTHING;
 INSERT INTO movie_genres(movie_id,genre_id)
 SELECT m.id,g.id FROM movies m CROSS JOIN genres g
@@ -27,7 +63,7 @@ SELECT md5('uc0609/hold/history')::uuid,u.id,sh.id,'CONSUMED',sh.start_time-inte
 FROM users u CROSS JOIN showtimes sh
 WHERE u.public_id=md5('uc0609/user/customer')::uuid AND sh.public_id=md5('uc0609/show/past')::uuid ON CONFLICT DO NOTHING;
 INSERT INTO quotes(public_id,hold_id,showtime_id,pricing_version,subtotal,total_amount,snapshot,created_at,expires_at)
-SELECT md5('uc0609/quote/history')::uuid,h.id,h.showtime_id,1,100000,100000,'{"movieTitle":"UC0609 Historical Film","seatLabel":"Blue","total":100000}',h.created_at,h.expires_at
+SELECT md5('uc0609/quote/history')::uuid,h.id,h.showtime_id,1,100000,100000,'{"movieTitle":"Thiên Đường Tăm Tối","seatLabel":"Blue","total":100000}',h.created_at,h.expires_at
 FROM seat_holds h WHERE h.public_id=md5('uc0609/hold/history')::uuid ON CONFLICT DO NOTHING;
 INSERT INTO bookings(public_id,user_id,subtotal,total_amount,status,hold_id,quote_id,quote_snapshot,ticket_issuance_status,created_at,expires_at)
 SELECT md5('uc0609/booking/history')::uuid,h.user_id,100000,100000,'SUCCESS',h.id,q.id,q.snapshot,'READY',h.created_at,h.expires_at

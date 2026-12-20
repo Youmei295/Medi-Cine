@@ -1,12 +1,32 @@
 import { expect, test, type Page } from '@playwright/test'
+import { fileURLToPath } from 'node:url'
+import { build } from 'vite'
 import type { Booking, Payment } from '../src/types/api'
-import { renderCheckout } from '../../../mock-payment-gateway/src/checkout.js'
+import { bookingCode } from '../src/lib/format'
+import type { CheckoutData } from '../src/gateway/useCheckout'
 
 const bookingId = 'bkg_payment_ui_01'
 const paymentId = 'pay_payment_ui_01'
 const customer = { id: 'usr_customer_ui', displayName: 'Khách thử nghiệm', email: 'customer@example.invalid', role: 'CUSTOMER', active: true }
 
 type Result = 'ready' | 'unavailable' | 'network' | 'expired' | 'gatewayDown' | 'lateStamp' | 'lateClock' | 'lateTransit' | 'inProgress'
+
+async function buildCheckoutFixture() {
+  const result = await build({
+    configFile: fileURLToPath(new URL('../vite.gateway.config.ts', import.meta.url)),
+    root: fileURLToPath(new URL('../gateway', import.meta.url)),
+    logLevel: 'error',
+    build: { write: false },
+  })
+  if (!result || !('output' in result)) throw new Error('Expected a single gateway frontend build')
+  return new Map(result.output.map(file => [
+    file.fileName,
+    file.type === 'chunk' ? file.code
+      : typeof file.source === 'string' ? file.source : Buffer.from(file.source).toString('utf8'),
+  ]))
+}
+
+let checkoutBundle: ReturnType<typeof buildCheckoutFixture> | undefined
 
 async function fixture(page: Page, options: { existing?: boolean; result?: Result; clock?: boolean; expiresInMs?: number; bookingDelayMs?: number; foreign?: boolean; expired?: boolean; checkoutUrl?: string; gatewayUi?: boolean } = {}) {
   const now = new Date().toISOString()
@@ -31,18 +51,28 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
   let bookingStalled = false
   let nextResult = options.result ?? 'ready'
   let checkoutLoads = 0
+  const bundle = options.gatewayUi ? await (checkoutBundle ??= buildCheckoutFixture()) : undefined
   await page.context().route('https://checkout.example.test/**', route => {
     checkoutLoads += 1
-    if (options.gatewayUi) {
-      if (new URL(route.request().url()).pathname === '/checkout/status') return route.fulfill({ json: {
+    if (bundle) {
+      const path = new URL(route.request().url()).pathname
+      if (path.startsWith('/checkout-assets/')) {
+        const body = bundle.get(path.slice('/checkout-assets/'.length))
+        return route.fulfill({ status: body ? 200 : 404, body,
+          contentType: path.endsWith('.css') ? 'text/css' : 'text/javascript' })
+      }
+      if (path === '/checkout/status') return route.fulfill({ json: {
         statusCode: payment.status === 'SUCCESS' ? '00' : '01', submitted: payment.status === 'SUCCESS',
         acknowledged: payment.status === 'SUCCESS', serverTime: new Date().toISOString(), expiresAt: expires,
       } })
-      return route.fulfill({ contentType: 'text/html', body: renderCheckout(
-        { providerRef: 'same-reference', amount: payment.amount, expiresAt: expires },
-        { accountId: 'medi-cine', providerRef: 'same-reference', action: 'checkout-session', expiresAt: expires, signature: 'test-only' },
-        'https://checkout.example.test',
-      ) })
+      const data: CheckoutData = {
+        providerRef: 'same-reference', amount: payment.amount, expiresAt: expires, serverTime: now,
+        session: { accountId: 'medi-cine', providerRef: 'same-reference', action: 'checkout-session', expiresAt: expires, signature: 'test-only' },
+        mobile: false, returnOrigins: [], mobileUrl: 'https://checkout.example.test/checkout/mobile', qr: null,
+      }
+      const html = bundle.get('index.html')
+      if (!html) throw new Error('Gateway frontend build did not emit index.html')
+      return route.fulfill({ contentType: 'text/html', body: html.replace('__GATEWAY_DATA__', JSON.stringify(data)) })
     }
     return route.fulfill({ contentType: 'text/html', body: '<h1>Mock checkout</h1><p>Success</p>' })
   })
@@ -103,9 +133,29 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
     return fulfill({ code: 'UNEXPECTED_TEST_REQUEST', path }, 500)
   })
   await page.goto(`/bookings/${bookingId}`)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(options.foreign ? 'Không tìm thấy đơn đặt vé' : bookingId)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(options.foreign ? 'Không tìm thấy đơn đặt vé' : bookingCode(bookingId))
   return { booking, payment, posts, checkoutLoads: () => checkoutLoads, offline: () => { bookingOffline = true }, ready: () => { nextResult = 'ready' }, stallBooking: () => { bookingStalled = true }, next: (r: Result) => { nextResult = r } }
 }
+
+test('an active hold can proceed with the quote when public showtime details disappear', async ({ page }) => {
+  await fixture(page)
+  const serverTime = new Date().toISOString()
+  const expiresAt = new Date(Date.now() + 600000).toISOString()
+  await page.route('**/seat-holds/hold_active', route => route.fulfill({ json: {
+    id: 'hold_active', showtimeId: 'show_hidden', seatIds: ['seat_a1'], status: 'ACTIVE',
+    serverTime, expiresAt, remainingSeconds: 600, bookingId: null,
+  } }))
+  await page.route('**/showtimes/show_hidden', route => route.fulfill({ status: 404, json: { code: 'SHOWTIME_NOT_FOUND' } }))
+  await page.route('**/seat-holds/hold_active/quotes', route => route.fulfill({ status: 201, json: {
+    id: 'quote_active', holdId: 'hold_active', showtimeId: 'show_hidden', movieTitle: 'Hidden movie',
+    roomName: 'Room 1', startsAt: expiresAt, subtotal: 80000, total: 80000, discount: 0,
+    items: [{ seatId: 'seat_a1', seatLabel: 'A1', seatType: 'REGULAR', unitPrice: 80000, discount: 0, payable: 80000 }],
+    serverTime, expiresAt, remainingSeconds: 600, promotionCode: null,
+  } }))
+  await page.goto('/checkout?holdId=hold_active')
+  await expect(page.getByRole('heading', { name: /Hidden movie/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tiếp tục thanh toán' }).first()).toBeEnabled()
+})
 
 test('opens checkout once with authentication and idempotency, then trusts backend success only', async ({ page, context }) => {
   const f = await fixture(page)

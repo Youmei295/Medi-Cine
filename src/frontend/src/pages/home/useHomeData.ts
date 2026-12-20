@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { MovieDetails, Showtime } from '../../types/api'
-import { listAllMoviesApi, listAllShowtimesApi } from '../../api/discovery'
+import type { CursorPage, MovieDetails, Showtime } from '../../types/api'
+import { listAllMoviesApi, listAllShowtimesApi, listShowtimesApi } from '../../api/discovery'
 import { dateKey } from '../../lib/format'
 import { byNewestRelease, bySoonestRelease } from '../../lib/movieOrder'
 
@@ -23,30 +23,52 @@ export interface HomeData {
   comingSoon: MovieDetails[]
 }
 
-/** Movies on the first day that still has showtimes; newest release first, then earliest showtime. */
-function moviesOfDay(nowShowing: MovieDetails[], upcoming: Showtime[]): { day: string | null; showing: MovieOfDay[] } {
-  const nowIds = new Set(nowShowing.map((m) => m.id))
-  const eligible = upcoming.filter((s) => nowIds.has(s.movieId))
-  if (eligible.length === 0) return { day: null, showing: [] }
-  const day = dateKey(eligible[0].startsAt) // listShowtimes is sorted ascending by startsAt
-  const showing = nowShowing
-    .map((movie) => ({
-      movie,
-      showtimes: eligible.filter((s) => s.movieId === movie.id && dateKey(s.startsAt) === day),
-    }))
+/** Movies of one day with their showtimes; newest release first, then earliest showtime. */
+function moviesOfDay(nowShowing: MovieDetails[], ofDay: Showtime[]): MovieOfDay[] {
+  return nowShowing
+    .map((movie) => ({ movie, showtimes: ofDay.filter((s) => s.movieId === movie.id) }))
     .filter((m) => m.showtimes.length > 0)
     .sort(
       (a, b) =>
         (b.movie.releaseDate ?? '').localeCompare(a.movie.releaseDate ?? '') ||
         a.showtimes[0].startsAt.localeCompare(b.showtimes[0].startsAt),
     )
-  return { day, showing }
+}
+
+/** The nearest day with a showtime of a movie on release; null when nothing is scheduled. */
+async function nearestDay(nowIds: ReadonlySet<string>, signal: AbortSignal): Promise<string | null> {
+  let cursor: string | null = null
+  do {
+    const page: CursorPage<Showtime> = await listShowtimesApi({ limit: 100, cursor }, signal)
+    const next = page.items.find((s) => nowIds.has(s.movieId)) // sorted by start time
+    if (next) return dateKey(next.startsAt)
+    cursor = page.nextCursor
+  } while (cursor)
+  return null
+}
+
+async function loadHome(signal: AbortSignal): Promise<HomeData> {
+  const today = dateKey(new Date())
+  const [now, soon, todayShowtimes] = await Promise.all([
+    listAllMoviesApi({ status: 'NOW_SHOWING' }, signal),
+    listAllMoviesApi({ status: 'COMING_SOON' }, signal),
+    listAllShowtimesApi({ date: today }, signal),
+  ])
+  const nowShowing = now.sort(byNewestRelease)
+  const comingSoon = soon.sort(bySoonestRelease)
+  let day: string | null = today
+  let showing = moviesOfDay(nowShowing, todayShowtimes)
+  if (showing.length === 0) {
+    day = await nearestDay(new Set(nowShowing.map((m) => m.id)), signal)
+    showing = day ? moviesOfDay(nowShowing, await listAllShowtimesApi({ date: day }, signal)) : []
+  }
+  return { showing, day, isToday: day === today, nowShowing, comingSoon }
 }
 
 export type HomeState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: HomeData }
 
 /**
- * Data for screen 0 (Home, UC01): listMovies + listShowtimes only.
+ * Data for screen 0 (Home, UC01): listMovies + one day of listShowtimes.
  * Returns the state and a retry; a failed load is shown, never left loading.
  */
 export function useHomeData(): [HomeState, () => void] {
@@ -56,19 +78,8 @@ export function useHomeData(): [HomeState, () => void] {
   useEffect(() => {
     let alive = true
     const controller = new AbortController()
-    Promise.all([
-      listAllMoviesApi({ status: 'NOW_SHOWING' }, controller.signal),
-      listAllMoviesApi({ status: 'COMING_SOON' }, controller.signal),
-      listAllShowtimesApi({}, controller.signal),
-    ])
-      .then(([now, soon, upcoming]) => {
-        if (!alive) return
-        const nowShowing = (now as MovieDetails[]).slice().sort(byNewestRelease)
-        const comingSoon = (soon as MovieDetails[]).slice().sort(bySoonestRelease)
-        const { day, showing } = moviesOfDay(nowShowing, upcoming)
-        const data = { showing, day, isToday: day === dateKey(new Date().toISOString()), nowShowing, comingSoon }
-        setResult({ attempt, state: { status: 'ready', data } })
-      })
+    loadHome(controller.signal)
+      .then((data) => alive && setResult({ attempt, state: { status: 'ready', data } }))
       .catch(() => alive && setResult({ attempt, state: { status: 'error' } }))
     return () => {
       alive = false

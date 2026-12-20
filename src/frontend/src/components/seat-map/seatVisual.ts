@@ -10,6 +10,13 @@ export const SEAT_TYPE_LABEL: Record<SeatType, string> = {
   SWEETBOX: 'Ghế đôi',
 }
 
+/** Fill per seat type (D37); the shape and the VIP diamond say the same without colour. */
+export const SEAT_TYPE_COLOR: Record<SeatType, string> = {
+  REGULAR: 'var(--color-seat-regular)',
+  VIP: 'var(--color-seat-vip)',
+  SWEETBOX: 'var(--color-seat-couple)',
+}
+
 export const SEAT_STATE_LABEL: Record<SeatVisualState, string> = {
   available: 'còn trống',
   selected: 'đang chọn',

@@ -219,6 +219,34 @@ async fn discovery_snapshot(pool: &PgPool) -> Value {
 }
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+async fn be04_showtimes_count_free_seats(pool: PgPool) {
+    staff(&pool).await;
+    let app = Server::start(pool.clone()).await;
+    let free = async || {
+        let slots = app.get("/showtimes", 200).await;
+        let one = app.get(&format!("/showtimes/{SLOT}"), 200).await;
+        assert_eq!(slots["items"][0], one);
+        one["availableSeats"].as_i64().unwrap()
+    };
+    assert_eq!(free().await, 1);
+    // A running hold takes the seat; an overdue one no longer does, even before the cleanup job runs.
+    for (expires, expected) in [("2026-11-20T10:05Z", 0), ("2026-11-20T09:55Z", 1)] {
+        sqlx::query("WITH hold AS (INSERT INTO seat_holds(user_id,showtime_id,created_at,expires_at) SELECT (SELECT min(id) FROM users),id,'2026-11-20T09:00Z',$2::timestamptz FROM showtimes WHERE public_id::text=$1 RETURNING id,showtime_id) UPDATE showtime_seats ss SET status='HELD',held_hold_id=hold.id,held_until=$2::timestamptz FROM hold WHERE ss.showtime_id=hold.showtime_id")
+            .bind(SLOT)
+            .bind(expires)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(free().await, expected, "{expires}");
+    }
+    sqlx::query("UPDATE showtime_seats SET status='SOLD'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(free().await, 0);
+}
+
+#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
 async fn be04_discovery_http(pool: PgPool) {
     staff(&pool).await;
     let before = discovery_snapshot(&pool).await;

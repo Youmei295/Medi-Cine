@@ -1,0 +1,16 @@
+{
+  "name": "medi-cine-mock-payment-gateway-rust",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-12-15",
+  "build": { "command": "worker-build --release" },
+  "assets": {
+    "directory": "../../src/frontend/dist/gateway",
+    "binding": "CHECKOUT_ASSETS",
+    "html_handling": "none"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "PAYMENTS", "class_name": "GatewayPayment" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GatewayPayment"] }],
+  "keep_vars": true
+}

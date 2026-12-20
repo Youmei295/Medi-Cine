@@ -6,7 +6,7 @@ Trang máy tính vẫn chỉ QR; mỗi kịch bản dùng booking mới. Xem
 [checklist kết quả và bằng chứng](payment-simulation-checklist.md). Bộ kiểm thử
 local/bundle đã qua; nghiệm thu đủ 7 case trên booking thật qua ngrok còn NOT RUN.
 
-Cấu hình demo hiện tại (07/12/2026): checkout chỉ QR trên Cloudflare Worker,
+Cấu hình demo tại lần bàn giao 07/12/2026: checkout chỉ QR trên Cloudflare Worker,
 webhook ký HMAC qua ngrok tới Rust backend local. Xem
 [hướng dẫn vận hành và kiểm tra](payment-worker-ngrok.md). Các kết quả bên dưới
 được giữ theo phạm vi kiểm thử tại thời điểm bàn giao.

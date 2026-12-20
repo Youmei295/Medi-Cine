@@ -1,14 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useLocation } from 'react-router'
+import { useEffect, useState } from 'react'
 import { getReport, type ReportQuery } from '../../api/adminReports'
 import { listAdminMoviesApi } from '../../api/adminMovies'
 import { listAdminRoomsApi } from '../../api/adminRooms'
 import { listAdminShowtimesApi } from '../../api/adminShowtimes'
 import { collectPages } from '../../api/adminPromotions'
 import { ApiHttpError } from '../../api/client'
-import { Button, Field, Input, LoadingSkeleton, Notice, Panel, Select } from '../../components/ui'
-import { dateKey, formatDate, formatTime, formatVnd } from '../../lib/format'
+import { Button, Field, Input, LoadingSkeleton, Notice, FormDialog, Select } from '../../components/ui'
+import { dateKey, formatDate, formatTime, formatShortDate, formatReleaseDate } from '../../lib/format'
 import { usePageTitle } from '../../lib/pageTitle'
 import type { Id, Report, ReportGroupBy } from '../../types/api'
+import ReportResults from './ReportResults'
+import { exportCsv, sortRows, type Sort } from './reportData'
+import { CatalogueIcon } from './CatalogueControls'
 import PaymentLookup from './PaymentLookup'
 
 // UC13 reports (UCS §13.2–13.3): filter by date range, movie, room and showtime, grouped by
@@ -23,9 +27,6 @@ const GROUP_LABELS: Record<ReportGroupBy, string> = {
   ROOM: 'Phòng',
   SHOWTIME: 'Suất chiếu',
 }
-
-const percent = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
-const formatPercent = (value: number) => `${percent.format(value)}%`
 
 /** Start of a Vietnam calendar day ("YYYY-MM-DD") as an RFC 3339 instant. */
 const vietnamDayStart = (key: string) => `${key}T00:00:00+07:00`
@@ -89,7 +90,7 @@ function showtimeChoices(catalog: Catalog, filters: Filters) {
 function rowLabel(report: Report, groupId: string, catalog: Catalog) {
   switch (report.groupBy) {
     case 'DAY':
-      return formatDate(vietnamDayStart(groupId))
+      return formatReleaseDate(groupId)
     case 'MOVIE':
       return catalog.movies.get(groupId) ?? 'Phim chưa xác định'
     case 'ROOM':
@@ -99,94 +100,45 @@ function rowLabel(report: Report, groupId: string, catalog: Catalog) {
   }
 }
 
-function Results({ report, catalog }: { report: Report; catalog: Catalog }) {
-  const peak = report.rows.reduce((max, row) => Math.max(max, row.revenue), 1)
-  const rows = report.rows.map((row) => ({ ...row, label: rowLabel(report, row.groupId, catalog) }))
-  // Days read in calendar order; movies, rooms and showtimes rank by revenue so the top earners lead.
-  rows.sort((a, b) =>
-    report.groupBy === 'DAY'
-      ? a.groupId.localeCompare(b.groupId)
-      : b.revenue - a.revenue || a.label.localeCompare(b.label, 'vi'),
-  )
-  const lastDay = new Date(Date.parse(report.to) - 1).toISOString()
-  const headers = [GROUP_LABELS[report.groupBy], 'Doanh thu', 'Vé bán', 'Lấp đầy', 'Lượt vào rạp']
+const periods = [{ days: 1, label: 'Hôm nay' }, { days: 7, label: '7 ngày' }, { days: 30, label: '30 ngày' }]
+const clearScope = { movieId: '', roomId: '', showtimeId: '' }
 
-  return (
-    <Panel compact>
-      <h2 className="display-wide text-step-2 font-bold">
-        Kết quả theo {GROUP_LABELS[report.groupBy].toLowerCase()}
-      </h2>
-      <p className="my-3 text-dust">
-        {formatDate(report.from)} đến {formatDate(lastDay)}. Số liệu lúc {formatTime(report.asOf)}.
-      </p>
-      {rows.length === 0 && (
-        <p role="status" className="mb-3">
-          Không có dữ liệu trong phạm vi đã chọn.
-        </p>
-      )}
-      <div className="overflow-auto" tabIndex={0} role="region" aria-label="Bảng báo cáo">
-        <table className="w-full min-w-[36rem] text-right tabular-nums">
-          <caption className="sr-only">
-            Doanh thu, vé, tỉ lệ lấp đầy và lượt vào rạp. Độ dài thanh thể hiện doanh thu so với nhóm cao nhất.
-          </caption>
-          <thead>
-            <tr>
-              {headers.map((header) => (
-                <th key={header} scope="col" className="p-2 first:text-left">
-                  {header}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.groupId} className="border-t border-aisle">
-                <th scope="row" className="p-2 text-left font-medium">
-                  {row.label}
-                </th>
-                <td className="p-2">
-                  {formatVnd(row.revenue)}
-                  <span
-                    aria-hidden="true"
-                    className="ml-auto block h-1 rounded-full bg-dust"
-                    style={{ width: `${(row.revenue / peak) * 100}%` }}
-                  />
-                </td>
-                <td className="p-2">{row.ticketsSold}</td>
-                <td className="p-2">{formatPercent(row.occupancyPercent)}</td>
-                <td className="p-2">{row.admissions}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="border-t border-seat-line font-bold">
-              <th scope="row" className="p-2 text-left">
-                Tổng
-              </th>
-              <td className="p-2">{formatVnd(report.revenue)}</td>
-              <td className="p-2">{report.ticketsSold}</td>
-              <td className="p-2">{formatPercent(report.occupancyPercent)}</td>
-              <td className="p-2">{report.admissions}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-    </Panel>
-  )
+function dates(days: number) {
+  const now = new Date()
+  return { start: dateKey(new Date(now.getTime() - (days - 1) * DAY_MS)), end: dateKey(now) }
+}
+
+function DateField({ id, label, name, value, onChange, error }: {
+  id: string; label: string; name: string; value: string; onChange: (value: string) => void; error?: string
+}) {
+  return <div className="group relative">
+    <Field id={id} label={label} error={error} required>
+      <Input type="date" name={name} value={value} onChange={(e) => onChange(e.target.value)} className="[color-scheme:dark]" />
+    </Field>
+    <span className="pointer-events-none absolute inset-x-2 top-[calc(1lh+0.5rem)] mr-8 flex h-10 items-center bg-house pl-1.5 group-focus-within:hidden">
+      {value ? formatReleaseDate(value) : 'dd/mm/yyyy'}
+    </span>
+  </div>
 }
 
 export default function ReportsPage() {
+  const [lookupOpen, setLookupOpen] = useState(false)
   usePageTitle('Báo cáo doanh thu và vận hành')
+  const days = useLocation().state?.days
+  const [period, setPeriod] = useState<number>(days === 7 || days === 30 ? days : 1)
+  const [dialog, setDialog] = useState<'dates' | 'scope' | null>(null)
+  const [sort, setSort] = useState<Sort>({ key: 'label', ascending: true })
   const [filters, setFilters] = useState<Filters>(() => {
-    const today = dateKey(new Date())
-    return { start: today, end: today, groupBy: 'DAY', movieId: '', roomId: '', showtimeId: '' }
+    return { ...dates(period), groupBy: 'DAY', movieId: '', roomId: '', showtimeId: '' }
   })
+  const [draft, setDraft] = useState(filters)
   const [query, setQuery] = useState<ReportQuery>(() => toQuery(filters) as ReportQuery)
   const [report, setReport] = useState<Report | null>(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<'invalid-query' | 'load' | null>(null)
   const [rangeError, setRangeError] = useState('')
   const [catalog, setCatalog] = useState<Catalog>(EMPTY_CATALOG)
+  const [catalogReady, setCatalogReady] = useState(false)
   const [catalogError, setCatalogError] = useState(false)
   const [catalogAttempt, setCatalogAttempt] = useState(0)
 
@@ -202,6 +154,7 @@ export default function ReportsPage() {
         if (controller.signal.aborted) return
         const movieNames = new Map(movies.map((movie) => [movie.id, movie.title]))
         const roomNames = new Map(rooms.map((room) => [room.id, room.name]))
+        setCatalogReady(true)
         setCatalog({
           movies: movieNames,
           rooms: roomNames,
@@ -249,56 +202,113 @@ export default function ReportsPage() {
     return () => controller.abort()
   }, [query])
 
-  const showtimes = showtimeChoices(catalog, filters)
+  const showtimes = showtimeChoices(catalog, draft)
+  const rows = report ? sortRows(report.rows.map((row) => ({
+    ...row, label: rowLabel(report, row.groupId, catalog),
+  })), sort, report.groupBy === 'DAY') : []
+  const chips = [
+    { key: 'movieId', label: catalog.movies.get(filters.movieId) },
+    { key: 'roomId', label: catalog.rooms.get(filters.roomId) },
+    { key: 'showtimeId', label: catalog.showtimes.find((show) => show.id === filters.showtimeId)?.label },
+  ].filter((chip) => chip.label)
 
-  /** Updates one filter; a showtime that no longer matches the other filters is cleared. */
-  function update(change: Partial<Filters>) {
-    setFilters((current) => {
-      const next = { ...current, ...change }
-      if (next.showtimeId && !showtimeChoices(catalog, next).some((showtime) => showtime.id === next.showtimeId)) {
-        next.showtimeId = ''
-      }
-      return next
-    })
+  function withMatchingShowtime(next: Filters) {
+    if (next.showtimeId && !showtimeChoices(catalog, next).some((show) => show.id === next.showtimeId)) {
+      return { ...next, showtimeId: '' }
+    }
+    return next
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const next = toQuery(filters)
-    if (!next) {
-      // UCS: an invalid range is reported and the previous results stay on screen.
+  function update(change: Partial<Filters>) {
+    setDraft(withMatchingShowtime({ ...draft, ...change }))
+  }
+
+  function apply(change: Partial<Filters>, days = period) {
+    const next = withMatchingShowtime({ ...filters, ...change })
+    const request = toQuery(next)
+    if (!request) {
       setRangeError('Chọn khoảng từ 1 đến 366 ngày, ngày kết thúc từ ngày bắt đầu trở đi.')
       return
     }
+    if (next.groupBy !== filters.groupBy) {
+      setSort(next.groupBy === 'DAY' ? { key: 'label', ascending: true } : { key: 'revenue', ascending: false })
+    }
+    setFilters(next)
+    setPeriod(days)
+    setDialog(null)
     setError(null)
     setRangeError('')
     setBusy(true)
-    setQuery(next)
+    setQuery(request)
   }
+
+  function openDialog(mode: 'scope' | 'dates') {
+    setDraft(filters)
+    setRangeError('')
+    setDialog(mode)
+  }
+
+  const first = report && formatShortDate(report.from)
+  const last = report && formatShortDate(new Date(Date.parse(report.to) - 1).toISOString())
+  const group = report && GROUP_LABELS[report.groupBy]
+  const periodStyle = 'min-h-9 flex-1 whitespace-nowrap rounded-control px-2 text-sm font-semibold text-dust hover:text-screen aria-pressed:bg-lamp aria-pressed:text-house sm:px-4'
 
   return (
     <section className="min-w-0 space-y-5">
-      <h1 className="display-wide text-step-3 font-bold">Báo cáo doanh thu và vận hành</h1>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="display-wide text-step-2 font-bold">Báo cáo</h1>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" id="payment-lookup-open" variant="secondary" onClick={() => setLookupOpen(true)}>Tra cứu giao dịch</Button>
+          <Button size="sm" disabled={!report || busy || !!error || !rows.length || (!catalogReady && report.groupBy !== 'DAY')}
+            onClick={() => report && group && exportCsv(report, rows, group)}>
+            <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2" aria-hidden="true">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+            </svg>Xuất CSV
+          </Button>
+        </div>
+      </header>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div role="group" aria-label="Khoảng thời gian" className="flex rounded-control border border-seat-line p-1 max-sm:w-full">
+            {periods.map(({ days, label }) => <button key={days} className={periodStyle} aria-pressed={period === days}
+              onClick={() => apply(dates(days), days)}>{label}</button>)}
+            <button className={periodStyle} aria-pressed={!period} onClick={() => openDialog('dates')}>Tùy chỉnh</button>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="secondary" disabled={!catalogReady} onClick={() => openDialog('scope')}>
+              <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2" aria-hidden="true">
+                <path d="M3 7h4m4 0h10M3 17h10m4 0h4" /><circle cx="9" cy="7" r="2" /><circle cx="15" cy="17" r="2" />
+              </svg>Bộ lọc nâng cao{chips.length > 0 && ` (${chips.length})`}
+            </Button>
+            <Button size="sm" variant="secondary" aria-label="Làm mới" title="Làm mới" disabled={busy}
+              onClick={() => apply(period ? dates(period) : {})}><CatalogueIcon name="refresh" /></Button>
+          </div>
+        </div>
+        {!!chips.length && <div className="flex flex-wrap gap-2">
+          {chips.map(({ key, label }) => <button key={key} className="rounded-control bg-aisle px-3 py-2 text-left text-sm wrap-anywhere hover:text-lamp"
+            aria-label={'Bỏ lọc ' + label} onClick={() => apply({ [key]: '' })}>{label} ×</button>)}
+        </div>}
+        <div id="report-group" role="group" aria-label="Nhóm theo" className="flex flex-wrap gap-x-5 border-b border-aisle max-sm:justify-between max-sm:gap-x-1">
+          {(Object.keys(GROUP_LABELS) as ReportGroupBy[]).map((key) => <button key={key} name="groupBy" value={key}
+            className="border-b-2 border-transparent py-2.5 text-sm font-semibold text-dust hover:text-screen aria-pressed:border-lamp aria-pressed:text-lamp"
+            aria-pressed={filters.groupBy === key} onClick={() => apply({ groupBy: key })}>
+            <span className="max-sm:sr-only">Theo </span><span className="sm:lowercase">{GROUP_LABELS[key]}</span>
+          </button>)}
+        </div>
+      </div>
 
-      <Panel>
-        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <Field id="report-start" label="Từ ngày">
-            <Input name="from" required type="date" value={filters.start} onChange={(e) => update({ start: e.target.value })} />
-          </Field>
-          <Field id="report-end" label="Đến ngày" error={rangeError}>
-            <Input name="to" required type="date" value={filters.end} onChange={(e) => update({ end: e.target.value })} />
-          </Field>
-          <Field id="report-group" label="Nhóm theo">
-            <Select name="groupBy" value={filters.groupBy} onChange={(e) => update({ groupBy: e.target.value as ReportGroupBy })}>
-              {(Object.keys(GROUP_LABELS) as ReportGroupBy[]).map((group) => (
-                <option key={group} value={group}>
-                  {GROUP_LABELS[group]}
-                </option>
-              ))}
-            </Select>
-          </Field>
+      {dialog === 'dates' && <FormDialog title="Khoảng thời gian" readOnly submitId="report-submit" submitLabel="Xem báo cáo"
+        onClose={() => setDialog(null)} onSubmit={(e) => { e.preventDefault(); apply({ start: draft.start, end: draft.end }, 0) }}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <DateField id="report-start" label="Từ ngày" name="from" value={draft.start} onChange={(start) => update({ start })} />
+          <DateField id="report-end" label="Đến ngày" name="to" value={draft.end} error={rangeError} onChange={(end) => update({ end })} />
+        </div>
+        <p className="text-sm text-dust">Tối đa 366 ngày, tính theo giờ Việt Nam.</p>
+      </FormDialog>}
+      {dialog === 'scope' && <FormDialog title="Bộ lọc nâng cao" readOnly submitLabel="Áp dụng"
+        onClose={() => setDialog(null)} onSubmit={(e) => { e.preventDefault(); apply(draft) }}>
           <Field id="report-movie" label="Phim">
-            <Select name="movieId" value={filters.movieId} onChange={(e) => update({ movieId: e.target.value })}>
+            <Select name="movieId" value={draft.movieId} onChange={(e) => update({ movieId: e.target.value })}>
               <option value="">Tất cả</option>
               {Array.from(catalog.movies, ([id, title]) => (
                 <option key={id} value={id}>
@@ -308,7 +318,7 @@ export default function ReportsPage() {
             </Select>
           </Field>
           <Field id="report-room" label="Phòng">
-            <Select name="roomId" value={filters.roomId} onChange={(e) => update({ roomId: e.target.value })}>
+            <Select name="roomId" value={draft.roomId} onChange={(e) => update({ roomId: e.target.value })}>
               <option value="">Tất cả</option>
               {Array.from(catalog.rooms, ([id, name]) => (
                 <option key={id} value={id}>
@@ -322,7 +332,7 @@ export default function ReportsPage() {
             label="Suất chiếu"
             hint={`${showtimes.length} suất khớp khoảng ngày, phim và phòng đã chọn.`}
           >
-            <Select name="showtimeId" value={filters.showtimeId} onChange={(e) => update({ showtimeId: e.target.value })}>
+            <Select name="showtimeId" value={draft.showtimeId} onChange={(e) => update({ showtimeId: e.target.value })}>
               <option value="">Tất cả</option>
               {showtimes.map((showtime) => (
                 <option key={showtime.id} value={showtime.id}>
@@ -331,13 +341,8 @@ export default function ReportsPage() {
               ))}
             </Select>
           </Field>
-          <div>
-            <Button id="report-submit" type="submit" busy={busy} busyLabel="Đang tải…">
-              Xem báo cáo
-            </Button>
-          </div>
-        </form>
-      </Panel>
+        <Button variant="ghost" onClick={() => update(clearScope)}>Đặt lại bộ lọc</Button>
+      </FormDialog>}
 
       {catalogError && (
         <Notice
@@ -372,13 +377,18 @@ export default function ReportsPage() {
             </Button>
           )}
         >
-          {error === 'invalid-query' && <p>Điều chỉnh bộ lọc rồi chọn Xem báo cáo.</p>}
+          {error === 'invalid-query' && <p>Điều chỉnh khoảng ngày hoặc bộ lọc rồi thử lại.</p>}
           {report && <p>Bảng bên dưới là kết quả lần tải trước.</p>}
         </Notice>
       )}
-      {report ? <Results report={report} catalog={catalog} /> : busy && <LoadingSkeleton label="Đang tải báo cáo" />}
+      {busy ? <LoadingSkeleton label="Đang tải báo cáo" /> : report && group && <>
+        <p className="text-sm text-dust">
+          {first === last ? first : `${first} – ${last}`} (giờ Việt Nam). <span className="inline-block">Cập nhật lúc {formatTime(report.asOf)}.</span>
+        </p>
+        <ReportResults report={report} rows={rows} group={group} sort={sort} onSort={setSort} />
+      </>}
 
-      <PaymentLookup />
+      {lookupOpen && <PaymentLookup onClose={() => setLookupOpen(false)} />}
     </section>
   )
 }

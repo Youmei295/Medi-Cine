@@ -52,7 +52,8 @@ export async function mockApi(page: Page, role: Role | null, handler: Handler) {
     }
     if (!reply && path === '/auth/session' && request.method() === 'GET') {
       reply = role
-        ? { json: { user: users[role], expiresAt: new Date(Date.now() + 3_600_000).toISOString() } }
+        // Far ahead: a test may set the page clock to any day, and an expired session signs the page out.
+        ? { json: { user: users[role], expiresAt: '2099-01-01T00:00:00Z' } }
         : apiError(401, 'UNAUTHENTICATED', 'Missing session')
     }
     if (!reply && path === '/me/notifications') reply = { json: { items: [], nextCursor: null, unreadCount: 0 } }

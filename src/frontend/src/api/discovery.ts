@@ -20,8 +20,24 @@ export interface ListShowtimesParams {
   format?: ScreenFormat
 }
 
-const MAX_AUTO_PAGES = 10
 const MAX_PAGE_LIMIT = 100
+
+/** Reads every cursor page: a busy schedule is never cut short, and a repeated cursor fails instead of looping. */
+async function collectPages<T extends { id: Id }>(
+  load: (cursor: string | null) => Promise<CursorPage<T>>,
+): Promise<T[]> {
+  const items = new Map<Id, T>()
+  const seen = new Set<string>()
+  let cursor: string | null = null
+  do {
+    const page: CursorPage<T> = await load(cursor)
+    page.items.forEach((item) => items.set(item.id, item))
+    cursor = page.nextCursor
+    if (cursor && seen.has(cursor)) throw new Error('Repeated page cursor')
+    if (cursor) seen.add(cursor)
+  } while (cursor)
+  return [...items.values()]
+}
 
 /**
  * Public movie catalogue (UC01, operationId: listMovies).
@@ -42,20 +58,12 @@ export function listMoviesApi(params: ListMoviesParams = {}, signal?: AbortSigna
   })
 }
 
-/** Collects cursor pages of public movies up to a bounded cap (used by Home rails and genre options). */
-export async function listAllMoviesApi(
+/** Every public movie matching the filters (Home rails, catalogue counts and genre options). */
+export function listAllMoviesApi(
   params: Omit<ListMoviesParams, 'limit' | 'cursor'> = {},
   signal?: AbortSignal,
 ): Promise<Movie[]> {
-  const items: Movie[] = []
-  let cursor: string | null = null
-  for (let page = 0; page < MAX_AUTO_PAGES; page += 1) {
-    const res = await listMoviesApi({ ...params, limit: MAX_PAGE_LIMIT, cursor }, signal)
-    items.push(...res.items)
-    if (!res.nextCursor) break
-    cursor = res.nextCursor
-  }
-  return items
+  return collectPages((cursor) => listMoviesApi({ ...params, limit: MAX_PAGE_LIMIT, cursor }, signal))
 }
 
 /** Public movie detail (UC01, operationId: getMovie). */
@@ -81,20 +89,15 @@ export function listShowtimesApi(
   })
 }
 
-/** Collects cursor pages of upcoming active showtimes sorted by start time. */
-export async function listAllShowtimesApi(
+/**
+ * Every upcoming active showtime matching the filters, sorted by start time.
+ * Pass `date` or `movieId` where the screen allows it: the whole schedule runs to thousands of rows.
+ */
+export function listAllShowtimesApi(
   params: Omit<ListShowtimesParams, 'limit' | 'cursor'> = {},
   signal?: AbortSignal,
 ): Promise<Showtime[]> {
-  const items: Showtime[] = []
-  let cursor: string | null = null
-  for (let page = 0; page < MAX_AUTO_PAGES; page += 1) {
-    const res = await listShowtimesApi({ ...params, limit: MAX_PAGE_LIMIT, cursor }, signal)
-    items.push(...res.items)
-    if (!res.nextCursor) break
-    cursor = res.nextCursor
-  }
-  return items
+  return collectPages((cursor) => listShowtimesApi({ ...params, limit: MAX_PAGE_LIMIT, cursor }, signal))
 }
 
 /** Public single showtime detail (UC01, operationId: getShowtime). */

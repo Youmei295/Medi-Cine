@@ -1,5 +1,8 @@
 # Bàn giao giao diện thanh toán QR — UC04
 
+Tài liệu này ghi lại lần triển khai checkout trên Cloudflare Worker.
+Xem [hướng dẫn checkout hiện tại](../../mock-payment-gateway/README.md).
+
 ## Bổ sung — chọn kịch bản trên trang xác nhận QR
 
 - Trang điện thoại có mục thu gọn **Kịch bản mô phỏng**, gồm success/fail/timeout/
@@ -67,7 +70,7 @@ Các mục bên dưới ghi lại lịch sử triển khai trước khi bỏ ph�
 ## Mục tiêu và phạm vi
 
 Thay trang HTML mặc định của mock gateway bằng checkout thống nhất frontend:
-palette house/wall/lamp, font Anybody/Commissioner, bo góc và focus tương ứng
+palette house/wall/lamp, font Be Vietnam Pro/Commissioner, bo góc và focus tương ứng
 `src/frontend/src/index.css`. Không thay contract backend, cơ chế xác minh webhook,
 chính sách hết hạn, cấp vé hay duyệt hoàn tiền. Không deploy public trong công việc này.
 

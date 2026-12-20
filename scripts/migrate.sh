@@ -6,6 +6,13 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+# Variables set by the caller win over .env, as in seed.sh.
+_ENV_POSTGRES_USER="${POSTGRES_USER:-}"
+_ENV_POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
+_ENV_POSTGRES_DB="${POSTGRES_DB:-}"
+_ENV_POSTGRES_HOST="${POSTGRES_HOST:-}"
+_ENV_POSTGRES_PORT="${POSTGRES_PORT:-}"
+
 if [[ -f .env ]]; then
   set -a
   # shellcheck disable=SC1091
@@ -13,10 +20,11 @@ if [[ -f .env ]]; then
   set +a
 fi
 
-POSTGRES_USER="${POSTGRES_USER:-medi_cine}"
-POSTGRES_DB="${POSTGRES_DB:-medi_cine}"
-POSTGRES_HOST="${POSTGRES_HOST:-localhost}"
-POSTGRES_PORT="${POSTGRES_PORT:-5432}"
+POSTGRES_USER="${_ENV_POSTGRES_USER:-${POSTGRES_USER:-medi_cine}}"
+POSTGRES_PASSWORD="${_ENV_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:-}}"
+POSTGRES_DB="${_ENV_POSTGRES_DB:-${POSTGRES_DB:-medi_cine}}"
+POSTGRES_HOST="${_ENV_POSTGRES_HOST:-${POSTGRES_HOST:-localhost}}"
+POSTGRES_PORT="${_ENV_POSTGRES_PORT:-${POSTGRES_PORT:-5432}}"
 
 psql_cmd() {
   if docker compose ps --status running --services 2>/dev/null | grep -qx postgres; then
@@ -27,7 +35,7 @@ psql_cmd() {
   fi
 }
 
-echo "==> Ensuring schema_migrations exists"
+echo "==> Ensuring schema_migrations exists in ${POSTGRES_DB}"
 psql_cmd <<'SQL'
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version     TEXT PRIMARY KEY,

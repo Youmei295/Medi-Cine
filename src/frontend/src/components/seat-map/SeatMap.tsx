@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import type { Id, SeatMap as SeatMapData, SeatView } from '../../types/api'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import type { Id, SeatMap as SeatMapData, SeatType, SeatView } from '../../types/api'
 import SeatGlyph, { SeatDefs } from './SeatGlyph'
 import { seatAriaLabel, seatSpan, visualState } from './seatVisual'
 
 const ROW_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
-/** Seat size per zoom level on phones (min 28 px target, brief §5); desktop is always 32 px. */
-const ZOOM_CLASSES = [
-  '[--seat:1.75rem] md:[--seat:2rem]',
-  '[--seat:2.25rem] md:[--seat:2rem]',
-  '[--seat:2.75rem] md:[--seat:2rem]',
-] as const
+/** Seat size per zoom level on phones (min 28 px target, brief §5); from 768 px the room fits its frame. */
+const ZOOM_CLASSES = ['[--seat:1.75rem]', '[--seat:2.25rem]', '[--seat:2.75rem]'] as const
+/** An aisle column is narrower than a seat: it only has to read as a gap. */
+const AISLE = 0.6
 
 interface Props {
   seatMap: SeatMapData
@@ -23,6 +21,8 @@ interface Props {
   /** Seats just taken by another customer (UC02 alt 2.2.2.2): each plays one
    *  short pulse. A new `key` replays it for the next conflict. */
   taken?: { ids: ReadonlySet<Id>; key: number } | null
+  /** Seat type to stand out; the other types dim but stay usable. */
+  highlight?: SeatType | null
 }
 
 /**
@@ -30,7 +30,7 @@ interface Props {
  * projector beam falling over the rows, and selected seats lit by that amber.
  * Keyboard: arrow keys move between seats (roving tabindex), Space/Enter toggles.
  */
-export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggle, taken }: Props) {
+export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggle, taken, highlight = null }: Props) {
   const seats = seatMap.seats
   const navigable = useMemo(() => seats.filter((s) => s.operationalStatus === 'ACTIVE'), [seats])
   const [focusId, setFocusId] = useState<Id | null>(null)
@@ -89,12 +89,18 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
   // A couple seat in the room's last column still needs its second half (seed rooms do this),
   // so the grid grows by one column instead of drawing the seat under the right row letter.
   const columns = seats.reduce((max, s) => Math.max(max, s.number + seatSpan(s.type) - 1), seatMap.columns)
+  // `number` is the real column in the room. A column no seat touches, in any row, is an aisle.
+  const used = new Set(seats.flatMap((s) => (seatSpan(s.type) === 2 ? [s.number, s.number + 1] : [s.number])))
+  const widths = Array.from({ length: columns }, (_, i) => (used.has(i + 1) ? 1 : AISLE))
+  const units = widths.reduce((sum, w) => sum + w, 0)
+  // Two row letters (1.75rem each) and the gaps between columns (0.375rem) take the rest of the frame.
+  const fit = `clamp(1.75rem, (100cqw - ${3.5 + (columns + 1) * 0.375}rem) / ${units}, ${columns <= 8 ? 3 : 2.5}rem)`
 
   return (
     <div className="relative">
       <SeatDefs />
 
-      {/* Zoom (phones only, brief §4 screen 4 / §7). Desktop uses a fixed 32 px seat. */}
+      {/* Zoom (phones only, brief §4 screen 4 / §7). */}
       <div className="mb-3 flex items-center gap-2 md:hidden">
         <p className="mr-auto text-caption text-dust">{(hidden.left || hidden.right) && 'Vuốt ngang để xem thêm ghế'}</p>
         <span className="text-caption text-dust">Cỡ ghế</span>
@@ -120,17 +126,20 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
 
       {/* One scroll frame: the screen, the beam and the seats move together. */}
       <div className="relative">
-        {/* Edge fades sit inside the pinned row-letter columns (1.75rem each). */}
+        {/* Row letters scroll with the seats, so neither edge can obscure a seat. */}
         {hidden.left && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-7 z-20 w-10 bg-linear-to-r from-house to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-20 w-10 bg-linear-to-r from-wall to-transparent" />
         )}
         {hidden.right && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-7 z-20 w-10 bg-linear-to-l from-house to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-20 w-10 bg-linear-to-l from-wall to-transparent" />
         )}
-        <div ref={scroller} onScroll={measure} className="overflow-x-auto pb-2">
-          <div className={`relative mx-auto w-max min-w-full ${ZOOM_CLASSES[zoom]}`}>
-            {/* Screen + beam (decorative) */}
-            <div aria-hidden="true" className="mx-auto mb-8 w-full max-w-[44rem] px-6">
+        <div ref={scroller} onScroll={measure} className="overflow-x-auto pb-2 [container-type:inline-size]">
+          <div
+            className={`relative mx-auto w-max min-w-full ${ZOOM_CLASSES[zoom]} md:[--seat:var(--seat-fit)]`}
+            style={{ '--seat-fit': fit } as CSSProperties}
+          >
+            {/* Only the grid sizes the scroll frame, never the screen SVG's intrinsic width. */}
+            <div aria-hidden="true" className="mx-auto mb-5 w-full max-w-[44rem] px-6 [contain:inline-size]">
               <svg viewBox="0 0 600 40" preserveAspectRatio="none" className="h-8 w-full">
                 <path d="M10 32 Q300 4 590 32" fill="none" stroke="var(--color-screen)" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
               </svg>
@@ -151,14 +160,13 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
               aria-label={`Sơ đồ ghế, ${seatMap.rows} hàng, hàng A gần màn hình nhất`}
               aria-readonly={locked || undefined}
               className="relative mx-auto grid w-max gap-x-1.5 gap-y-2"
-              style={{ gridTemplateColumns: `1.75rem repeat(${columns}, var(--seat)) 1.75rem` }}
+              style={{ gridTemplateColumns: `1.75rem ${widths.map((w) => (w === 1 ? 'var(--seat)' : `calc(var(--seat) * ${w})`)).join(' ')} 1.75rem` }}
             >
           {rows.map((row) => {
             const letter = ROW_LETTERS[row - 1]
             return (
               <div role="row" key={row} className="contents">
-                {/* Row letters stay pinned while the map scrolls sideways */}
-                <span role="rowheader" className="sticky left-0 z-10 self-stretch grid place-items-center bg-house text-center text-caption text-dust" style={{ gridColumn: 1, gridRow: row }}>
+                <span role="rowheader" className="self-stretch grid place-items-center bg-wall text-center text-caption text-dust" style={{ gridColumn: 1, gridRow: row }}>
                   {letter}
                 </span>
                 {seats
@@ -188,8 +196,9 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
                           onClick={() => interactive && onToggle(seat)}
                           className={[
                             // Full cell width: a couple seat fills both of its columns and the gap between.
-                            'group relative grid h-(--seat) w-full place-items-center rounded-seat',
-                            interactive ? 'cursor-pointer hover:bg-seat-line/15' : 'cursor-default',
+                            'group relative grid h-[calc(var(--seat)*1.05)] w-full place-items-center rounded-seat transition-opacity duration-200',
+                            interactive ? 'cursor-pointer' : 'cursor-default',
+                            highlight && highlight !== seat.type && state !== 'selected' ? 'opacity-25' : '',
                           ].join(' ')}
                         >
                           {/* Press feedback on the drawing only, so the focus ring keeps its size. */}
@@ -197,27 +206,21 @@ export default function SeatMap({ seatMap, selectedIds, mineIds, locked, onToggl
                             key={justTaken ? `taken-${taken?.key}` : undefined}
                             type={seat.type}
                             state={state}
+                            label={state === 'available' ? shortLabel(seat.label) : undefined}
                             className={[
                               'absolute inset-0 size-full',
                               justTaken
                                 ? 'animate-seat-taken'
                                 : interactive
-                                  ? 'transition-transform duration-150 ease-(--ease-enter) group-active:scale-[.95]'
+                                  ? 'transition-[transform,filter] duration-150 ease-(--ease-enter) group-hover:brightness-125 group-active:scale-[.95]'
                                   : '',
                             ].join(' ')}
                           />
-                          {state === 'available' && (
-                            <span
-                              className={`tabular relative mt-2.5 text-[0.6875rem] leading-none text-screen ${interactive ? 'transition-transform duration-150 ease-(--ease-enter) group-active:scale-[.95]' : ''}`}
-                            >
-                              {shortLabel(seat.label)}
-                            </span>
-                          )}
                         </button>
                       </div>
                     )
                   })}
-                <span aria-hidden="true" className="sticky right-0 z-10 self-stretch grid place-items-center bg-house text-center text-caption text-dust" style={{ gridColumn: columns + 2, gridRow: row }}>
+                <span aria-hidden="true" className="self-stretch grid place-items-center bg-wall text-center text-caption text-dust" style={{ gridColumn: columns + 2, gridRow: row }}>
                   {letter}
                 </span>
               </div>

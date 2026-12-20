@@ -4,6 +4,13 @@ const TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
 const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 })
 
+/**
+ * The order reference customers see: the first 8 characters of the booking id, upper case.
+ * "ebea90fa-6254-…" -> "EBEA90FA". The full id stays in URLs and API calls; ticket codes stay
+ * whole because staff type them for manual lookup (UC19).
+ */
+export const bookingCode = (id: string) => id.replace(/-/g, '').slice(0, 8).toUpperCase()
+
 /** 75000 -> "75.000 ₫" */
 export const formatVnd = (amount: number) => vnd.format(amount)
 
@@ -30,11 +37,13 @@ const ratingNumber = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, 
 /** 4.5 -> "4,5" (average review score, one decimal) */
 export const formatRating = (value: number) => ratingNumber.format(value)
 
-/** 118 -> "1 giờ 58 phút" */
-export const formatDuration = (minutes: number) => {
+/** 118 -> "1 giờ 58 phút", 120 -> "2 giờ", null -> the length is not announced yet */
+export const formatDuration = (minutes: number | null) => {
+  if (minutes === null) return 'Thời lượng đang cập nhật'
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
-  return h > 0 ? `${h} giờ ${m} phút` : `${m} phút`
+  if (h === 0) return `${m} phút`
+  return m === 0 ? `${h} giờ` : `${h} giờ ${m} phút`
 }
 
 /** 600 -> "10:00" (hold countdown) */

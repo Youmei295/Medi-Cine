@@ -3,7 +3,7 @@ info:
   title: MEDI-CINE TARGET HTTP API
   version: 0.1.0
   description: MEDI-CINE target API. UC17 and UC20 are optional. DECISIONS.md records team-approved policy and the
-    public Worker deployment evidence still required. See STATE_AND_EVENTS.md for WSS.
+    gateway acceptance evidence still required. See STATE_AND_EVENTS.md for WSS.
 servers:
 - url: https://api.example.invalid/api/v1
   description: Placeholder HTTPS origin. Deployment is pending.
@@ -5734,6 +5734,7 @@ paths:
                 - id: rom_demo_01
                   version: 1
                   operationalStatus: ACTIVE
+                  hasActiveShowtimes: false
                   seats:
                   - id: seat_a01
                     row: 1
@@ -5835,7 +5836,7 @@ paths:
       tags:
       - UC08
       summary: createRoom
-      description: 'PROPOSED TARGET. Unique room name; generate grid stable IDs; capacity rows*columns. Effects:
+      description: 'PROPOSED TARGET. Unique room name. Generate a DRAFT with stable seat IDs and rows*columns seats. Effects:
         Persist validated resource; audit; no historical rewrite. Each request requires Idempotency-Key. Reuse the
         same key for an exact retry. The operation-specific rules for domain duplicates still apply. See API_GUIDE.md.'
       security:
@@ -5848,7 +5849,7 @@ paths:
       x-ownership: NONE
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34
-      x-preconditions: Unique room name; generate grid stable IDs; capacity rows*columns.
+      x-preconditions: Unique room name. Generate a DRAFT with stable seat IDs and rows*columns seats.
       x-effects: Persist validated resource; audit; no historical rewrite.
       x-idempotency: REQUIRED
       parameters:
@@ -5883,7 +5884,8 @@ paths:
               example:
                 id: rom_demo_01
                 version: 1
-                operationalStatus: ACTIVE
+                operationalStatus: DRAFT
+                hasActiveShowtimes: false
                 seats:
                 - id: seat_a01
                   row: 1
@@ -6066,6 +6068,7 @@ paths:
                 id: rom_demo_01
                 version: 1
                 operationalStatus: ACTIVE
+                hasActiveShowtimes: false
                 seats:
                 - id: seat_a01
                   row: 1
@@ -6165,8 +6168,7 @@ paths:
       tags:
       - UC08
       summary: updateRoom
-      description: 'PROPOSED TARGET. expectedVersion; format/deactivation blocked with active shows/HELD/SOLD. Name
-        edit preserves IDs. Effects: Update room without rewriting historical capacity. Each request requires Idempotency-Key.
+      description: 'PROPOSED TARGET. Require expectedVersion. Allow DRAFT to ACTIVE and ACTIVE to or from MAINTENANCE. Lock format while ACTIVE. Block maintenance during occupancy. Effects: Update room without rewriting historical capacity. Each request requires Idempotency-Key.
         Reuse the same key for an exact retry. The operation-specific rules for domain duplicates still apply. See
         API_GUIDE.md.'
       security:
@@ -6179,8 +6181,7 @@ paths:
       x-ownership: NONE
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34
-      x-preconditions: expectedVersion; format/deactivation blocked with active shows/HELD/SOLD. Name edit preserves
-        IDs.
+      x-preconditions: Require expectedVersion. Allow DRAFT to ACTIVE and ACTIVE to or from MAINTENANCE. Lock format while ACTIVE. Block maintenance during occupancy.
       x-effects: Update room without rewriting historical capacity.
       x-idempotency: REQUIRED
       parameters:
@@ -6221,6 +6222,7 @@ paths:
                 id: rom_demo_01
                 version: 1
                 operationalStatus: ACTIVE
+                hasActiveShowtimes: false
                 seats:
                 - id: seat_a01
                   row: 1
@@ -6244,7 +6246,7 @@ paths:
                 $ref: '#/components/schemas/Id'
               description: Trace ID without personal data or secrets.
         '409':
-          description: VERSION_CONFLICT / ROOM_NAME_DUPLICATE / LAYOUT_IN_USE. The response never reports an unverified
+          description: VERSION_CONFLICT / ROOM_NAME_DUPLICATE / LAYOUT_IN_USE / ROOM_STATE_CONFLICT. The response never reports an unverified
             success.
           content:
             application/json:
@@ -6259,6 +6261,7 @@ paths:
           - VERSION_CONFLICT
           - ROOM_NAME_DUPLICATE
           - LAYOUT_IN_USE
+          - ROOM_STATE_CONFLICT
           - IDEMPOTENCY_IN_PROGRESS
           - IDEMPOTENCY_KEY_REUSED
           headers:
@@ -6389,7 +6392,7 @@ paths:
       tags:
       - UC09
       summary: listAdminShowtimes
-      description: 'PROPOSED TARGET. Admin sees inactive/drafts; all lists cursor order createdAt desc,id desc.
+      description: 'PROPOSED TARGET. Admin sees inactive/drafts; cursor order startsAt asc,id asc.
         Effects: Read-only. Domain state is unchanged by the read. GET may be retried. For mutations, follow the
         operation guards and version rules in API_GUIDE.md.'
       security:
@@ -6402,7 +6405,7 @@ paths:
       x-ownership: NONE
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §9.2-9.5; PDF pp35-37
-      x-preconditions: Admin sees inactive/drafts; all lists cursor order createdAt desc,id desc.
+      x-preconditions: Admin sees inactive/drafts; cursor order startsAt asc,id asc.
       x-effects: Read-only
       x-idempotency: DOMAIN_OR_READ
       parameters:
@@ -6442,6 +6445,14 @@ paths:
           type: string
           format: date
         description: date
+      - name: windowDays
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 8
+        description: Requires date. Return intervals overlapping these Vietnam calendar days, including overnight cleaning. Without windowDays, date filters start dates only.
       - name: format
         in: query
         required: false
@@ -6469,8 +6480,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ShowtimePage'
+                $ref: '#/components/schemas/AdminShowtimePage'
               example:
+                cleaningMinutes: 15
+                serverTime: '2026-11-21T11:00:00Z'
                 items:
                 - id: shw_demo_01
                   version: 1
@@ -6571,8 +6584,8 @@ paths:
       - UC09
       summary: createShowtime
       description: Future start, compatible active movie/room, pricing configured; occupied [start,end+cleaning),
-        same room serialized overlap check. Default cleaning time is 15 minutes when no override is configured.
-        Reject an invalid cleaning setting. Use approved classification and room-format configuration. Persist validated
+        same room serialized overlap check. Migration 010 sets cleaning time to 15 minutes.
+        Reject a missing or invalid cleaning setting. Use approved classification and room-format configuration. Persist validated
         resource; audit; no historical rewrite. Each request requires Idempotency-Key. Reuse it for exact retries.
       security:
       - sessionToken: []
@@ -6585,8 +6598,8 @@ paths:
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §9.2-9.5; PDF pp35-37
       x-preconditions: Future start, compatible active movie/room, pricing configured; occupied [start,end+cleaning),
-        same room serialized overlap check. Default cleaning time is 15 minutes when no override is configured.
-        Reject an invalid cleaning setting. Use approved classification and room-format configuration.
+        same room serialized overlap check. Migration 010 sets cleaning time to 15 minutes.
+        Reject a missing or invalid cleaning setting. Use approved classification and room-format configuration.
       x-effects: Persist validated resource; audit; no historical rewrite.
       x-idempotency: REQUIRED
       parameters:
@@ -6898,7 +6911,7 @@ paths:
         status may only be ACTIVE: DRAFT->ACTIVE validates references/format/future time/prices/overlap/layout;
         ACTIVE->ACTIVE no-op unless safe unreserved field edit. DRAFT demotion rejected422. Cancellation only cancelShowtime
         explicit warning. Serialize with hold/payment/admission/cancel using authoritative showtime/version fence.
-        Default cleaning time is 15 minutes when no override is configured. Reject an invalid cleaning setting.
+        Migration 010 sets cleaning time to 15 minutes. Reject a missing or invalid cleaning setting.
         Use approved classification and room-format configuration. Update safe schedule; no overlap; active inventory
         initialized idempotently. Each request requires Idempotency-Key. Reuse it for exact retries.'
       security:
@@ -6916,7 +6929,7 @@ paths:
         status may only be ACTIVE: DRAFT->ACTIVE validates references/format/future time/prices/overlap/layout;
         ACTIVE->ACTIVE no-op unless safe unreserved field edit. DRAFT demotion rejected422. Cancellation only cancelShowtime
         explicit warning. Serialize with hold/payment/admission/cancel using authoritative showtime/version fence.
-        Default cleaning time is 15 minutes when no override is configured. Reject an invalid cleaning setting.
+        Migration 010 sets cleaning time to 15 minutes. Reject a missing or invalid cleaning setting.
         Use approved classification and room-format configuration.'
       x-effects: Update safe schedule; no overlap; active inventory initialized idempotently.
       x-idempotency: REQUIRED
@@ -8452,8 +8465,7 @@ paths:
       - UC08
       summary: replaceRoomLayout
       description: 'PROPOSED TARGET. Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing
-        IDs retained for surviving seats. Active future showtime uses layout => block structural/type/status changes
-        until completed or unbooked shows cancelled. Effects: Version new room layout; no change past showtime capacity
+        IDs retained for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with at least one working seat left; while a showtime occupies the room, a seat that is HELD or SOLD for it cannot leave service. Effects: Version new room layout; no change past showtime capacity
         or booking snapshots. Each request requires Idempotency-Key. Reuse the same key for an exact retry. The
         operation-specific rules for domain duplicates still apply. See API_GUIDE.md.'
       security:
@@ -8467,9 +8479,8 @@ paths:
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §8.2-8.5; PDF pp32-34
       x-preconditions: Full layout replace, expectedVersion; unique seat IDs/coordinates/labels; existing IDs retained
-        for surviving seats. Active future showtime uses layout => block structural/type/status changes until completed
-        or unbooked shows cancelled.
-      x-effects: Version new room layout; no change past showtime capacity or booking snapshots.
+        for surviving seats. Design in DRAFT or MAINTENANCE. ACTIVE only permits seat service changes with at least one working seat left; while a showtime occupies the room, a seat that is HELD or SOLD for it cannot leave service.
+      x-effects: Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots.
       x-idempotency: REQUIRED
       parameters:
       - name: roomId
@@ -8508,7 +8519,7 @@ paths:
                 operationalStatus: ACTIVE
       responses:
         '200':
-          description: Version new room layout; no change past showtime capacity or booking snapshots.
+          description: Version new room layout; ACTIVE showtimes that have not started move to it and their seat maps resync; no change past showtime capacity or booking snapshots.
           content:
             application/json:
               schema:
@@ -8516,7 +8527,8 @@ paths:
               example:
                 id: rom_demo_01
                 version: 1
-                operationalStatus: ACTIVE
+                operationalStatus: DRAFT
+                hasActiveShowtimes: false
                 seats:
                 - id: seat_a01
                   row: 1
@@ -8558,7 +8570,7 @@ paths:
                 $ref: '#/components/schemas/Id'
               description: Trace ID without personal data or secrets.
         '409':
-          description: VERSION_CONFLICT / LAYOUT_IN_USE. The response never reports an unverified success.
+          description: VERSION_CONFLICT / LAYOUT_IN_USE / ROOM_STATE_CONFLICT. The response never reports an unverified success.
           content:
             application/json:
               schema:
@@ -8571,6 +8583,7 @@ paths:
           x-error-codes:
           - VERSION_CONFLICT
           - LAYOUT_IN_USE
+          - ROOM_STATE_CONFLICT
           - IDEMPOTENCY_IN_PROGRESS
           - IDEMPOTENCY_KEY_REUSED
           headers:
@@ -11319,9 +11332,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Length in minutes. Null only while it is not announced; a NOW_SHOWING movie or a movie with showtimes needs a value.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Optional director names in billing order.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Optional cast names in billing order.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
@@ -11384,6 +11414,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        releaseDate:
+          description: Calendar date of the movie release, or null when unknown.
+          type: [string, 'null']
+          format: date
         synopsis:
           description: A short plot summary returned by movie detail reads. Null when none is available.
           type: [string, 'null']
@@ -11417,9 +11451,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Length in minutes, or null for a movie whose length is not announced yet.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Director names in billing order, returned by movie detail reads. Empty when unknown.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Cast names in billing order, returned by movie detail reads. Empty when unknown.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
@@ -11511,9 +11562,26 @@ components:
           maxItems: 10
           uniqueItems: true
         durationMinutes:
-          type: integer
+          description: Omit to keep the current length. Null is rejected for a NOW_SHOWING movie or a movie with showtimes.
+          type: [integer, 'null']
           minimum: 1
           maximum: 600
+        directors:
+          description: Omit to keep the current names. Send an empty array to clear them.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 10
+        cast:
+          description: Omit to keep the current names. Send an empty array to clear them.
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 120
+          maxItems: 30
         supportedFormats:
           type: array
           items:
@@ -11636,8 +11704,12 @@ components:
         operationalStatus:
           type: string
           enum:
+          - DRAFT
           - ACTIVE
-          - INACTIVE
+          - MAINTENANCE
+        hasActiveShowtimes:
+          type: boolean
+          description: True while an active session including cleanup occupies the room now or in the future.
         seats:
           type: array
           items:
@@ -11667,6 +11739,7 @@ components:
       - version
       - operationalStatus
       - seats
+      - hasActiveShowtimes
       - name
       - format
       - rows
@@ -11692,8 +11765,9 @@ components:
         operationalStatus:
           type: string
           enum:
+          - DRAFT
           - ACTIVE
-          - INACTIVE
+          - MAINTENANCE
       required:
       - expectedVersion
       minProperties: 2
@@ -11814,6 +11888,11 @@ components:
           - ACTIVE
           - CANCELLED
           - COMPLETED
+        availableSeats:
+          type: integer
+          minimum: 0
+          description: Seats a customer could hold when the server answered. Included by the public listShowtimes and
+            getShowtime only. Display hint; getSeatMap and createHold remain authoritative.
       required:
       - id
       - version
@@ -13434,6 +13513,37 @@ components:
       required:
       - items
       - nextCursor
+    AdminShowtimePage:
+      type: object
+      additionalProperties: false
+      properties:
+        serverTime:
+          type: string
+          format: date-time
+        cleaningMinutes:
+          description: Current cleaning setting for new or edited screenings. Null if invalid or missing.
+          anyOf:
+          - type: integer
+            minimum: 0
+            maximum: 180
+          - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Showtime'
+          minItems: 0
+          maxItems: 100
+        nextCursor:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 512
+          - type: 'null'
+      required:
+      - items
+      - nextCursor
+      - cleaningMinutes
+      - serverTime
     StaffShowtimePage:
       allOf:
       - $ref: '#/components/schemas/ShowtimePage'
