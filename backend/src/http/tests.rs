@@ -94,15 +94,14 @@ async fn session_lifecycle_and_authorization(pool: PgPool) {
         .timestamp();
     let clock = Arc::new(AtomicI64::new(t0));
     let app = crate::http::build(
-        AppState {
-            pool: pool.clone(),
-            session_ttl: Duration::hours(8),
-            now: Arc::new({
+        AppState::new_with_clock(
+            pool.clone(),
+            Duration::hours(8),
+            Arc::new({
                 let clock = clock.clone();
                 move || DateTime::from_timestamp(clock.load(Ordering::SeqCst), 123456789).unwrap()
             }),
-            login_limits: Arc::default(),
-        },
+        ),
         Router::new().route("/test/{name}", get(check_policy)),
     );
     for (method, path) in [

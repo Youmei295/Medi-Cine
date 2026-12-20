@@ -323,6 +323,7 @@ UCS §§20.1-20.6, PDF pp65-67. Actor: Customer (public reads where allowed).
 | `getSeatMap` | UC02 | pa/pa3/Use_Case_Specification_v1.1.pdf §2.2-2.5; PDF pp13-15 | SC-U01-B03, SC-U02-B01, SC-U17-B03, SC-U02-A02, SC-U02-A03 |
 | `registerCustomer` | UC06 | pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28 | SC-U06-B01, SC-U06-A01, SC-U06-A02 |
 | `login` | UC06 | pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28 | SC-U06-B02, SC-U02-A01, SC-U06-A01, SC-U06-A03, SC-U11-A04, SC-U14-A04, SC-U16-A04, SC-U20-A04 |
+| `refreshSession` | UC06 | pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28 | SC-U06-B02, SC-U06-B05 |
 | `getSession` | UC06 | pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28 | SC-U06-B02 |
 | `logout` | UC06 | pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28 | SC-U06-B05 |
 | `getProfile` | UC06 | pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28 | SC-U06-B03 |

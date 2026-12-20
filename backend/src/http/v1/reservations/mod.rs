@@ -19,14 +19,9 @@ use crate::{
 };
 
 pub(crate) fn router() -> Router<AppState> {
-    Router::new()
-        .route("/showtimes/{id}/seats", get(hold::seat_map))
+    let small = Router::new()
         .route("/seat-holds", post(hold::create))
         .route("/seat-holds/{id}", get(hold::read).delete(hold::release))
-        .route("/seat-holds/{id}/quotes", post(booking::quote))
-        .route("/bookings", post(booking::create))
-        .route("/me/bookings", get(booking::list))
-        .route("/bookings/{id}", get(booking::read))
         .route("/bookings/{id}/payments", post(payment::initiate))
         .route("/payments/{id}", get(payment::read))
         .route("/admin/payments/{id}", get(payment::read_admin))
@@ -34,6 +29,17 @@ pub(crate) fn router() -> Router<AppState> {
             "/integrations/payments/gateway/webhook",
             post(payment::webhook),
         )
+        .layer(axum::extract::DefaultBodyLimit::max(16 * 1024));
+
+    let medium = Router::new()
+        .route("/showtimes/{id}/seats", get(hold::seat_map))
+        .route("/seat-holds/{id}/quotes", post(booking::quote))
+        .route("/bookings", post(booking::create))
+        .route("/me/bookings", get(booking::list))
+        .route("/bookings/{id}", get(booking::read))
+        .layer(axum::extract::DefaultBodyLimit::max(32 * 1024));
+
+    Router::new().merge(small).merge(medium)
 }
 
 fn database_error(_: sqlx::Error) -> ApiError {

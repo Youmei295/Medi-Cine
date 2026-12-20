@@ -1,0 +1,19 @@
+title = "MEDI-CINE Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist documented dev/test placeholders and synthetic fixtures only."
+paths = [
+  '''^\.env\.example$''',
+  '''^sql/dev/001_dev_accounts\.sql$''',
+  '''^backend/tests/fixtures/.*''',
+  '''^backend/src/http/fixtures/.*''',
+  '''^docs/.*''',
+]
+regexes = [
+  '''\$argon2id\$v=19\$m=19456,t=2,p=1\$MDEyMzQ1Njc4OWFiY2RlZg\$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA''',
+  '''medi_cine_dev_password''',
+  '''gsk_test''',
+]

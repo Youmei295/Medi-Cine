@@ -3,11 +3,30 @@ import type { ApiError } from '../types/api'
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') || '/api/v1'
 
 type TokenGetter = () => string | null
+type RefreshHandler = () => Promise<string | null>
+
 let getAccessToken: TokenGetter = () => null
+let refreshAccessToken: RefreshHandler | null = null
+let inflightRefresh: Promise<string | null> | null = null
 
 /** Registered once by SessionProvider so ApiClient attaches Bearer tokens from memory (ADR-01). */
 export function setAccessTokenProvider(getter: TokenGetter) {
   getAccessToken = getter
+}
+
+/** Registered once by SessionProvider to silently rotate an expired access token via HttpOnly cookie. */
+export function setUnauthorizedRefreshHandler(handler: RefreshHandler | null) {
+  refreshAccessToken = handler
+}
+
+async function runSingleFlightRefresh(): Promise<string | null> {
+  if (!refreshAccessToken) return null
+  if (!inflightRefresh) {
+    inflightRefresh = refreshAccessToken().finally(() => {
+      inflightRefresh = null
+    })
+  }
+  return inflightRefresh
 }
 
 export class ApiHttpError extends Error {
@@ -42,6 +61,10 @@ export interface RequestOptions {
   idempotencyKey?: string
   /** Explicit token override (e.g. session check right after login). */
   token?: string | null
+  /** Additional request headers (e.g. CSRF marker header on cookie-authenticated endpoints). */
+  headers?: Record<string, string>
+  /** Disables automatic single-flight token refresh on 401. */
+  skipAuthRefresh?: boolean
   signal?: AbortSignal
 }
 
@@ -61,6 +84,11 @@ function buildHeaders(options: RequestOptions, includeJsonContentType: boolean):
   const headers = new Headers()
   headers.set('Accept', 'application/json')
   if (includeJsonContentType) headers.set('Content-Type', 'application/json')
+  if (options.headers) {
+    for (const [k, v] of Object.entries(options.headers)) {
+      headers.set(k, v)
+    }
+  }
   const token = options.token !== undefined ? options.token : getAccessToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey)
@@ -105,20 +133,55 @@ function networkError(): ApiHttpError {
   }, null, true)
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const method = options.method ?? 'GET'
-  const hasBody = options.body !== undefined
+function canAttemptRefresh(path: string, options: RequestOptions): boolean {
+  if (options.skipAuthRefresh) return false
+  if (path.startsWith('/auth/sessions')) return false
+  if (options.token === null) return false
+  return refreshAccessToken !== null
+}
+
+async function fetchWithRefresh(
+  url: string,
+  path: string,
+  init: (options: RequestOptions) => RequestInit,
+  options: RequestOptions,
+): Promise<Response> {
   let res: Response
   try {
-    res = await fetch(buildUrl(path, options.query), {
-      method,
-      headers: buildHeaders(options, hasBody),
-      body: hasBody ? JSON.stringify(options.body) : undefined,
-      signal: options.signal,
-    })
+    res = await fetch(url, init(options))
   } catch {
     throw networkError()
   }
+
+  if (res.status === 401 && canAttemptRefresh(path, options)) {
+    const nextToken = await runSingleFlightRefresh()
+    if (nextToken) {
+      try {
+        res = await fetch(url, init({ ...options, token: nextToken, skipAuthRefresh: true }))
+      } catch {
+        throw networkError()
+      }
+    }
+  }
+
+  return res
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET'
+  const hasBody = options.body !== undefined
+  const res = await fetchWithRefresh(
+    buildUrl(path, options.query),
+    path,
+    (opts) => ({
+      method,
+      credentials: 'same-origin',
+      headers: buildHeaders(opts, hasBody),
+      body: hasBody ? JSON.stringify(opts.body) : undefined,
+      signal: opts.signal,
+    }),
+    options,
+  )
 
   if (!res.ok) throw await parseErrorResponse(res)
   if (res.status === 204) return undefined as T
@@ -132,17 +195,18 @@ export async function apiRequestWithMeta<T>(
 ): Promise<{ status: number; data: T; retryAfterSeconds: number | null; requestId: string | null }> {
   const method = options.method ?? 'GET'
   const hasBody = options.body !== undefined
-  let res: Response
-  try {
-    res = await fetch(buildUrl(path, options.query), {
+  const res = await fetchWithRefresh(
+    buildUrl(path, options.query),
+    path,
+    (opts) => ({
       method,
-      headers: buildHeaders(options, hasBody),
-      body: hasBody ? JSON.stringify(options.body) : undefined,
-      signal: options.signal,
-    })
-  } catch {
-    throw networkError()
-  }
+      credentials: 'same-origin',
+      headers: buildHeaders(opts, hasBody),
+      body: hasBody ? JSON.stringify(opts.body) : undefined,
+      signal: opts.signal,
+    }),
+    options,
+  )
 
   if (!res.ok) throw await parseErrorResponse(res)
   const retryHeader = res.headers.get('Retry-After')
@@ -158,14 +222,17 @@ export async function apiRequestWithMeta<T>(
 
 /** Fetches binary responses (QR PNG, PDF e-ticket) with Bearer auth attached. */
 export async function apiBlob(path: string, accept: string, signal?: AbortSignal): Promise<Blob> {
-  const headers = buildHeaders({ signal }, false)
-  headers.set('Accept', accept)
-  let res: Response
-  try {
-    res = await fetch(buildUrl(path), { method: 'GET', headers, signal })
-  } catch {
-    throw networkError()
-  }
+  const options: RequestOptions = { signal }
+  const res = await fetchWithRefresh(
+    buildUrl(path),
+    path,
+    (opts) => {
+      const headers = buildHeaders(opts, false)
+      headers.set('Accept', accept)
+      return { method: 'GET', credentials: 'same-origin', headers, signal: opts.signal }
+    },
+    options,
+  )
   if (!res.ok) throw await parseErrorResponse(res)
   return await res.blob()
 }

@@ -43,6 +43,7 @@ pub struct SessionInfo {
 #[derive(FromRow)]
 struct Identity {
     user_id: i64,
+    family_id: Option<uuid::Uuid>,
     permissions: Vec<String>,
     #[sqlx(flatten)]
     session: SessionInfo,
@@ -86,7 +87,7 @@ impl FromRequestParts<AppState> for Actor {
         }
         let digest = digest(token);
         let identity = sqlx::query_as::<_, Identity>(
-            "SELECT u.id AS user_id, u.public_id::text AS id, u.full_name AS display_name,
+            "SELECT u.id AS user_id, s.family_id, u.public_id::text AS id, u.full_name AS display_name,
                     u.email, u.role, true AS active, s.expires_at,
                     ARRAY(SELECT permission FROM user_permissions WHERE user_id = u.id) AS permissions
              FROM sessions s JOIN users u ON u.id = s.user_id
@@ -111,6 +112,9 @@ impl FromRequestParts<AppState> for Actor {
 impl Actor {
     pub(crate) fn user_id(&self) -> i64 {
         self.identity.user_id
+    }
+    pub(crate) fn family_id(&self) -> Option<uuid::Uuid> {
+        self.identity.family_id
     }
     pub fn user(&self) -> &User {
         &self.identity.session.user

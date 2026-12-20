@@ -36,11 +36,14 @@ export async function signedResponse(secret, payment, command, refund = null) {
   body.signature = await sign(secret, ordered(body, fields));
   return body;
 }
-export async function webhook(secret, payment, statusCode) {
+export async function webhook(secret, payment, statusCode, options = {}) {
   const body = { accountId: payment.accountId, providerRef: payment.providerRef,
     amount: Number(payment.amount), transactionId: payment.transactionId,
     responseCode: statusCode === "00" ? "00" : "24", statusCode,
-    paidAt: payment.paidAt ?? "" };
+    paidAt: payment.paidAt ?? "",
+    eventId: options.eventId ?? crypto.randomUUID(),
+    sentAt: options.sentAt ?? new Date().toISOString() };
+  if (options.keyId) body.keyId = options.keyId;
   body.signature = await sign(secret, canonical(body));
   return body;
 }

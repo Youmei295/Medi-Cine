@@ -50,6 +50,7 @@ Use the operation IDs below to find request and response examples in [OpenAPI](o
 | `getSeatMap` | `GET /showtimes/{showtimeId}/seats` | UC02 | PUBLIC | PROPOSED |
 | `registerCustomer` | `POST /auth/registrations` | UC06 | PUBLIC | PROPOSED |
 | `login` | `POST /auth/sessions` | UC06 | PUBLIC | PROPOSED |
+| `refreshSession` | `POST /auth/sessions/refresh` | UC06 | PUBLIC | PROPOSED |
 | `getSession` | `GET /auth/session` | UC06 | CUSTOMER, STAFF, ADMIN | PROPOSED |
 | `logout` | `DELETE /auth/session` | UC06 | CUSTOMER, STAFF, ADMIN | PROPOSED |
 | `getProfile` | `GET /me/profile` | UC06 | CUSTOMER | PROPOSED |

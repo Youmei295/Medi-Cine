@@ -138,7 +138,7 @@ async fn credentials(
     actor: Actor,
     headers: HeaderMap,
     Input(body): Input,
-) -> Result<Reply> {
+) -> Result<(HeaderMap, Reply)> {
     actor
         .authorize(Policy::Customer, "updateCredentials", "self")
         .await?;
@@ -154,19 +154,32 @@ async fn credentials(
     )
     .await?;
     if let Some(r) = cmd.take_replay()? {
-        return Ok(r);
+        let mut resp_headers = HeaderMap::new();
+        resp_headers.insert(
+            axum::http::header::SET_COOKIE,
+            super::clear_refresh_cookie(state.cookie_secure),
+        );
+        return Ok((resp_headers, r));
     }
     let result=async {
+        let now = (state.now)();
         let row=sqlx::query("SELECT password_hash FROM users WHERE id=$1 AND status='ACTIVE' FOR UPDATE").bind(actor.user_id()).fetch_one(&mut *cmd.tx).await?;
         // Recheck after obtaining the account lock: a prior password change may have revoked this actor.
-        let live:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>$2)").bind(&actor.digest).bind((state.now)()).fetch_one(&mut *cmd.tx).await?;
+        let live:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>$2)").bind(&actor.digest).bind(now).fetch_one(&mut *cmd.tx).await?;
         if !live {return Err(crate::http::error::ApiError::AUTH.into());}
         if !verify(body["currentPassword"].as_str().unwrap().into(),row.get("password_hash"),&state).await? {return Err(crate::http::error::ApiError::CREDENTIALS.into());}
         let hash=hash_password(body["newPassword"].as_str().unwrap().into(),&state).await?;
         sqlx::query("UPDATE users SET password_hash=$1 WHERE id=$2").bind(hash).bind(actor.user_id()).execute(&mut *cmd.tx).await?;
-        sqlx::query("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL").bind((state.now)()).bind(actor.user_id()).execute(&mut *cmd.tx).await?;
-        audit(&mut cmd.tx,actor.user_id(),"USER",actor.user_id(),"updateCredentials",&json!({"sessionsRevoked":true})).await?;
+        sqlx::query("UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL").bind(now).bind(actor.user_id()).execute(&mut *cmd.tx).await?;
+        sqlx::query("UPDATE refresh_tokens SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL").bind(now).bind(actor.user_id()).execute(&mut *cmd.tx).await?;
+        audit(&mut cmd.tx,actor.user_id(),"USER",actor.user_id(),"updateCredentials",&json!({"sessionsRevoked":true,"refreshTokensRevoked":true})).await?;
         Ok(Reply::new(204,Value::Null))
     }.await;
-    cmd.finish(result).await
+    let reply = cmd.finish(result).await?;
+    let mut resp_headers = HeaderMap::new();
+    resp_headers.insert(
+        axum::http::header::SET_COOKIE,
+        super::clear_refresh_cookie(state.cookie_secure),
+    );
+    Ok((resp_headers, reply))
 }

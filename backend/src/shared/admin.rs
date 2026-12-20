@@ -18,10 +18,10 @@ impl<S: Send + Sync> axum::extract::FromRequest<S> for Input {
     async fn from_request(req: axum::extract::Request, state: &S) -> Result<Self> {
         match Json::<Value>::from_request(req, state).await {
             Ok(Json(value)) => Ok(Self(value)),
-            Err(e) if e.status() == StatusCode::PAYLOAD_TOO_LARGE => Err(ApiError::unprocessable(
-                "LIMIT_EXCEEDED",
-                "Request body too large",
-                vec![],
+            Err(e) if e.status() == StatusCode::PAYLOAD_TOO_LARGE => Err(ApiError::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "PAYLOAD_TOO_LARGE",
+                "Request body exceeds the maximum allowed size",
             )),
             Err(_) => Err(ApiError::bad_request(
                 "MALFORMED_REQUEST",
@@ -129,9 +129,14 @@ fn check(s: &Value, v: &Value, all: &Value, field: &str) -> Result<()> {
                     return Err(invalid(field));
                 }
                 Some("uri")
-                    if !text
-                        .parse::<axum::http::Uri>()
-                        .is_ok_and(|u| u.scheme_str() == Some("https") && u.host().is_some()) =>
+                    if text.len() > 2048
+                        || text.chars().any(char::is_control)
+                        || !url::Url::parse(text).is_ok_and(|u| {
+                            u.scheme() == "https"
+                                && u.host().is_some()
+                                && u.username().is_empty()
+                                && u.password().is_none()
+                        }) =>
                 {
                     return Err(invalid(field));
                 }

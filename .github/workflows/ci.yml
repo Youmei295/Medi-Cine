@@ -147,3 +147,48 @@ jobs:
 
       - name: Run unit & PostgreSQL integration tests
         run: cargo test --locked
+
+  security-audit:
+    name: Dependency & Secret Security Audits
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Audit frontend npm dependencies (high+)
+        working-directory: src/frontend
+        run: npm audit --audit-level=high
+
+      - name: Test and audit mock payment gateway
+        working-directory: mock-payment-gateway
+        run: |
+          npm ci --prefer-offline
+          npm test
+          npm audit --audit-level=high
+
+      - name: RustSec cargo-audit
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          working-directory: backend
+
+      - name: cargo-deny advisories, licenses, bans
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: backend/Cargo.toml
+          arguments: --config backend/deny.toml
+          command: check advisories licenses bans
+
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml

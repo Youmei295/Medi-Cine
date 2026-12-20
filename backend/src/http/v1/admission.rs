@@ -1031,10 +1031,13 @@ async fn list_admission_showtimes(
 }
 
 async fn lookup_ticket(
-    StaffActor(_actor): StaffActor,
+    StaffActor(actor): StaffActor,
     State(state): State<AppState>,
     StrictJson(input): StrictJson<TicketLookupInput>,
 ) -> Result<Json<TicketLookupDto>, ApiError> {
+    state
+        .rate_limiters
+        .check_ticket_lookup(actor.user_id, state.clock.now())?;
     if !is_valid_opaque_id(&input.ticket_identifier) {
         return Err(ApiError::validation_error(
             "ticketIdentifier has an invalid format",
@@ -1061,10 +1064,13 @@ async fn lookup_ticket(
 }
 
 async fn preview_admission(
-    StaffActor(_actor): StaffActor,
+    StaffActor(actor): StaffActor,
     State(state): State<AppState>,
     StrictJson(input): StrictJson<AdmissionInput>,
 ) -> Result<Json<AdmissionPreviewDto>, ApiError> {
+    state
+        .rate_limiters
+        .check_ticket_lookup(actor.user_id, state.clock.now())?;
     validate_admission_fields(&input.showtime_id, &input.ticket_identifier)?;
 
     let ctx = state

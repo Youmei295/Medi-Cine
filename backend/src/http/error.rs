@@ -57,6 +57,7 @@ pub(super) async fn correlate(mut req: Request, next: Next) -> Response {
             .unwrap_or(match status {
                 StatusCode::NOT_FOUND => "RESOURCE_NOT_FOUND",
                 StatusCode::METHOD_NOT_ALLOWED => "METHOD_NOT_ALLOWED",
+                StatusCode::PAYLOAD_TOO_LARGE => "PAYLOAD_TOO_LARGE",
                 StatusCode::SERVICE_UNAVAILABLE => "SERVICE_UNAVAILABLE",
                 _ => "INTERNAL_ERROR",
             });

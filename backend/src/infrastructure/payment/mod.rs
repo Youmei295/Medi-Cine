@@ -1,10 +1,16 @@
-use std::{collections::BTreeMap, env, net::IpAddr};
+use std::{collections::BTreeMap, env, net::IpAddr, sync::Arc};
 
 use chrono::{DateTime, FixedOffset, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
+use tokio::sync::Semaphore;
 use url::Url;
 use uuid::Uuid;
+
+use crate::shared::redact::Redacted;
+
+const MAX_CONCURRENT_GATEWAY_REQUESTS: usize = 16;
+const DEFAULT_KEY_ID: &str = "default";
 
 const TRANSACTION_RESPONSE_FIELDS: [&str; 13] = [
     "responseId",
@@ -22,21 +28,84 @@ const TRANSACTION_RESPONSE_FIELDS: [&str; 13] = [
     "orderInfo",
 ];
 
+fn build_gateway_client() -> Result<reqwest::Client, &'static str> {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(5))
+        .timeout(std::time::Duration::from_secs(15))
+        .pool_max_idle_per_host(8)
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .build()
+        .map_err(|_| "Mock gateway client unavailable")
+}
+
+fn parse_key_ring(raw: &str) -> Option<(String, BTreeMap<String, Redacted<String>>)> {
+    let mut keys = BTreeMap::new();
+    let mut active = None;
+    for entry in raw.split(',') {
+        let trimmed = entry.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let (kid, secret) = trimmed.split_once(':')?;
+        let kid = kid.trim();
+        let secret = secret.trim();
+        if kid.is_empty()
+            || kid.len() > 64
+            || !kid
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            || secret.is_empty()
+        {
+            return None;
+        }
+        if active.is_none() {
+            active = Some(kid.to_owned());
+        }
+        keys.insert(kid.to_owned(), Redacted::new(secret.to_owned()));
+    }
+    Some((active?, keys))
+}
+
 #[derive(Clone)]
 pub struct PaymentProvider {
     merchant: String,
-    secret: String,
+    active_key_id: String,
+    secrets: BTreeMap<String, Redacted<String>>,
+    client: reqwest::Client,
+    concurrency: Arc<Semaphore>,
     remote: Option<(Url, Url, Url)>,
 }
 
 impl PaymentProvider {
     pub fn from_env() -> Option<Self> {
-        let secret = env::var("MOCK_GATEWAY_WEBHOOK_SECRET").ok()?;
+        let (active_key_id, secrets) = if let Ok(raw) = env::var("MOCK_GATEWAY_WEBHOOK_SECRETS") {
+            if !raw.trim().is_empty() {
+                parse_key_ring(&raw)?
+            } else {
+                let secret = env::var("MOCK_GATEWAY_WEBHOOK_SECRET").ok()?;
+                if secret.trim().is_empty() {
+                    return None;
+                }
+                (
+                    DEFAULT_KEY_ID.to_owned(),
+                    BTreeMap::from([(DEFAULT_KEY_ID.to_owned(), Redacted::new(secret))]),
+                )
+            }
+        } else {
+            let secret = env::var("MOCK_GATEWAY_WEBHOOK_SECRET").ok()?;
+            if secret.trim().is_empty() {
+                return None;
+            }
+            (
+                DEFAULT_KEY_ID.to_owned(),
+                BTreeMap::from([(DEFAULT_KEY_ID.to_owned(), Redacted::new(secret))]),
+            )
+        };
         let base = Url::parse(&env::var("MOCK_GATEWAY_BASE_URL").ok()?).ok()?;
         let local = base.scheme() == "http"
             && matches!(base.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-        if secret.trim().is_empty()
-            || !(base.scheme() == "https" || local)
+        if !(base.scheme() == "https" || local)
             || base.host().is_none()
             || !base.username().is_empty()
             || base.password().is_some()
@@ -46,9 +115,13 @@ impl PaymentProvider {
         {
             return None;
         }
+        let client = build_gateway_client().ok()?;
         Some(Self {
             merchant: "medi-cine".to_owned(),
-            secret,
+            active_key_id,
+            secrets,
+            client,
+            concurrency: Arc::new(Semaphore::new(MAX_CONCURRENT_GATEWAY_REQUESTS)),
             remote: Some((base.join("checkout").ok()?, base.clone(), base)),
         })
     }
@@ -57,7 +130,31 @@ impl PaymentProvider {
     pub fn simulation(merchant: impl Into<String>, secret: impl Into<String>) -> Self {
         Self {
             merchant: merchant.into(),
-            secret: secret.into(),
+            active_key_id: DEFAULT_KEY_ID.to_owned(),
+            secrets: BTreeMap::from([(DEFAULT_KEY_ID.to_owned(), Redacted::new(secret.into()))]),
+            client: build_gateway_client().expect("reqwest client builds"),
+            concurrency: Arc::new(Semaphore::new(MAX_CONCURRENT_GATEWAY_REQUESTS)),
+            remote: None,
+        }
+    }
+
+    /// Isolated integration tests can inject a key ring for webhook key rotation checks.
+    pub fn with_key_ring(
+        merchant: impl Into<String>,
+        active_key_id: impl Into<String>,
+        keys: impl IntoIterator<Item = (String, String)>,
+    ) -> Self {
+        let active_key_id = active_key_id.into();
+        let secrets = keys
+            .into_iter()
+            .map(|(k, v)| (k, Redacted::new(v)))
+            .collect();
+        Self {
+            merchant: merchant.into(),
+            active_key_id,
+            secrets,
+            client: build_gateway_client().expect("reqwest client builds"),
+            concurrency: Arc::new(Semaphore::new(MAX_CONCURRENT_GATEWAY_REQUESTS)),
             remote: None,
         }
     }
@@ -66,7 +163,13 @@ impl PaymentProvider {
     pub(crate) fn local_gateway_fixture(merchant: &str, secret: &str, endpoint: Url) -> Self {
         Self {
             merchant: merchant.to_owned(),
-            secret: secret.to_owned(),
+            active_key_id: DEFAULT_KEY_ID.to_owned(),
+            secrets: BTreeMap::from([(
+                DEFAULT_KEY_ID.to_owned(),
+                Redacted::new(secret.to_owned()),
+            )]),
+            client: build_gateway_client().expect("reqwest client builds"),
+            concurrency: Arc::new(Semaphore::new(MAX_CONCURRENT_GATEWAY_REQUESTS)),
             remote: Some((endpoint.clone(), endpoint.clone(), endpoint)),
         }
     }
@@ -83,11 +186,44 @@ impl PaymentProvider {
         &self.merchant
     }
 
-    fn mac(&self, data: &str) -> Hmac<Sha256> {
-        let mut mac = Hmac::<Sha256>::new_from_slice(self.secret.as_bytes())
-            .expect("HMAC accepts any key length");
+    fn mac_with_secret(secret: &str, data: &str) -> Hmac<Sha256> {
+        let mut mac =
+            Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
         mac.update(data.as_bytes());
         mac
+    }
+
+    fn mac(&self, data: &str) -> Hmac<Sha256> {
+        let secret = self
+            .secrets
+            .get(&self.active_key_id)
+            .or_else(|| self.secrets.values().next())
+            .expect("payment provider has at least one configured secret");
+        Self::mac_with_secret(secret.expose(), data)
+    }
+
+    fn verify_with_key_id(
+        &self,
+        canonical: &str,
+        signature: &[u8],
+        key_id: Option<&str>,
+    ) -> Result<(), &'static str> {
+        if let Some(kid) = key_id {
+            let secret = self.secrets.get(kid).ok_or("97")?;
+            return Self::mac_with_secret(secret.expose(), canonical)
+                .verify_slice(signature)
+                .map_err(|_| "97");
+        }
+        // Without keyId, accept active or any retained previous secret during rotation window.
+        for secret in self.secrets.values() {
+            if Self::mac_with_secret(secret.expose(), canonical)
+                .verify_slice(signature)
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        Err("97")
     }
 
     async fn initiate(
@@ -100,14 +236,11 @@ impl PaymentProvider {
     ) -> Option<String> {
         let url = self.checkout(reference, amount, created, expires, ip)?;
         if let Some((_, _, endpoint)) = &self.remote {
+            let _permit = self.concurrency.try_acquire().ok()?;
             let checkout = Url::parse(&url).ok()?;
             let fields: BTreeMap<String, String> = checkout.query_pairs().into_owned().collect();
-            let response = reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(15))
-                .redirect(reqwest::redirect::Policy::none())
-                .retry(reqwest::retry::never())
-                .build()
-                .ok()?
+            let response = self
+                .client
                 .post(endpoint.join("payments").ok()?)
                 .json(&fields)
                 .send()
@@ -165,13 +298,42 @@ impl PaymentProvider {
             .and_then(|sig| hex::decode(sig).ok())
             .ok_or("97")?;
 
+        let key_id = fields.get("keyId").cloned();
+        if let Some(kid) = key_id.as_deref()
+            && (kid.is_empty()
+                || kid.len() > 64
+                || !kid
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+        {
+            return Err("97");
+        }
+
         let canonical = canonical_query(&fields);
-        self.mac(&canonical)
-            .verify_slice(&signature)
-            .map_err(|_| "97")?;
+        self.verify_with_key_id(&canonical, &signature, key_id.as_deref())?;
         if fields.get("accountId") != Some(&self.merchant) {
             return Err("97");
         }
+        let provider_event_id = match fields.get("eventId") {
+            Some(eid) => {
+                if eid.is_empty()
+                    || eid.len() > 128
+                    || !eid.bytes().all(|b| (0x21..=0x7e).contains(&b))
+                {
+                    return Err("99");
+                }
+                Some(eid.clone())
+            }
+            None => None,
+        };
+        let sent_at = match fields.get("sentAt") {
+            Some(raw_ts) => Some(
+                DateTime::parse_from_rfc3339(raw_ts)
+                    .map(|dt| dt.with_timezone(&Utc))
+                    .map_err(|_| "99")?,
+            ),
+            None => None,
+        };
         let reference = fields
             .get("providerRef")
             .filter(|value| !value.is_empty() && value.len() <= 255)
@@ -205,6 +367,9 @@ impl PaymentProvider {
             transaction,
             outcome,
             fingerprint: hex::encode(Sha256::digest(canonical)),
+            provider_event_id,
+            key_id,
+            sent_at,
             raw_body: query.to_owned(),
             fields,
         })
@@ -269,39 +434,51 @@ impl PaymentProvider {
             body.insert(name.to_owned(), value.into());
         }
         body.insert("signature".to_owned(), signature.into());
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(15))
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-            .build()
-            .map_err(|_| "Mock gateway client unavailable")?;
-        let command = body["command"].as_str().unwrap_or_default();
-        let request = if command == "query-status" {
-            let reference = body["providerRef"]
-                .as_str()
-                .ok_or("Missing provider reference")?;
-            let mut url = endpoint
-                .join("payments/")
-                .map_err(|_| "Invalid gateway URL")?;
-            url.path_segments_mut()
-                .map_err(|_| "Invalid gateway URL")?
-                .pop_if_empty()
-                .push(reference);
-            client.get(url).query(&body)
-        } else {
-            client
-                .post(
-                    endpoint
-                        .join("refunds")
-                        .map_err(|_| "Invalid gateway URL")?,
-                )
-                .json(&body)
-        };
-        let mut response = request
-            .header("Accept", "application/json")
-            .send()
-            .await
-            .map_err(|_| "Mock gateway endpoint unavailable")?;
+        let _permit = self
+            .concurrency
+            .try_acquire()
+            .map_err(|_| "Mock gateway concurrency limit reached")?;
+        let command = body["command"].as_str().unwrap_or_default().to_owned();
+        let allow_retry = command == "query-status";
+        let max_attempts = if allow_retry { 2 } else { 1 };
+        let mut last_err = "Mock gateway endpoint unavailable";
+        let mut response_opt = None;
+        for attempt in 0..max_attempts {
+            let request = if command == "query-status" {
+                let reference = body["providerRef"]
+                    .as_str()
+                    .ok_or("Missing provider reference")?;
+                let mut url = endpoint
+                    .join("payments/")
+                    .map_err(|_| "Invalid gateway URL")?;
+                url.path_segments_mut()
+                    .map_err(|_| "Invalid gateway URL")?
+                    .pop_if_empty()
+                    .push(reference);
+                self.client.get(url).query(&body)
+            } else {
+                self.client
+                    .post(
+                        endpoint
+                            .join("refunds")
+                            .map_err(|_| "Invalid gateway URL")?,
+                    )
+                    .json(&body)
+            };
+            match request.header("Accept", "application/json").send().await {
+                Ok(resp) => {
+                    response_opt = Some(resp);
+                    break;
+                }
+                Err(_) if attempt + 1 < max_attempts => {
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+                Err(_) => {
+                    last_err = "Mock gateway endpoint unavailable";
+                }
+            }
+        }
+        let mut response = response_opt.ok_or(last_err)?;
         if !response.status().is_success() {
             return Err("MOCK_GATEWAY transaction endpoint rejected the request");
         }
@@ -407,6 +584,9 @@ impl PaymentProvider {
             transaction,
             outcome,
             fingerprint,
+            provider_event_id: None,
+            key_id: None,
+            sent_at: None,
             raw_body: raw.to_owned(),
             fields,
         }))
@@ -650,6 +830,9 @@ impl<'de> serde::Deserialize<'de> for UniqueFields {
                         "statusCode",
                         "transactionId",
                         "paidAt",
+                        "eventId",
+                        "sentAt",
+                        "keyId",
                         "signature",
                     ]
                     .contains(&key.as_str())
@@ -732,6 +915,9 @@ pub struct ProviderResult {
     pub transaction: String,
     pub outcome: &'static str,
     pub fingerprint: String,
+    pub provider_event_id: Option<String>,
+    pub key_id: Option<String>,
+    pub sent_at: Option<DateTime<Utc>>,
     pub raw_body: String,
     pub fields: BTreeMap<String, String>,
 }

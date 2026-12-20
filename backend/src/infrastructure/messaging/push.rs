@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
+use tokio::sync::Semaphore;
+
+const MAX_CONCURRENT_PUSH_REQUESTS: usize = 16;
 
 use aes_gcm::{Aes128Gcm, KeyInit, Nonce, aead::Aead};
 use base64::{
@@ -56,6 +59,7 @@ pub trait PushTransport: Send + Sync {
 pub struct HttpPushProvider {
     client: reqwest::Client,
     config: PushConfig,
+    concurrency: Arc<Semaphore>,
 }
 
 impl HttpPushProvider {
@@ -68,12 +72,18 @@ impl HttpPushProvider {
         let _ = parse_vapid_signing_key(&config)?;
 
         let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(3))
             .timeout(Duration::from_secs(5))
+            .pool_max_idle_per_host(8)
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| "Failed to initialize push HTTP client".to_owned())?;
 
-        Ok(Self { client, config })
+        Ok(Self {
+            client,
+            config,
+            concurrency: Arc::new(Semaphore::new(MAX_CONCURRENT_PUSH_REQUESTS)),
+        })
     }
 
     pub fn from_env() -> Option<Self> {
@@ -135,6 +145,13 @@ impl PushTransport for HttpPushProvider {
                         };
                     }
                 };
+
+            let Ok(_permit) = self.concurrency.try_acquire() else {
+                return PushDeliveryOutcome::TransientFailure {
+                    status_code: Some(429),
+                    reason: "Push concurrency limit reached".to_owned(),
+                };
+            };
 
             let response = match self
                 .client

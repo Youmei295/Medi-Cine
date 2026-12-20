@@ -891,8 +891,9 @@ paths:
       tags:
       - UC06
       summary: login
-      description: 'PROPOSED TARGET.  Effects: Creates an expiring opaque bearer session. Invalid credentials and
-        inactive accounts return the same error. The session has no refresh token. GET may be retried. For mutations,
+      description: 'PROPOSED TARGET.  Effects: Creates an expiring opaque bearer access token (default 15m, kept in
+        browser memory) and sets an HttpOnly, SameSite=Strict refresh cookie (default 7d) with rotation and reuse
+        detection. Invalid credentials and inactive accounts return the same error. GET may be retried. For mutations,
         follow the operation guards and version rules in API_GUIDE.md.'
       security: []
       x-status: PROPOSED
@@ -904,8 +905,8 @@ paths:
       x-source:
       - pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28
       x-preconditions: ''
-      x-effects: Creates an expiring opaque bearer session. Invalid credentials and inactive accounts return the
-        same error. The session has no refresh token.
+      x-effects: Creates an expiring opaque bearer access token and an HttpOnly refresh token cookie belonging to a
+        new token family. Invalid credentials and inactive accounts return the same error.
       x-idempotency: DOMAIN_OR_READ
       parameters: []
       requestBody:
@@ -1023,6 +1024,120 @@ paths:
               description: Trace ID without personal data or secrets.
         '503':
           description: SERVICE_UNAVAILABLE. The response never reports an unverified success.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SERVICE_UNAVAILABLE
+                message: The request was rejected. See code and details.
+                details: []
+                requestId: req_demo_01
+          x-error-codes:
+          - SERVICE_UNAVAILABLE
+          headers:
+            X-Request-Id:
+              schema:
+                $ref: '#/components/schemas/Id'
+              description: Trace ID without personal data or secrets.
+  /auth/sessions/refresh:
+    post:
+      operationId: refreshSession
+      tags:
+      - UC06
+      summary: refreshSession
+      description: 'PROPOSED TARGET. Rotates the HttpOnly mc_refresh cookie and issues a new short-lived opaque bearer access token (default 15m) within the same token family. Requires X-Requested-With: fetch and same-origin/allowlisted Origin checks for CSRF protection. Reusing a rotated or revoked refresh token revokes the entire token family and clears the cookie.'
+      security: []
+      x-status: PROPOSED
+      x-uc:
+      - UC06
+      x-roles:
+      - PUBLIC
+      x-ownership: NONE
+      x-source:
+      - pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28
+      x-preconditions: 'Valid HttpOnly mc_refresh cookie and CSRF headers (X-Requested-With: fetch, matching Origin/Sec-Fetch-Site).'
+      x-effects: Rotates refresh token hash, inserts a new short-lived access session in the same family, or revokes the whole family on reuse detection.
+      x-idempotency: DOMAIN_OR_READ
+      parameters: []
+      responses:
+        '200':
+          description: Issues a new access token and rotates the HttpOnly refresh cookie.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                accessToken: example_opaque_session_token_not_a_real_secret_02
+                tokenType: Bearer
+                expiresAt: '2026-11-20T10:15:00Z'
+                user:
+                  id: usr_demo_01
+                  displayName: Customer A
+                  email: customer@example.invalid
+                  role: CUSTOMER
+                  active: true
+          headers:
+            X-Request-Id:
+              schema:
+                $ref: '#/components/schemas/Id'
+              description: Trace ID without personal data or secrets.
+        '401':
+          description: AUTH_REQUIRED. Refresh cookie missing, invalid, expired, revoked, or reused (entire family revoked).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: AUTH_REQUIRED
+                message: The request was rejected. See code and details.
+                details: []
+                requestId: req_demo_01
+          x-error-codes:
+          - AUTH_REQUIRED
+          headers:
+            X-Request-Id:
+              schema:
+                $ref: '#/components/schemas/Id'
+              description: Trace ID without personal data or secrets.
+        '403':
+          description: CSRF_REJECTED. Missing X-Requested-With header or disallowed Origin/Sec-Fetch-Site.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: CSRF_REJECTED
+                message: The request was rejected. See code and details.
+                details: []
+                requestId: req_demo_01
+          x-error-codes:
+          - CSRF_REJECTED
+          headers:
+            X-Request-Id:
+              schema:
+                $ref: '#/components/schemas/Id'
+              description: Trace ID without personal data or secrets.
+        '429':
+          description: RATE_LIMITED. Too many refresh attempts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: RATE_LIMITED
+                message: The request was rejected. See code and details.
+                details: []
+                requestId: req_demo_01
+          x-error-codes:
+          - RATE_LIMITED
+          headers:
+            X-Request-Id:
+              schema:
+                $ref: '#/components/schemas/Id'
+              description: Trace ID without personal data or secrets.
+        '503':
+          description: SERVICE_UNAVAILABLE.
           content:
             application/json:
               schema:
@@ -13497,6 +13612,19 @@ components:
         paidAt:
           type: string
           maxLength: 64
+        eventId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Optional unique provider event ID used for deduplication alongside the canonical SHA-256 fingerprint.
+        sentAt:
+          type: string
+          format: date-time
+          description: Optional signed RFC3339 send timestamp. Valid signatures outside the 5-minute window are durably stored and queued for reconciliation (ACK 00) rather than rejected as 97.
+        keyId:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: Optional key identifier selecting the HMAC secret during key rotation.
         signature:
           type: string
           pattern: '^[A-Fa-f0-9]{64}$'

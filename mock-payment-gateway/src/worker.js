@@ -167,7 +167,12 @@ export class GatewayPayment {
       if (!event.payload) {
         const result = { ...payment, paidAt: new Date().toISOString() };
         event.payload = event.duplicate && events.find(e => e.batch === event.batch && e.payload)?.payload
-          || await webhook(this.env.MOCK_GATEWAY_WEBHOOK_SECRET, result, event.status);
+          || await webhook(
+            this.env.MOCK_GATEWAY_WEBHOOK_SECRET,
+            result,
+            event.status,
+            this.env.MOCK_GATEWAY_WEBHOOK_KEY_ID ? { keyId: this.env.MOCK_GATEWAY_WEBHOOK_KEY_ID } : {},
+          );
         if (!event.evidenceOnly) Object.assign(payment, { statusCode: event.status, paidAt: result.paidAt });
         await this.ctx.storage.put({ payment, events });
       }

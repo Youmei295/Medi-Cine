@@ -293,6 +293,14 @@ async fn history_read(fixture: &Fixture, path: &str, actor: Option<&str>) -> (St
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
 async fn uc11_history_pages_current_states_and_immutable_snapshots(pool: PgPool) {
+    // This pagination fixture creates two concurrent bookings for the same owner on one showtime.
+    sqlx::query(
+        "UPDATE system_settings SET value = '5'::jsonb
+         WHERE key IN ('max_active_holds_per_showtime_per_customer', 'max_active_holds_per_customer')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let fixture = Fixture::new(&pool).await;
     let list = "/me/bookings";
     let owner = Some(OWNER);
