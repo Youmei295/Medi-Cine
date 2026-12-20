@@ -49,7 +49,7 @@ Set `DATABASE_URL` to a PostgreSQL connection URL in `.env` or the process envir
 - **Body size limits:** Tiered `DefaultBodyLimit` guards return `413 PAYLOAD_TOO_LARGE` (`16 KiB` auth/hold/payment/lookup/webhook, `32 KiB` profile/review/booking/assistant/push, `256 KiB` admin, `64 KiB` default).
 - **Database & outbound client resilience:** SQLx pool applies `statement_timeout` (10s), `lock_timeout` (3s), `max_connections` (20), and `acquire_timeout` (5s). Pooled `reqwest::Client` instances enforce `connect_timeout` and concurrency semaphores for payment, AI, and push providers (read-only `query-status` allows at most one retry).
 - **Headers, CORS & CSRF:** Every API response sets `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cache-Control: no-store`, and `Strict-Transport-Security` when `HSTS_ENABLED=true`. CORS is disabled by default unless `CORS_ALLOWED_ORIGINS` is configured. Cookie refresh requires `X-Requested-With: fetch` and same-origin/allowlisted `Origin`/`Sec-Fetch-Site`.
-- **Webhook & supply-chain security:** Payment webhooks support `keyId` multi-secret rotation (`MOCK_GATEWAY_WEBHOOK_SECRETS`), `eventId` deduplication (`02`), and a signed 5-minute `sentAt` window (valid-signature stale webhooks are durably saved and routed to `JOB-PAYMENT-RECONCILE` with ACK `00`, never discarded as `97`). Log redaction helpers live in [redact.rs](src/backend/src/shared/redact.rs). GitHub Actions CI ([ci.yml](.github/workflows/ci.yml)) runs `npm audit --audit-level=high`, `cargo audit`, `cargo deny`, and `Gitleaks`, alongside [dependabot.yml](.github/dependabot.yml).
+- **Webhook & supply-chain security:** Payment webhooks support `keyId` multi-secret rotation (`MOCK_GATEWAY_WEBHOOK_SECRETS`), `eventId` deduplication (`02`), and a signed 5-minute `sentAt` window (valid-signature stale webhooks are durably saved and routed to `JOB-PAYMENT-RECONCILE` with ACK `00`, never discarded as `97`). Log redaction helpers live in [redact.rs](src/backend/src/shared/redact.rs). GitHub Actions CI ([ci.yml](.github/workflows/ci.yml)) runs `npm audit --audit-level=high`, `cargo audit`, `cargo deny`, and `Gitleaks`.
 
 ## Database (PostgreSQL 16)
 
@@ -337,7 +337,7 @@ References:
 - `mock-payment-gateway/` contains the Rust Cloudflare Worker (`cloudflare/`), SQLite Durable Object storage, ngrok webhook policy, and smoke tests ([README](mock-payment-gateway/README.md)).
 - `sql/` contains PostgreSQL migrations (`001`–`029`), seeds, fixtures, and SQL constraint tests.
 - `docs/api/` contains the [target API guide](docs/api/README.md), the [OpenAPI 3.1 contract](docs/api/openapi.yaml), and the use-case mappings and acceptance scenarios. The contract validator checks the specification and related documents.
-- `.github/` contains CI workflows ([ci.yml](.github/workflows/ci.yml)) and [dependabot.yml](.github/dependabot.yml).
+- `.github/` contains CI workflows ([ci.yml](.github/workflows/ci.yml)).
 - `pa/` contains course deliverables, including the cinema requirements and architecture.
 
 ## Team Members
