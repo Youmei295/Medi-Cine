@@ -1,25 +1,27 @@
+# Version-update PRs are disabled (open-pull-requests-limit: 0) to prevent PR noise.
+# Security audits remain enforced in CI (npm audit, cargo audit, cargo deny, Gitleaks).
 version: 2
 updates:
   - package-ecosystem: "cargo"
     directory: "/src/backend"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
 
   - package-ecosystem: "npm"
     directory: "/src/frontend"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
 
   - package-ecosystem: "cargo"
     directory: "/mock-payment-gateway/cloudflare"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
