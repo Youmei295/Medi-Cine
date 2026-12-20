@@ -69,13 +69,20 @@ fn late_callback_keeps_its_due_time_in_the_stored_payment() {
 fn callback_retries_reuse_evidence_and_conflicting_evidence_keeps_the_success() {
     let mut duplicate = payment(60);
     duplicate.confirm("duplicate", None).unwrap();
-    let first = duplicate.prepare_callback(0, SECRET);
-    assert_eq!(duplicate.prepare_callback(0, SECRET), first);
-    assert_eq!(duplicate.prepare_callback(1, SECRET), first);
+    let first = duplicate.prepare_callback(0, SECRET, Some("k1"));
+    assert!(first["eventId"].as_str().is_some_and(|s| !s.is_empty()));
+    assert!(first["sentAt"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(first["keyId"], "k1");
+    assert_eq!(duplicate.prepare_callback(0, SECRET, Some("k2")), first);
+    assert_eq!(duplicate.prepare_callback(1, SECRET, Some("k2")), first);
 
     let mut conflict = payment(60);
     conflict.confirm("conflict", None).unwrap();
-    assert_eq!(conflict.prepare_callback(0, SECRET)["statusCode"], "00");
-    assert_eq!(conflict.prepare_callback(1, SECRET)["statusCode"], "02");
+    let ok_evt = conflict.prepare_callback(0, SECRET, None);
+    let fail_evt = conflict.prepare_callback(1, SECRET, None);
+    assert_eq!(ok_evt["statusCode"], "00");
+    assert_eq!(fail_evt["statusCode"], "02");
+    assert!(ok_evt.get("keyId").is_none());
+    assert_ne!(ok_evt["eventId"], fail_evt["eventId"]);
     assert_eq!(conflict.status, "00");
 }

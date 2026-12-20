@@ -25,7 +25,7 @@ pub struct Payment {
 }
 
 impl Payment {
-    pub fn prepare_callback(&mut self, index: usize, secret: &str) -> Value {
+    pub fn prepare_callback(&mut self, index: usize, secret: &str, key_id: Option<&str>) -> Value {
         let event = &self.events[index];
         if let Some(payload) = &event.payload {
             return payload.clone();
@@ -39,7 +39,8 @@ impl Payment {
             None
         };
         let status = event.status.clone();
-        let payload = duplicate.unwrap_or_else(|| webhook(secret, self, &status, &now_iso()));
+        let payload =
+            duplicate.unwrap_or_else(|| webhook(secret, self, &status, &now_iso(), key_id));
         if !event.evidence_only {
             self.status = status;
             self.paid_at = payload["paidAt"].as_str().unwrap_or_default().to_owned();

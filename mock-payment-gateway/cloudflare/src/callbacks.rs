@@ -13,10 +13,12 @@ pub async fn drain(state: &State, env: &Env) -> worker::Result<()> {
         return Ok(());
     };
     let webhook_url = setting(env, "BACKEND_WEBHOOK_URL");
+    let key_id = setting(env, "MOCK_GATEWAY_WEBHOOK_KEY_ID");
     // Bound each alarm's work. The alarm for any remaining events is already armed.
     for _ in 0..8 {
         let storage = state.storage();
         let secret = secret.clone();
+        let key_id = key_id.clone();
         let attempt = state
             .block_concurrency_while(async move {
                 Ok(async move {
@@ -35,7 +37,7 @@ pub async fn drain(state: &State, env: &Env) -> worker::Result<()> {
                         }
                         return Ok(None);
                     };
-                    let payload = payment.prepare_callback(index, &secret);
+                    let payload = payment.prepare_callback(index, &secret, key_id.as_deref());
                     let retry_at = now + 30_000;
                     payment.events[index].due = retry_at;
                     store(&storage, &payment).await?;

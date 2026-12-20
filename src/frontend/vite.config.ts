@@ -2,6 +2,14 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https: data: blob:; frame-src https://www.youtube-nocookie.com; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   // Reads src/frontend/.env (and the shell). Only VITE_* keys are exposed to the
@@ -19,7 +27,11 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss()],
     server: {
+      headers: SECURITY_HEADERS,
       proxy: { '/api/v1/realtime': seatStream, '/api': forward, '/health': forward, '/ready': forward },
+    },
+    preview: {
+      headers: SECURITY_HEADERS,
     },
   }
 })

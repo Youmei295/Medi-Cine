@@ -1,11 +1,15 @@
 use std::{
     collections::{BTreeMap, HashMap},
+    sync::Arc,
     time::Duration,
 };
 
 use chrono::{DateTime, FixedOffset, Utc};
 use reqwest::{Client, StatusCode, redirect};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Semaphore;
+
+const MAX_CONCURRENT_AI_REQUESTS: usize = 8;
 
 use crate::{
     domain::assistant::{AssistantConfig, CatalogueSnapshot, MAX_RECOMMENDATIONS, ProviderAnswer},
@@ -47,6 +51,7 @@ pub struct GroqProvider {
     api_key: String,
     model: String,
     max_output_tokens: u32,
+    concurrency: Arc<Semaphore>,
 }
 
 impl GroqProvider {
@@ -56,7 +61,9 @@ impl GroqProvider {
         }
         let api_key = config.api_key.clone()?;
         let client = Client::builder()
+            .connect_timeout(Duration::from_secs(3))
             .timeout(Duration::from_millis(config.timeout_ms))
+            .pool_max_idle_per_host(4)
             .redirect(redirect::Policy::none())
             .build()
             .ok()?;
@@ -67,6 +74,7 @@ impl GroqProvider {
             api_key,
             model: config.model.clone(),
             max_output_tokens: config.max_output_tokens,
+            concurrency: Arc::new(Semaphore::new(MAX_CONCURRENT_AI_REQUESTS)),
         })
     }
 
@@ -78,7 +86,9 @@ impl GroqProvider {
         timeout_ms: u64,
     ) -> Self {
         let client = Client::builder()
+            .connect_timeout(Duration::from_secs(3))
             .timeout(Duration::from_millis(timeout_ms))
+            .pool_max_idle_per_host(4)
             .redirect(redirect::Policy::none())
             .build()
             .expect("reqwest client should build");
@@ -88,6 +98,7 @@ impl GroqProvider {
             api_key: api_key.into(),
             model: model.into(),
             max_output_tokens: 512,
+            concurrency: Arc::new(Semaphore::new(MAX_CONCURRENT_AI_REQUESTS)),
         }
     }
 }
@@ -134,6 +145,10 @@ impl AiProvider for GroqProvider {
         request: &'a AiRecommendationRequest,
     ) -> BoxFuture<'a, Result<ProviderAnswer, AiProviderError>> {
         Box::pin(async move {
+            let _permit = self
+                .concurrency
+                .try_acquire()
+                .map_err(|_| AiProviderError::QuotaOrRateLimited)?;
             let system_prompt = build_system_prompt(&request.catalogue, request.now);
             let payload = ChatCompletionRequest {
                 model: &self.model,

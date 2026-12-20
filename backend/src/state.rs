@@ -7,6 +7,7 @@ use crate::{
     clock::{Clock, SystemClock},
     http::{
         auth::{AuthVerifier, DbSessionVerifier},
+        middleware::rate_limit::RateLimiters,
         v1::{
             admission::{AdmissionStore, PgAdmissionStore},
             assistant::AssistantService,
@@ -34,6 +35,7 @@ pub struct AppState {
     pub push: Arc<dyn PushSubscriptionStore>,
     pub reports: Arc<dyn ReportStore>,
     pub notifications: Arc<dyn NotificationStore>,
+    pub rate_limiters: Arc<RateLimiters>,
     pub(crate) payment_provider: Option<Arc<PaymentProvider>>,
 }
 
@@ -49,6 +51,7 @@ impl AppState {
         let push = Arc::new(PgPushSubscriptionStore::from_env(pool.clone()));
         let reports = Arc::new(PgReportStore::new(pool.clone()));
         let notifications = Arc::new(PgNotificationStore::new(pool.clone()));
+        let rate_limiters = Arc::new(RateLimiters::from_env());
 
         Self {
             pool,
@@ -62,8 +65,14 @@ impl AppState {
             push,
             reports,
             notifications,
+            rate_limiters,
             payment_provider: PaymentProvider::from_env().map(Arc::new),
         }
+    }
+
+    pub fn with_rate_limiters(mut self, rate_limiters: Arc<RateLimiters>) -> Self {
+        self.rate_limiters = rate_limiters;
+        self
     }
 
     pub fn with_auth(pool: PgPool, auth: Arc<dyn AuthVerifier>) -> Self {

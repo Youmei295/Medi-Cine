@@ -38,15 +38,14 @@ impl Server {
                 .timestamp(),
         ));
         let app = build(
-            AppState {
+            AppState::new_with_clock(
                 pool,
-                session_ttl: Duration::hours(8),
-                login_limits: Arc::default(),
-                now: Arc::new({
+                Duration::hours(8),
+                Arc::new({
                     let clock = clock.clone();
                     move || DateTime::from_timestamp(clock.load(Ordering::SeqCst), 0).unwrap()
                 }),
-            },
+            ),
             Router::new(),
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

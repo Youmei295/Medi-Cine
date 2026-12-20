@@ -1,2 +1,2 @@
-mod pool;
+pub mod pool;
 pub use pool::connect_lazy;

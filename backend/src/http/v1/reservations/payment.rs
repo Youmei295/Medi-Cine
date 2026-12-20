@@ -58,6 +58,9 @@ pub(super) async fn initiate(
     if let Some(result) = retry.check(&mut tx, state.clock.now()).await? {
         return Ok(result);
     }
+    state
+        .rate_limiters
+        .check_payment_initiate(actor.user_id, state.clock.now())?;
     // Resolve the owner-scoped booking from PostgreSQL before starting a payment.
     // A client could have lost the createBooking response after the booking committed.
     let (booking, hold, showtime): (i64, i64, i64) = sqlx::query_as(
@@ -235,6 +238,9 @@ pub(super) async fn read(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
     let CustomerActor(actor) = super::auth(actor)?;
+    state
+        .rate_limiters
+        .check_payment_query(actor.user_id, state.clock.now())?;
     let mut db = state.pool.acquire().await.map_err(database_error)?;
     Ok(Json(
         view(&mut db, &id, Some(actor.user_id), state.clock.now()).await?,
@@ -358,10 +364,24 @@ async fn apply_evidence(
         return Ok("04");
     }
     let now = state.clock.now();
+    // Deduplicate by provider eventId as well as SHA-256 payload fingerprint.
+    if let Some(ref peid) = evidence.provider_event_id {
+        let seen: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM payment_events WHERE payment_id=$1 AND provider_event_id=$2)",
+        )
+        .bind(current.payment_id)
+        .bind(peid)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_error)?;
+        if seen {
+            return Ok("02");
+        }
+    }
     let event_id: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO payment_events (payment_id, provider_txn_no, payload_fingerprint,
-             outcome, amount, raw_payload, occurred_at, received_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$7)
+             outcome, amount, raw_payload, occurred_at, received_at, provider_event_id, key_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9)
          ON CONFLICT (payment_id, payload_fingerprint) DO NOTHING RETURNING public_id",
     )
     .bind(current.payment_id)
@@ -371,6 +391,8 @@ async fn apply_evidence(
     .bind(current.amount)
     .bind(json!({"rawBody": evidence.raw_body, "fields": evidence.fields}))
     .bind(now)
+    .bind(&evidence.provider_event_id)
+    .bind(&evidence.key_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_error)?;
@@ -378,13 +400,29 @@ async fn apply_evidence(
         return Ok("02");
     };
     let now = state.clock.now();
+    // Signed webhook outside the 5-minute window is never discarded as invalid signature (97):
+    // durably record evidence and queue authoritative status reconciliation, then ACK 00.
+    let stale_timestamp = !authoritative
+        && evidence
+            .sent_at
+            .is_some_and(|sent| (now - sent).num_seconds().abs() > 300);
     let provider_conflict = current
         .provider_txn_no
         .as_ref()
         .is_some_and(|prior| prior != &evidence.transaction)
         || (current.provider_outcome != "UNKNOWN" && current.provider_outcome != evidence.outcome);
     let conflict = !authoritative && provider_conflict;
-    if conflict {
+    if stale_timestamp {
+        queue_reconciliation(
+            &mut tx,
+            &current,
+            event_id,
+            now,
+            "STALE_WEBHOOK_TIMESTAMP",
+            false,
+        )
+        .await?;
+    } else if conflict {
         queue_reconciliation(&mut tx, &current, event_id, now, "PROVIDER_CONFLICT", true).await?;
     } else if authoritative && provider_conflict && current.booking_status == "SUCCESS" {
         // gateway status query cannot reverse tickets already issued after an earlier verified success.

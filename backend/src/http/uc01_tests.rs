@@ -7,12 +7,7 @@ async fn verify(pool: PgPool, group: &'static str) {
     let now: DateTime<Utc> = "2026-11-20T10:00:00Z".parse().unwrap();
     let snapshot = snapshot(&pool).await;
     let router = build(
-        AppState {
-            pool: pool.clone(),
-            session_ttl: Duration::hours(8),
-            now: Arc::new(move || now),
-            login_limits: Arc::default(),
-        },
+        AppState::new_with_clock(pool.clone(), Duration::hours(8), Arc::new(move || now)),
         Router::new(),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

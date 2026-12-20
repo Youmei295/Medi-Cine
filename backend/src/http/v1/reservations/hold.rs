@@ -248,6 +248,9 @@ pub(super) async fn create(
     if let Some(result) = retry.check(&mut tx, state.clock.now()).await? {
         return Ok(result);
     }
+    state
+        .rate_limiters
+        .check_seat_hold(actor.user_id, state.clock.now())?;
     let (showtime, status, starts): (i64, String, DateTime<Utc>) = sqlx::query_as(
         "SELECT id, status, start_time FROM showtimes WHERE public_id::text = $1 FOR UPDATE",
     )
@@ -269,9 +272,11 @@ pub(super) async fn create(
             "Showtime is unavailable",
         ));
     }
-    let (ttl, max_seats): (i32, i32) = sqlx::query_as(
+    let (ttl, max_seats, max_per_showtime, max_total_holds): (i32, i32, i32, i32) = sqlx::query_as(
         "SELECT COALESCE((SELECT value::text::integer FROM system_settings WHERE key = 'hold_ttl_seconds'), 600),
-                COALESCE((SELECT value::text::integer FROM system_settings WHERE key = 'max_seats_per_hold'), 20)",
+                COALESCE((SELECT value::text::integer FROM system_settings WHERE key = 'max_seats_per_hold'), 20),
+                COALESCE((SELECT value::text::integer FROM system_settings WHERE key = 'max_active_holds_per_showtime_per_customer'), 1),
+                COALESCE((SELECT value::text::integer FROM system_settings WHERE key = 'max_active_holds_per_customer'), 2)",
     ).fetch_one(&mut *tx).await.map_err(database_error)?;
     if body.seat_ids.len() > max_seats.clamp(1, 20) as usize {
         return Err(ApiError::unprocessable(
@@ -281,6 +286,31 @@ pub(super) async fn create(
         ));
     }
     expire_showtime(&mut tx, showtime, now).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("customer_holds:{}", actor.user_id))
+        .execute(&mut *tx)
+        .await
+        .map_err(database_error)?;
+    let (active_for_showtime, active_total): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE showtime_id = $2), count(*)
+         FROM seat_holds
+         WHERE user_id = $1 AND status = 'ACTIVE' AND expires_at > $3",
+    )
+    .bind(actor.user_id)
+    .bind(showtime)
+    .bind(now)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_error)?;
+    if active_for_showtime >= i64::from(max_per_showtime.max(1))
+        || active_total >= i64::from(max_total_holds.max(1))
+    {
+        return Err(ApiError::unprocessable(
+            "LIMIT_EXCEEDED",
+            "Active seat hold limit reached for this account",
+            Vec::new(),
+        ));
+    }
     let valid: Vec<(String, i64, String, bool)> = sqlx::query_as(
         "SELECT s.public_id::text, ss.id, ss.status, pr.id IS NOT NULL
          FROM showtimes st JOIN room_layout_versions l ON l.room_id = st.room_id AND l.layout_version = st.layout_version

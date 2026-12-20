@@ -50,7 +50,6 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
   let bookingOffline = false
   let bookingStalled = false
   let nextResult = options.result ?? 'ready'
-  await page.addInitScript(() => sessionStorage.setItem('medi-cine.access-token', 'ui-test-session'))
   let checkoutLoads = 0
   const bundle = options.gatewayUi ? await (checkoutBundle ??= buildCheckoutFixture()) : undefined
   await page.context().route('https://checkout.example.test/**', route => {
@@ -81,6 +80,7 @@ async function fixture(page: Page, options: { existing?: boolean; result?: Resul
     const req = route.request()
     const path = new URL(req.url()).pathname
     const fulfill = (json: unknown, status = 200) => route.fulfill({ status, json })
+    if (path === '/api/v1/auth/sessions/refresh') return fulfill({ accessToken: 'ui-test-session', tokenType: 'Bearer', user: customer, expiresAt: new Date(Date.now() + 900000).toISOString() })
     if (path === '/api/v1/auth/session') return fulfill({ user: customer, expiresAt: new Date(Date.now() + 3600000).toISOString() })
     if (path === '/api/v1/capabilities') return fulfill({ aiEnabled: false, pushEnabled: false, holdTtlSeconds: 600, maxSeatsPerHold: 8, admissionPolicyConfigured: true, ageRatings: [] })
     if (path === `/api/v1/bookings/${bookingId}`) {

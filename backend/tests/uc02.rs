@@ -65,7 +65,19 @@ impl Fixture {
         .fetch_one(pool)
         .await
         .unwrap();
-        let app = router(AppState::new(pool.clone()).with_clock(clock));
+        // This test specifically verifies the PostgreSQL lock fence under 60 concurrent contenders
+        // sharing two fixture accounts (NFR-02).
+        let limiters = medi_cine_backend::http::middleware::rate_limit::RateLimiters {
+            seat_hold: medi_cine_backend::http::middleware::rate_limit::WindowLimiter::new(
+                1000, 600,
+            ),
+            ..Default::default()
+        };
+        let app = router(
+            AppState::new(pool.clone())
+                .with_clock(clock)
+                .with_rate_limiters(Arc::new(limiters)),
+        );
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = listener.local_addr().unwrap().to_string();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -212,6 +224,15 @@ async fn subscribe(socket: &mut Socket, snapshot: &Value) -> Value {
 
 #[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_seat_race(pool: PgPool) {
+    // Allow both shared fixture actors to contend past the per-customer hold quota so this test
+    // exercises the PostgreSQL seat conflict lock fence across all 60 simultaneous requests.
+    sqlx::query(
+        "UPDATE system_settings SET value = '100'::jsonb
+         WHERE key IN ('max_active_holds_per_showtime_per_customer', 'max_active_holds_per_customer')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     const REQUESTS: usize = 60;
     let app_pool = || {
         PgPoolOptions::new()

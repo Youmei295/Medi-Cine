@@ -297,20 +297,43 @@ Source: pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28.
 
 Security/ownership: PUBLIC / NONE. Preconditions: Apply the role and input schema requirements. Where the request supplies an ID, the target resource must exist.
 
-Effects: Creates an expiring opaque bearer session. Invalid credentials and inactive accounts return the same error. The session has no refresh token. Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
+Effects: Creates an expiring opaque bearer access token (default 15 minutes, kept in memory) and sets an HttpOnly, SameSite=Strict refresh cookie (`mc_refresh`, default 7 days) bound to a new token family. Invalid credentials and inactive accounts return the same error. Retry: DOMAIN_OR_READ; Follow the retry and domain rules above.
 
 Parameters: none. Body: `LoginInput`.
 
 | Response | Schema/media | Outcome/errors |
 | --- | --- | --- |
-| 200 | application/json / Session | Creates an expiring opaque bearer session. Invalid credentials and inactive accounts return the same error. The session has no refresh token. |
+| 200 | application/json / Session | Creates an expiring opaque bearer access token and sets the `mc_refresh` HttpOnly cookie. |
 | 401 | application/json / Error | INVALID_CREDENTIALS. The response never reports an unverified success. |
-| 429 | application/json / Error | RATE_LIMITED. The response never reports an unverified success. |
+| 413 | application/json / Error | PAYLOAD_TOO_LARGE. Request body exceeds endpoint limit. |
+| 429 | application/json / Error | RATE_LIMITED. Combined IP and account rate limit exceeded. |
 | 400 | application/json / Error | MALFORMED_REQUEST. The response never reports an unverified success. |
-| 422 | application/json / Error | VALIDATION_ERROR / LIMIT_EXCEEDED |
+| 422 | application/json / Error | VALIDATION_ERROR |
 | 503 | application/json / Error | SERVICE_UNAVAILABLE. The response never reports an unverified success. |
 
 Find the applicable examples under `paths./auth/sessions.post` in `openapi.yaml`. The synthetic IDs follow CONTRACT_SCENARIOS.md.
+
+### refreshSession
+
+`POST /api/v1/auth/sessions/refresh` — **PROPOSED**. UC: UC06.
+
+Source: pa/pa3/Use_Case_Specification_v1.1.pdf §6.2-6.5; PDF pp26-28.
+
+Security/ownership: PUBLIC / NONE (cookie-authenticated with CSRF defense). Preconditions: Valid `mc_refresh` `HttpOnly; SameSite=Strict` cookie, mandatory `X-Requested-With: fetch` header, and same-origin or allowlisted `Origin`/`Sec-Fetch-Site`.
+
+Effects: Rotates the refresh token hash and issues a new short-lived opaque access token (default 15 minutes) within the same token family. Reuse of an already rotated or revoked token immediately revokes every access and refresh token in that family, writes an audit record, and clears the cookie.
+
+Parameters: none. Body: none.
+
+| Response | Schema/media | Outcome/errors |
+| --- | --- | --- |
+| 200 | application/json / Session | Issues a new access token and rotates `mc_refresh`. |
+| 401 | application/json / Error | AUTH_REQUIRED. Missing, invalid, expired, revoked, or reused refresh token (family revoked on reuse). |
+| 403 | application/json / Error | CSRF_REJECTED. Missing `X-Requested-With: fetch` or disallowed origin. |
+| 429 | application/json / Error | RATE_LIMITED. Too many refresh attempts. |
+| 503 | application/json / Error | SERVICE_UNAVAILABLE. |
+
+Find the applicable examples under `paths./auth/sessions/refresh.post` in `openapi.yaml`. The synthetic IDs follow CONTRACT_SCENARIOS.md.
 
 ### getSession
 
@@ -655,7 +678,7 @@ Sources: pa/pa3/Use_Case_Specification_v1.1.pdf §4.2-4.5; PDF pp20-22 | ../../m
 
 Access: PROVIDER. Ownership: NONE.
 
-Provider-only POST JSON webhook. Verify HMAC-SHA256 with `MOCK_GATEWAY_WEBHOOK_SECRET` before changing state. Required fields are `accountId`, `providerRef`, integer VND `amount`, `responseCode`, `statusCode`, `transactionId`, and 64-hex `signature`; `paidAt` is optional. Reject duplicate keys and unknown fields. Sort all supplied scalar fields except `signature`, encode as form URL pairs (space `+`, star `%2A`, tilde unescaped), join with `&`, and verify the HMAC. Match account, reference and exact unscaled amount against the saved payment. Hash that canonical string with SHA-256 for deduplication. A valid matching success is applied once. Exact replay returns ACK `02`. Distinct conflicts are durably stored and enqueue `JOB-PAYMENT-RECONCILE` before ACK `00`; booking, seat and ticket terminal states never regress. Invalid signature returns `97`, unknown reference `01`, amount mismatch `04`, and persistence failure `99`. Responses are non-cacheable. See [mock provider protocol and replay](../../mock-payment-gateway/README.md).
+Provider-only POST JSON webhook. Verify HMAC-SHA256 with `MOCK_GATEWAY_WEBHOOK_SECRETS` (multi-key rotation by `keyId`) or `MOCK_GATEWAY_WEBHOOK_SECRET` before changing state. Required fields are `accountId`, `providerRef`, integer VND `amount`, `responseCode`, `statusCode`, `transactionId`, and 64-hex `signature`; `paidAt`, `eventId`, `sentAt`, and `keyId` are optional. Reject duplicate keys and unknown fields. Sort all supplied scalar fields except `signature`, encode as form URL pairs (space `+`, star `%2A`, tilde unescaped), join with `&`, and verify the HMAC. Match account, reference and exact unscaled amount against the saved payment. Hash that canonical string with SHA-256 and track `eventId` (when supplied) for deduplication. A valid matching success within the 5-minute `sentAt` window is applied once. Exact replay (matching fingerprint or `eventId`) returns ACK `02`. A valid-signature webhook outside the 5-minute `sentAt` window is never rejected as `97`; it is durably recorded and queues `JOB-PAYMENT-RECONCILE` before ACK `00`. Distinct conflicts are durably stored and enqueue `JOB-PAYMENT-RECONCILE` before ACK `00`; booking, seat and ticket terminal states never regress. Invalid signature or unknown `keyId` returns `97`, unknown reference `01`, amount mismatch `04`, and persistence failure `99`. Responses are non-cacheable. See [mock provider protocol and replay](../../mock-payment-gateway/README.md).
 
 See [OpenAPI](openapi.yaml) for request fields and examples.
 

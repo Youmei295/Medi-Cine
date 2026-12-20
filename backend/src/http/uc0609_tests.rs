@@ -63,15 +63,14 @@ impl Server {
                 .unwrap()
                 .timestamp(),
         ));
-        let state = AppState {
+        let state = AppState::new_with_clock(
             pool,
-            session_ttl: Duration::hours(48),
-            now: Arc::new({
+            Duration::hours(48),
+            Arc::new({
                 let clock = clock.clone();
                 move || DateTime::from_timestamp(clock.load(Ordering::SeqCst), 0).unwrap()
             }),
-            login_limits: Arc::default(),
-        };
+        );
         let router = build(state, Router::new());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}/api/v1", listener.local_addr().unwrap());

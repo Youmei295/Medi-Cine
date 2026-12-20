@@ -117,7 +117,22 @@ async fn admin_get(
     ))
 }
 
+fn valid_https_url(value: &str) -> bool {
+    if value.len() > 2048 || value.chars().any(char::is_control) {
+        return false;
+    }
+    url::Url::parse(value).is_ok_and(|u| {
+        u.scheme() == "https"
+            && u.host().is_some()
+            && u.username().is_empty()
+            && u.password().is_none()
+    })
+}
+
 fn valid_backdrop_url(value: &str) -> bool {
+    if value.len() > 2048 || value.chars().any(char::is_control) {
+        return false;
+    }
     if let Some(filename) = value.strip_prefix("/backdrops/") {
         let Some((stem, extension)) = filename.rsplit_once('.') else {
             return false;
@@ -129,10 +144,7 @@ fn valid_backdrop_url(value: &str) -> bool {
             && matches!(extension, "avif" | "jpg" | "jpeg" | "png" | "webp");
     }
 
-    value.starts_with("https://")
-        && value
-            .parse::<axum::http::Uri>()
-            .is_ok_and(|uri| uri.host().is_some())
+    valid_https_url(value)
 }
 
 /// Announced length, or None for a coming-soon movie that has none yet.
@@ -160,6 +172,18 @@ async fn configuration(db: &mut PgConnection, b: &Value) -> Result<()> {
         if names(&b[field]).iter().any(|name| name.contains('\0')) {
             return Err(invalid(field));
         }
+    }
+    if b["posterUrl"]
+        .as_str()
+        .is_some_and(|value| !valid_https_url(value))
+    {
+        return Err(invalid("posterUrl"));
+    }
+    if b["trailerUrl"]
+        .as_str()
+        .is_some_and(|value| !valid_https_url(value))
+    {
+        return Err(invalid("trailerUrl"));
     }
     if b["backdropUrl"]
         .as_str()

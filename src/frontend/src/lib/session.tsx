@@ -1,20 +1,19 @@
 // Authenticated session (SAD §4.1 SessionStore, DECISIONS.md ADR-01).
 //
-// Token storage (FE-03, option A): only the opaque bearer token is kept, in
-// sessionStorage (per tab, gone when the tab closes). Never in a URL, in
-// localStorage or in a log. The user and role are NOT stored: after a reload
-// the role is unknown until `getSession` answers, so a tampered storage value
-// can never open a Staff/Admin screen (the server stays authoritative).
+// Token storage (NFR 2.1): the short-lived opaque access token (15m default) lives
+// strictly in JS memory — NEVER in sessionStorage, localStorage, a URL, or logs.
+// Persistence across page reloads relies solely on the server-managed HttpOnly,
+// SameSite=Strict refresh cookie rotated via `POST /api/v1/auth/sessions/refresh`.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { getSessionApi, logoutApi } from '../api/auth'
-import { ApiHttpError, setAccessTokenProvider } from '../api/client'
+import { getSessionApi, logoutApi, refreshSessionApi } from '../api/auth'
+import { ApiHttpError, setAccessTokenProvider, setUnauthorizedRefreshHandler } from '../api/client'
 import type { Session } from '../types/api'
 
 export type SessionStatus = 'checking' | 'authenticated' | 'unauthenticated' | 'error'
 
 interface SessionValue {
   session: Session | null
-  /** `checking` while a stored token is verified with the server; `error` when the server could not be reached. */
+  /** `checking` while an existing refresh cookie or token is verified; `error` when the server could not be reached. */
   status: SessionStatus
   signIn: (session: Session) => void
   signOut: () => Promise<void>
@@ -33,47 +32,30 @@ interface SessionValue {
   forgetRevokedSession: () => void
 }
 
-const STORAGE_KEY = 'medi-cine.access-token'
 /** A verification younger than this is reused when entering a guarded area. */
 const FRESH_MS = 60_000
+/** Refresh proactively this many ms before the short-lived access token expires. */
+const REFRESH_SKEW_MS = 60_000
 
-function readStoredToken(): string | null {
-  try {
-    return window.sessionStorage.getItem(STORAGE_KEY)
-  } catch {
-    return null
-  }
-}
-
-function writeStoredToken(token: string | null) {
-  try {
-    if (token) window.sessionStorage.setItem(STORAGE_KEY, token)
-    else window.sessionStorage.removeItem(STORAGE_KEY)
-  } catch {
-    /* Storage blocked: the session just lasts until reload. */
-  }
-}
-
-// One session per page: the API client reads the token from here, so it is
-// already available to children that fire requests before the provider's effects run.
-let accessToken: string | null = readStoredToken()
+// Strictly in-memory access token: gone on tab reload until silent refresh rotates it.
+let accessToken: string | null = null
 setAccessTokenProvider(() => accessToken)
 
 const SessionContext = createContext<SessionValue | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
-  const [status, setStatus] = useState<SessionStatus>(accessToken ? 'checking' : 'unauthenticated')
+  const [status, setStatus] = useState<SessionStatus>('checking')
   const verifiedAt = useRef<number | null>(null)
   const inflight = useRef<Promise<void> | null>(null)
-  // Bumped whenever the token changes, so a late `getSession` answer for an old token is ignored.
+  const inflightRefresh = useRef<Promise<string | null> | null>(null)
+  // Bumped whenever the session changes, so a late answer for an older epoch is ignored.
   const epoch = useRef(0)
 
   const clearSession = useCallback(() => {
     epoch.current += 1
     accessToken = null
     verifiedAt.current = null
-    writeStoredToken(null)
     setSession(null)
     setStatus('unauthenticated')
   }, [])
@@ -81,11 +63,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback((next: Session) => {
     epoch.current += 1
     accessToken = next.accessToken
-    writeStoredToken(next.accessToken)
     verifiedAt.current = Date.now() // login just came from the server
     setSession(next)
     setStatus('authenticated')
   }, [])
+
+  const refreshAccessToken = useCallback(async (): Promise<string | null> => {
+    if (inflightRefresh.current) return inflightRefresh.current
+
+    const myEpoch = epoch.current
+    const run = (async () => {
+      try {
+        const next = await refreshSessionApi()
+        if (epoch.current !== myEpoch) return null
+        accessToken = next.accessToken
+        verifiedAt.current = Date.now()
+        setSession(next)
+        setStatus('authenticated')
+        return next.accessToken
+      } catch (error) {
+        if (epoch.current !== myEpoch) return null
+        if (error instanceof ApiHttpError && (error.status === 401 || error.status === 403)) {
+          clearSession()
+        } else {
+          verifiedAt.current = null
+          setSession(null)
+          setStatus('error')
+        }
+        return null
+      } finally {
+        inflightRefresh.current = null
+      }
+    })()
+
+    inflightRefresh.current = run
+    return run
+  }, [clearSession])
+
+  useEffect(() => {
+    setUnauthorizedRefreshHandler(refreshAccessToken)
+    return () => setUnauthorizedRefreshHandler(null)
+  }, [refreshAccessToken])
 
   const signOut = useCallback(async () => {
     const token = accessToken
@@ -103,7 +121,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const verifySession = useCallback(
     async (force = false) => {
       const token = accessToken
-      if (!token) return
+      if (!token) {
+        await refreshAccessToken()
+        return
+      }
       if (!force && verifiedAt.current !== null && Date.now() - verifiedAt.current < FRESH_MS) return
       if (inflight.current) return inflight.current
 
@@ -131,26 +152,33 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       inflight.current = run
       return run
     },
-    [clearSession],
+    [clearSession, refreshAccessToken],
   )
 
   const retrySession = useCallback(() => {
-    setStatus('checking') // show the placeholder again while the server is asked
+    setStatus('checking')
     return verifySession(true)
   }, [verifySession])
 
-  // After a reload the token may still be in storage: find out who it belongs to.
+  // On mount, silently bootstrap the in-memory access token using the HttpOnly refresh cookie.
   useEffect(() => {
-    if (accessToken) void verifySession()
-  }, [verifySession])
+    void refreshAccessToken()
+  }, [refreshAccessToken])
 
-  // Drop the session once its absolute expiry passes (the server stays authoritative).
+  // Proactively rotate the access token shortly before expiry to avoid interrupting active flows.
   useEffect(() => {
     if (!session) return
     const msLeft = Date.parse(session.expiresAt) - Date.now()
-    const timer = window.setTimeout(clearSession, Math.max(0, Math.min(msLeft, 2_147_483_647)))
+    if (msLeft <= 0) {
+      void refreshAccessToken()
+      return
+    }
+    const refreshDelay = Math.max(10_000, Math.min(msLeft - REFRESH_SKEW_MS, 2_147_483_647))
+    const timer = window.setTimeout(() => {
+      void refreshAccessToken()
+    }, refreshDelay)
     return () => window.clearTimeout(timer)
-  }, [session, clearSession])
+  }, [session, refreshAccessToken])
 
   const value = useMemo(
     () => ({ session, status, signIn, signOut, verifySession, retrySession, forgetRevokedSession: clearSession }),

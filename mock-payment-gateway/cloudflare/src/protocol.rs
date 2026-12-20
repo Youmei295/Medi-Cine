@@ -163,7 +163,13 @@ pub fn signed_response(secret: &str, payment: &Payment, command: &str) -> Value 
     body
 }
 
-pub fn webhook(secret: &str, payment: &Payment, status: &str, paid_at: &str) -> Value {
+pub fn webhook(
+    secret: &str,
+    payment: &Payment,
+    status: &str,
+    paid_at: &str,
+    key_id: Option<&str>,
+) -> Value {
     let mut body = json!({
         "accountId": payment.account_id,
         "providerRef": payment.reference,
@@ -172,7 +178,12 @@ pub fn webhook(secret: &str, payment: &Payment, status: &str, paid_at: &str) -> 
         "responseCode": if status == "00" { "00" } else { "24" },
         "statusCode": status,
         "paidAt": paid_at,
+        "eventId": Uuid::new_v4().to_string(),
+        "sentAt": paid_at,
     });
+    if let Some(kid) = key_id.map(str::trim).filter(|k| !k.is_empty()) {
+        body["keyId"] = json!(kid);
+    }
     body["signature"] = json!(sign(secret, &object_fields(&body).canonical()));
     body
 }

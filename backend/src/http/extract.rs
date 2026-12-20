@@ -70,6 +70,15 @@ where
                 "MALFORMED_JSON",
                 "Request body contains malformed JSON",
             )),
+            Err(JsonRejection::BytesRejection(err))
+                if err.status() == axum::http::StatusCode::PAYLOAD_TOO_LARGE =>
+            {
+                Err(ApiError::new(
+                    axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                    "PAYLOAD_TOO_LARGE",
+                    "Request body exceeds the maximum allowed size",
+                ))
+            }
             Err(JsonRejection::BytesRejection(_)) => Err(ApiError::bad_request(
                 "MALFORMED_JSON",
                 "Failed to read request body",

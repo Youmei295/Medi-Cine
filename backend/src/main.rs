@@ -26,7 +26,15 @@ async fn run() -> Result<(), Box<dyn Error>> {
     }
 
     let config = Config::from_env()?;
-    let pool = database::connect_lazy(&config.database_url)?;
+    let pool = database::pool::connect_lazy_with_options(
+        &config.database_url,
+        database::pool::PoolSettings {
+            statement_timeout_ms: config.db_statement_timeout_ms,
+            lock_timeout_ms: config.db_lock_timeout_ms,
+            max_connections: config.db_max_connections,
+            acquire_timeout_ms: config.db_acquire_timeout_ms,
+        },
+    )?;
     let tickets = PgTicketStore::from_env(pool.clone());
     let ticket_job = tokio::spawn(async move {
         loop {
@@ -166,7 +174,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let listener = TcpListener::bind(config.bind_addr).await?;
 
     println!("Listening on {}", listener.local_addr()?);
-    let app = router::router(pool, config.session_ttl);
+    let app = router::router_with_config(pool, &config);
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),

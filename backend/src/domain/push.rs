@@ -148,11 +148,11 @@ impl PushConfig {
 
     pub fn for_testing(allowed_hosts: Vec<String>) -> Self {
         use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-        use p256::{SecretKey, elliptic_curve::sec1::ToEncodedPoint};
+        use p256::{SecretKey, elliptic_curve::sec1::ToSec1Point};
 
         let raw_private = [7u8; 32];
         let secret = SecretKey::from_slice(&raw_private).expect("valid test VAPID P-256 key");
-        let public = secret.public_key().to_encoded_point(false);
+        let public = secret.public_key().to_sec1_point(false);
 
         Self {
             vapid_public_key: Some(URL_SAFE_NO_PAD.encode(public.as_bytes())),
