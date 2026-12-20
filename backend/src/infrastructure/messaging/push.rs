@@ -14,7 +14,7 @@ use p256::{
     PublicKey, SecretKey,
     ecdh::diffie_hellman,
     ecdsa::{Signature, SigningKey, signature::Signer},
-    elliptic_curve::sec1::ToEncodedPoint,
+    elliptic_curve::sec1::ToSec1Point,
 };
 use sha2::Sha256;
 use url::Url;
@@ -273,7 +273,7 @@ fn encrypt_web_push_payload_with_ephemeral(
         .map_err(|_| "Invalid subscriber p256dh base64url encoding".to_owned())?;
     let ua_public = PublicKey::from_sec1_bytes(&ua_public_bytes)
         .map_err(|_| "Invalid subscriber p256dh P-256 public key".to_owned())?;
-    let ua_uncompressed = ua_public.to_encoded_point(false);
+    let ua_uncompressed = ua_public.to_sec1_point(false);
     if ua_uncompressed.as_bytes().len() != 65 {
         return Err(
             "Subscriber p256dh must decode to a 65-byte uncompressed P-256 point".to_owned(),
@@ -286,7 +286,7 @@ fn encrypt_web_push_payload_with_ephemeral(
         return Err("Subscriber auth secret must be 16 bytes".to_owned());
     }
 
-    let as_uncompressed = as_secret.public_key().to_encoded_point(false);
+    let as_uncompressed = as_secret.public_key().to_sec1_point(false);
     let shared_secret = diffie_hellman(as_secret.to_nonzero_scalar(), ua_public.as_affine());
 
     // RFC 8291 §3.3: IKM = HKDF(salt=auth_secret, IKM=ecdh_secret, info="WebPush: info\0" || ua_pub || as_pub, 32)
@@ -342,7 +342,7 @@ fn parse_vapid_signing_key(config: &PushConfig) -> Result<(SigningKey, String), 
         .map_err(|_| "Invalid VAPID private key base64url encoding".to_owned())?;
     let signing_key = SigningKey::from_slice(&private_bytes)
         .map_err(|_| "Invalid VAPID P-256 private key".to_owned())?;
-    let derived_pub = signing_key.verifying_key().to_encoded_point(false);
+    let derived_pub = signing_key.verifying_key().to_sec1_point(false);
     let derived_pub_b64 = URL_SAFE_NO_PAD.encode(derived_pub.as_bytes());
 
     if let Some(configured_pub) = config
@@ -454,7 +454,7 @@ mod tests {
     #[test]
     fn rfc8291_aes128gcm_payload_roundtrips_with_subscriber_keys() {
         let ua_secret = SecretKey::from_slice(&[9u8; 32]).unwrap();
-        let ua_public = ua_secret.public_key().to_encoded_point(false);
+        let ua_public = ua_secret.public_key().to_sec1_point(false);
         let p256dh_b64 = URL_SAFE_NO_PAD.encode(ua_public.as_bytes());
         let auth_secret = [0x42u8; 16];
         let auth_b64 = URL_SAFE_NO_PAD.encode(auth_secret);

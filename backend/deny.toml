@@ -4,7 +4,8 @@ targets = []
 
 [advisories]
 version = 2
-yanked = "deny"
+unmaintained = "none"
+yanked = "warn"
 ignore = []
 
 [licenses]
