@@ -1,11 +1,11 @@
+import { createECDH } from 'node:crypto'
 import { defineConfig } from '@playwright/test'
 
 const port = process.env.PLAYWRIGHT_PORT ?? '5179'
 const baseURL = `http://127.0.0.1:${port}`
-// Public-only synthetic P-256 uncompressed VAPID key (MDN Web Push docs example) for browser E2E tests.
+// The browser stub only needs a public key for this test run.
 const testVapidPublicKey =
-  process.env.VITE_PUSH_VAPID_PUBLIC_KEY ??
-  'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'
+  process.env.VITE_PUSH_VAPID_PUBLIC_KEY ?? createECDH('prime256v1').generateKeys().toString('base64url')
 
 export default defineConfig({
   testDir: './tests',

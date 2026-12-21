@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import {
   PushClientError,
@@ -7,9 +8,6 @@ import {
   toBase64UrlNoPad,
 } from '../src/lib/webPush'
 import { apiError, watchConsole } from './support/api'
-
-const TEST_VAPID_KEY =
-  'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'
 
 const TEST_CUSTOMER = {
   id: 'usr_push_customer',
@@ -60,9 +58,9 @@ interface PushStubState {
 async function installPushBrowserStub(page: Page, options: PushStubOptions = {}) {
   const created = options.createdSubscription ?? {
     endpoint: 'https://fcm.googleapis.com/fcm/send/stub-endpoint-01',
-    // Include standard base64 chars (+, /, =) to verify frontend strips padding & normalizes to base64url.
-    p256dh: 'BO8x7P2bH5wN4v1sY9qK3mL8rT6uV2wX0zA1bC4dE5fG6hI7jK8lM9nO0pQ1rS2tU3vW4xY5zA6bC7dE8fG9hI==',
-    auth: 'qR7sT8uV9wX0yZ1aB2cD3g==',
+    p256dh: createECDH('prime256v1').generateKeys().toString('base64'),
+    // Synthetic bytes exercise both base64 substitutions (+ and /) and padding removal.
+    auth: Buffer.alloc(16, 0xfb).toString('base64'),
   }
 
   await page.addInitScript(
@@ -255,7 +253,9 @@ async function setupCustomerNotificationsApi(
 }
 
 test('pure Web Push key & validation helpers enforce backend contract rules', () => {
-  const bytes = parseVapidPublicKey(TEST_VAPID_KEY)
+  const publicKey = createECDH('prime256v1').generateKeys()
+  const bytes = parseVapidPublicKey(publicKey.toString('base64url'))
+  expect(Buffer.from(bytes)).toEqual(publicKey)
   expect(bytes.length).toBe(65)
   expect(bytes[0]).toBe(0x04)
 
@@ -323,7 +323,7 @@ test('enables Web Push, persists across reload, and allows disabling even when p
   expect(String(pushCalls[0].body?.deviceId)).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$/)
   expect(String(pushCalls[0].body?.endpoint)).toBe('https://fcm.googleapis.com/fcm/send/stub-endpoint-01')
   expect(String(pushCalls[0].body?.p256dh)).toMatch(/^[A-Za-z0-9_-]{40,256}$/)
-  expect(String(pushCalls[0].body?.auth)).toMatch(/^[A-Za-z0-9_-]{16,128}$/)
+  expect(pushCalls[0].body?.auth).toBe(Buffer.alloc(16, 0xfb).toString('base64url'))
 
   const stubAfterEnable = await readPushStubState(page)
   expect(stubAfterEnable.requestPermissionCalls).toBe(1)

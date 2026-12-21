@@ -1,0 +1,3 @@
+# UC20 Playwright public VAPID example and synthetic subscription auth in the original commit only.
+42e0fd9b46d6b406419b2f4ccde117fd5918613a:src/frontend/tests/push-notifications.spec.ts:generic-api-key:11
+42e0fd9b46d6b406419b2f4ccde117fd5918613a:src/frontend/tests/push-notifications.spec.ts:generic-api-key:65
