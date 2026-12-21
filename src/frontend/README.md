@@ -32,6 +32,7 @@ Vite uses the defaults below without a frontend `.env`. Copy
 | `VITE_BACKEND_ORIGIN` | Where the dev proxy sends `/api` (default `http://127.0.0.1:3000`) |
 | `VITE_API_BASE_URL` | Base path in the browser; keep `/api/v1` in development |
 | `VITE_SEAT_REALTIME_ENABLED` | `false` refreshes the seat map over REST only |
+| `VITE_PUSH_VAPID_PUBLIC_KEY` | Public VAPID key (P-256 base64url) matching backend `PUSH_VAPID_PUBLIC_KEY` when Web Push (UC20) is enabled |
 
 Store the gateway secret in the backend's root `.env` and the gateway's
 secret configuration. The browser can read every `VITE_*` value.
@@ -48,13 +49,17 @@ secret configuration. The browser can read every `VITE_*` value.
 | `/checkout?holdId=…&showtimeId=…` | customer | Server quote, discount code, confirm (UC03, UC18) |
 | `/bookings/:bookingId` | customer | Booking status and payment through the mock gateway (UC03, UC04) |
 | `/bookings`, `/bookings/:bookingId/tickets`, `/tickets/:ticketId` | customer | History and QR e-tickets (UC11, UC05) |
-| `/profile`, `/notifications`, `/notifications/:notificationId` | customer | Profile and password; inbox and bell (UC06, UC16) |
+| `/profile`, `/notifications`, `/notifications/:notificationId` | customer | Profile and password; inbox, bell, and browser Web Push toggle (UC06, UC16, UC20) |
 | `/staff/check-in` | staff, admin | Ticket check-in and read-only lookup (UC12, UC19) |
 | `/admin` and `movies`, `rooms`, `showtimes`, `pricing`, `promotions`, `reports` | admin | Overview, catalogue, rooms and seats, schedule, prices, promotions, reports (UC07–UC10, UC13, UC15) |
 | `/dev/ui-kit` | development build only | Shared components and tokens in one page |
 
 The assistant bubble (UC17) appears on customer pages when the backend
-reports `aiEnabled`.
+reports `aiEnabled`. Browser Web Push controls (UC20) appear on `/notifications`
+when the backend reports `pushEnabled` (or when this browser still holds a
+subscription to deactivate), backed by `public/sw.js` and `public/manifest.webmanifest`.
+See [Optional: Browser Web Push Notifications (UC20)](../../README.md#optional-browser-web-push-notifications-uc20)
+for VAPID key generation and local setup.
 
 ## Folders
 
@@ -144,6 +149,7 @@ spec has its own mock gateway and returns HTTP 500 for unexpected calls.
 | `payment.spec.ts` | Pending booking, gateway session, retries, expiry (UC04) |
 | `seat-selection.spec.ts` | Seat states in words, keyboard selection, sign-in redirect, hold, conflict, release (UC02) |
 | `admin-pricing.spec.ts` | Price matrix, validation, confirm before edit, create, version conflict, role refusal (UC10) |
+| `push-notifications.spec.ts` | Enable/disable Web Push, denied permission, 409/422 handling, idempotency retry, manifest & Service Worker rules (UC20) |
 
 `@playwright/test` expects its own Chromium build. If it is not installed,
 run the specs with the installed Chrome: `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`.

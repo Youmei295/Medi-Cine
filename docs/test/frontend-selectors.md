@@ -420,6 +420,19 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 |---|---|---|
 | Xem suất chiếu | `id=notification-related-showtime` | Showtime target. |
 
+## UC20 · Browser push notifications
+
+### Push control bar · /notifications
+
+<!-- case: notifications-push -->
+
+| UI element | Selector | Notes |
+|---|---|---|
+| Thanh thông báo trình duyệt | `id=push-banner` | Shown when `capabilities.pushEnabled` is true (or when this browser still holds a subscription to deactivate). |
+| Bật thông báo | `id=push-enable` | Shown while browser notification permission is not denied and this device is not yet subscribed. |
+| Trạng thái đang bật | `id=push-status-badge` | Visible while this browser has an active subscription for the signed-in customer. |
+| Tắt trên thiết bị này / Xoá đăng ký cũ | `id=push-disable` | Calls `DELETE /api/v1/me/push-subscriptions/{id}` and unsubscribes the browser without touching the in-app inbox. |
+
 ## UC17 · Ask the assistant
 
 ### Assistant panel on customer pages

@@ -190,10 +190,41 @@ Open http://localhost:5173/login and sign in with the accounts listed above. Sta
 | `VITE_BACKEND_ORIGIN` | `http://127.0.0.1:3000` | Backend address used by the Vite proxy; must match `BIND_ADDR`. |
 | `VITE_API_BASE_URL` | `/api/v1` | API base path. Keep the default for development; set the public API URL for production builds. |
 | `VITE_SEAT_REALTIME_ENABLED` | `true` | Enable WebSocket seat updates. Set to `false` to refresh seat inventory over REST only. |
+| `VITE_PUSH_VAPID_PUBLIC_KEY` | *(empty)* | Public VAPID key (uncompressed P-256 base64url) matching backend `PUSH_VAPID_PUBLIC_KEY`. Safe to expose in the browser; needed only when `push_enabled = true`. |
 
 Customer, staff and admin sign in through the backend. The assistant uses the backend `aiEnabled` capability and requires backend configuration. It has no `VITE_*` setting.
 
 Commit only `.env.example`; `.env` files are excluded by `.gitignore`. All `VITE_*` values are accessible in the browser, so do not store secrets in them. Restart `npm run dev` after changing the frontend `.env`.
+
+### Optional: Browser Web Push Notifications (UC20)
+
+Browser push notifications are disabled by default (`system_settings.push_enabled = false`) and the in-app notification inbox works without them. To enable end-to-end Web Push locally (`http://localhost:5173` is treated as a secure context by Chrome/Edge/Firefox):
+
+1. **Generate an ECDSA P-256 VAPID keypair** (no external account or service needed):
+
+   ```bash
+   node -e "const c=require('crypto'),e=c.createECDH('prime256v1');e.generateKeys();const p=e.getPrivateKey(),priv=Buffer.concat([Buffer.alloc(32-p.length),p]);console.log('PUSH_VAPID_PUBLIC_KEY='+e.getPublicKey(null,'uncompressed').toString('base64url'));console.log('PUSH_VAPID_PRIVATE_KEY='+priv.toString('base64url'))"
+   ```
+
+2. **Add the keys to your local git-ignored `.env` files:**
+   - Root `.env` (keep `PUSH_VAPID_PRIVATE_KEY` secret):
+     ```dotenv
+     PUSH_VAPID_PUBLIC_KEY=<generated-public-key>
+     PUSH_VAPID_PRIVATE_KEY=<generated-private-key>
+     PUSH_VAPID_SUBJECT=mailto:admin@medi-cine.local
+     ```
+   - `src/frontend/.env` (public key only):
+     ```dotenv
+     VITE_PUSH_VAPID_PUBLIC_KEY=<same-generated-public-key>
+     ```
+
+3. **Enable the feature flag in PostgreSQL** (after `make up && make migrate`):
+
+   ```bash
+   docker exec -i medi-cine-postgres psql -U medi_cine -d medi_cine -c "INSERT INTO system_settings (key, value) VALUES ('push_enabled', 'true'::jsonb) ON CONFLICT (key) DO UPDATE SET value = 'true'::jsonb, updated_at = NOW();"
+   ```
+
+4. **Restart the backend and Vite dev server**, sign in as a Customer (`customer@example.com`), open `http://localhost:5173/notifications`, and click **Bật thông báo**. To run the stubbed frontend UC20 suite without starting the backend, run `npx playwright test tests/push-notifications.spec.ts` inside `src/frontend/` (pass `PLAYWRIGHT_CHANNEL=chrome` or `msedge` if Playwright's bundled Chromium is not installed).
 
 ### Authentication Sessions
 

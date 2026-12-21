@@ -250,6 +250,21 @@ export interface NotificationPage extends CursorPage<Notification> {
   unreadCount?: number
 }
 
+// ---- Customer Push Subscriptions (UC20) ----
+export interface PushSubscriptionInput {
+  deviceId: Id
+  endpoint: string
+  p256dh: string
+  auth: string
+}
+
+export interface PushSubscriptionRecord {
+  id: Id
+  deviceId: Id
+  active: boolean
+  createdAt: Timestamp
+}
+
 // ---- Admin Rooms & Layout (UC08) ----
 export interface SeatConfig {
   id: Id

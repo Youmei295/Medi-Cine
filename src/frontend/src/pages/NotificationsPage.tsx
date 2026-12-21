@@ -4,6 +4,7 @@ import { ApiHttpError, generateIdempotencyKey } from '../api/client'
 import { getNotificationApi, listNotificationsApi, markNotificationReadApi } from '../api/notifications'
 import { getBooking } from '../api/reservations'
 import { RequireCustomer } from '../components/RequireCustomer'
+import { PushNotificationBanner } from '../components/notifications/PushNotificationBanner'
 import { notificationCopy, notificationLabels } from '../components/notifications/notificationCopy'
 import { Button, EmptyState, ErrorState, LinkButton, LoadingSkeleton, Notice, StatusBadge } from '../components/ui'
 import { getApiErrorMessage } from '../lib/apiErrorMessages'
@@ -101,6 +102,7 @@ function NotificationList({ filter }: { filter: Filter }) {
   return (
     <>
       <h1 className="display-wide text-step-4 font-bold sm:text-step-5">Thông báo</h1>
+      <PushNotificationBanner />
       <nav aria-label="Lọc thông báo" className="mt-6 inline-flex flex-wrap items-center gap-1 rounded-control border border-seat-line p-1">
         {FILTERS.map((option) => (
           <Link

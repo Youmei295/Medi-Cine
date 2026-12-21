@@ -1,0 +1,19 @@
+{
+  "name": "MEDI-CINE — Đặt vé xem phim",
+  "short_name": "MEDI-CINE",
+  "description": "Đặt vé xem phim trực tuyến và nhận thông báo suất chiếu tại MEDI-CINE.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1a1c",
+  "theme_color": "#0b1a1c",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/favicon-medi-cine.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
