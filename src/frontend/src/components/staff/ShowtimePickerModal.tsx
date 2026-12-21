@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { dateKey, formatTime, formatWeekdayDay } from '../../lib/format'
+import { fold } from '../../lib/movieFilters'
 import type { Movie, ScreenFormat, Showtime } from '../../types/api'
 import {
   Button,
@@ -156,8 +157,12 @@ export function ShowtimePickerModal({
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
+  const searchFilterId = 'staff-showtime-search'
   const dateFilterId = 'staff-showtime-date'
   const formatFilterId = 'staff-showtime-format'
+
+  const [searchQuery, setSearchQuery] = useState('')
+  const [openWindowOnly, setOpenWindowOnly] = useState(false)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -170,7 +175,49 @@ export function ShowtimePickerModal({
     }
   }, [open])
 
-  const hasFilters = dateFilter !== todayKey || Boolean(formatFilter)
+  const openCount = useMemo(
+    () => showtimes.filter((s) => getWindowHint(s, nowMs).kind === 'open').length,
+    [showtimes, nowMs],
+  )
+
+  const groupedShowtimes = useMemo(() => {
+    const needle = fold(searchQuery.trim())
+    const buckets: Record<'open' | 'upcoming' | 'closed', Showtime[]> = {
+      open: [],
+      upcoming: [],
+      closed: [],
+    }
+
+    for (const showtime of showtimes) {
+      const hint = getWindowHint(showtime, nowMs)
+      if (openWindowOnly && hint.kind !== 'open') continue
+      if (needle) {
+        const movieTitle = getShowtimeMovieTitle(showtime, moviesById, ticketMovieTitles) ?? ''
+        const roomName = getShowtimeRoomName(showtime, roomNamesByShowtimeId, roomsById) ?? ''
+        const haystack = fold(`${movieTitle} ${roomName} ${formatTime(showtime.startsAt)} ${showtime.format}`)
+        if (!haystack.includes(needle)) continue
+      }
+      if (hint.kind === 'open') buckets.open.push(showtime)
+      else if (hint.kind === 'upcoming') buckets.upcoming.push(showtime)
+      else buckets.closed.push(showtime)
+    }
+
+    return [
+      { key: 'open' as const, label: 'Đang nhận khách', dotClass: 'bg-moss', items: buckets.open },
+      { key: 'upcoming' as const, label: 'Chưa mở cửa', dotClass: 'bg-sky', items: buckets.upcoming },
+      { key: 'closed' as const, label: 'Đã đóng cửa / Đã huỷ', dotClass: 'bg-dust', items: buckets.closed },
+    ].filter((group) => group.items.length > 0)
+  }, [moviesById, nowMs, openWindowOnly, roomNamesByShowtimeId, roomsById, searchQuery, showtimes, ticketMovieTitles])
+
+  const visibleCount = groupedShowtimes.reduce((sum, group) => sum + group.items.length, 0)
+  const hasLocalFilters = Boolean(searchQuery.trim()) || openWindowOnly
+  const hasFilters = dateFilter !== todayKey || Boolean(formatFilter) || hasLocalFilters
+
+  function handleResetAllFilters() {
+    setSearchQuery('')
+    setOpenWindowOnly(false)
+    onClearFilters()
+  }
 
   return (
     <dialog
@@ -205,8 +252,18 @@ export function ShowtimePickerModal({
         </button>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-end gap-3 border-b border-aisle pb-4">
-        <div className="w-full sm:w-44">
+      <div className="mt-4 space-y-3 border-b border-aisle pb-4">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_10.5rem_10rem]">
+          <Field id={searchFilterId} label="Tìm phim, phòng hoặc giờ">
+            <Input
+              name="showtimeSearch"
+              type="search"
+              value={searchQuery}
+              placeholder="VD: Mai, Phòng 2, 19:30…"
+              autoComplete="off"
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </Field>
           <Field id={dateFilterId} label="Ngày chiếu">
             <Input
               name="date"
@@ -215,8 +272,6 @@ export function ShowtimePickerModal({
               onChange={(e) => onDateFilterChange(e.target.value)}
             />
           </Field>
-        </div>
-        <div className="w-full sm:w-40">
           <Field id={formatFilterId} label="Định dạng">
             <Select
               name="format"
@@ -232,18 +287,40 @@ export function ShowtimePickerModal({
             </Select>
           </Field>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" id="staff-showtime-today" onClick={() => onDateFilterChange(todayKey)}>
-            Hôm nay
-          </Button>
-          {hasFilters && (
-            <Button id="staff-showtime-clear-filters" variant="ghost" size="sm" onClick={onClearFilters}>
-              Xoá bộ lọc
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="staff-showtime-open-only"
+              aria-pressed={openWindowOnly}
+              onClick={() => setOpenWindowOnly((prev) => !prev)}
+              className={`inline-flex min-h-9 items-center gap-2 rounded-control border px-3 py-1.5 text-caption font-semibold transition-colors ${
+                openWindowOnly
+                  ? 'border-moss/70 bg-moss/15 text-moss'
+                  : 'border-seat-line bg-house text-screen hover:border-lamp'
+              }`}
+            >
+              <span aria-hidden="true" className="size-2 rounded-full bg-moss" />
+              <span>Chỉ suất đang nhận khách ({openCount})</span>
+            </button>
+            <Button variant="secondary" size="sm" id="staff-showtime-today" onClick={() => onDateFilterChange(todayKey)}>
+              Hôm nay
             </Button>
+            {hasFilters && (
+              <Button id="staff-showtime-clear-filters" variant="ghost" size="sm" onClick={handleResetAllFilters}>
+                Xoá bộ lọc
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={onRefresh}>
+              Làm mới
+            </Button>
+          </div>
+          {!loading && !error && showtimes.length > 0 && (
+            <p className="tabular text-caption text-dust">
+              Hiển thị {visibleCount}/{showtimes.length} suất
+            </p>
           )}
-          <Button variant="ghost" size="sm" onClick={onRefresh}>
-            Làm mới
-          </Button>
         </div>
       </div>
 
@@ -256,18 +333,20 @@ export function ShowtimePickerModal({
             description={error}
             onRetry={onRefresh}
           />
-        ) : showtimes.length === 0 ? (
+        ) : visibleCount === 0 ? (
           <EmptyState
             illustration="schedule"
             title="Không có suất chiếu phù hợp"
             description={
-              hasFilters
-                ? 'Không tìm thấy suất chiếu nào khớp với bộ lọc ngày hoặc định dạng hiện tại.'
-                : 'Hôm nay chưa có suất chiếu nào. Chọn ngày khác trong bộ lọc để xem lịch chiếu.'
+              hasLocalFilters
+                ? 'Không tìm thấy suất chiếu nào khớp từ khoá hoặc bộ lọc Đang nhận khách.'
+                : hasFilters
+                  ? 'Không tìm thấy suất chiếu nào khớp với bộ lọc ngày hoặc định dạng hiện tại.'
+                  : 'Hôm nay chưa có suất chiếu nào. Chọn ngày khác trong bộ lọc để xem lịch chiếu.'
             }
             action={
               hasFilters ? (
-                <Button variant="secondary" onClick={onClearFilters}>
+                <Button variant="secondary" onClick={handleResetAllFilters}>
                   Đặt lại bộ lọc
                 </Button>
               ) : (
@@ -278,61 +357,69 @@ export function ShowtimePickerModal({
             }
           />
         ) : (
-          <div className="min-w-0">
-            <div className="grid gap-3 sm:grid-cols-2">
-              {showtimes.map((showtime) => {
-                const isSelected = selectedShowtimeId === showtime.id
-                const movieTitle = getShowtimeMovieTitle(showtime, moviesById, ticketMovieTitles)
-                const movieLabel = movieTitle ?? MISSING_SHOWTIME_MOVIE_TITLE
-                const roomName = getShowtimeRoomName(showtime, roomNamesByShowtimeId, roomsById)
+          <div className="min-w-0 space-y-5">
+            {groupedShowtimes.map((group) => (
+              <section key={group.key} aria-label={group.label} className="min-w-0">
+                <h3 className="mb-2.5 flex items-center gap-2 text-caption font-semibold uppercase tracking-wide text-dust">
+                  <span aria-hidden="true" className={`size-2 rounded-full ${group.dotClass}`} />
+                  <span>{group.label} ({group.items.length})</span>
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {group.items.map((showtime) => {
+                    const isSelected = selectedShowtimeId === showtime.id
+                    const movieTitle = getShowtimeMovieTitle(showtime, moviesById, ticketMovieTitles)
+                    const movieLabel = movieTitle ?? MISSING_SHOWTIME_MOVIE_TITLE
+                    const roomName = getShowtimeRoomName(showtime, roomNamesByShowtimeId, roomsById)
 
-                return (
-                  <button
-                    key={showtime.id}
-                    data-showtime-time={formatTime(showtime.startsAt)}
-                    data-showtime-date={dateKey(showtime.startsAt)}
-                    data-showtime-format={showtime.format}
-                    data-movie-title={movieTitle}
-                    data-showtime-room={roomName}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => onSelectShowtime(showtime)}
-                    className={`min-w-0 rounded-control border p-3.5 text-left transition-colors duration-150 ${
-                      isSelected
-                        ? 'border-lamp bg-lamp/10'
-                        : 'border-seat-line bg-house hover:border-lamp'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="min-w-0 flex-1 truncate font-semibold text-screen" title={movieLabel}>
-                        {movieLabel}
-                      </p>
-                      <span className="shrink-0 rounded-control border border-seat-line px-2 py-0.5 text-caption font-semibold text-screen">
-                        {showtime.format}
-                      </span>
-                    </div>
+                    return (
+                      <button
+                        key={showtime.id}
+                        data-showtime-time={formatTime(showtime.startsAt)}
+                        data-showtime-date={dateKey(showtime.startsAt)}
+                        data-showtime-format={showtime.format}
+                        data-movie-title={movieTitle}
+                        data-showtime-room={roomName}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => onSelectShowtime(showtime)}
+                        className={`min-w-0 rounded-control border p-3.5 text-left transition-colors duration-150 ${
+                          isSelected
+                            ? 'border-lamp bg-lamp/10'
+                            : 'border-seat-line bg-house hover:border-lamp'
+                        } ${group.key === 'closed' && !isSelected ? 'opacity-80' : ''}`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <p className="min-w-0 flex-1 truncate font-semibold text-screen" title={movieLabel}>
+                            {movieLabel}
+                          </p>
+                          <span className="shrink-0 rounded-control border border-seat-line px-2 py-0.5 text-caption font-semibold text-screen">
+                            {showtime.format}
+                          </span>
+                        </div>
 
-                    <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                      <p className="tabular text-step-1 font-bold text-lamp">
-                        {formatTime(showtime.startsAt)} đến {formatTime(showtime.endsAt)}
-                      </p>
-                      <p className="text-caption text-dust">
-                        {formatWeekdayDay(showtime.startsAt)}
-                        {roomName ? `, ${roomName}` : ''}
-                      </p>
-                    </div>
+                        <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                          <p className="tabular text-step-1 font-bold text-lamp">
+                            {formatTime(showtime.startsAt)} đến {formatTime(showtime.endsAt)}
+                          </p>
+                          <p className="text-caption text-dust">
+                            {formatWeekdayDay(showtime.startsAt)}
+                            {roomName ? `, ${roomName}` : ''}
+                          </p>
+                        </div>
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      <StatusBadge
-                        status={showtime.status}
-                        labelOverride={showtime.status === 'ACTIVE' ? 'Đang mở bán' : undefined}
-                      />
-                      <WindowHintBadge showtime={showtime} nowMs={nowMs} />
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                          <StatusBadge
+                            status={showtime.status}
+                            labelOverride={showtime.status === 'ACTIVE' ? 'Đang mở bán' : undefined}
+                          />
+                          <WindowHintBadge showtime={showtime} nowMs={nowMs} />
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            ))}
             <CursorPagination
               buttonId="staff-showtime-load-more"
               hasMore={Boolean(nextCursor)}
