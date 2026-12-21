@@ -98,6 +98,15 @@ type QrLoadState =
   | { status: 'ready'; url: string }
   | { status: 'error'; message: string }
 
+function buildTicketPdfFilename(ticket: Pick<Ticket, 'id' | 'seatLabel'>): string {
+  const safeSeat = ticket.seatLabel.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12)
+  const shortId = ticket.id.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toLowerCase()
+  if (safeSeat && shortId) return `ve-medi-cine-${safeSeat}-${shortId}.pdf`
+  if (shortId) return `ve-medi-cine-${shortId}.pdf`
+  if (safeSeat) return `ve-medi-cine-${safeSeat}.pdf`
+  return 've-medi-cine-ticket.pdf'
+}
+
 export interface ETicketCardProps {
   ticket: Ticket
   movie?: MovieDetails | null
@@ -243,7 +252,7 @@ export function ETicketCard({
     try {
       const blob = await downloadTicketPdfApi(ticket.id, controller.signal)
       if (controller.signal.aborted) return
-      triggerBlobDownload(blob, `ticket-${ticket.id}.pdf`)
+      triggerBlobDownload(blob, buildTicketPdfFilename(ticket))
     } catch (error: unknown) {
       if (controller.signal.aborted) return
       const copy = getApiErrorMessage(error, {
@@ -259,7 +268,7 @@ export function ETicketCard({
         setDownloadingPdf(false)
       }
     }
-  }, [ticket.id, triggerBlobDownload])
+  }, [ticket, triggerBlobDownload])
 
   const handleAddToCalendar = useCallback(() => {
     if (Number.isNaN(Date.parse(ticket.startsAt))) return

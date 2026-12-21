@@ -10,10 +10,11 @@ use axum::{
 use sqlx::{PgPool, Row};
 use uuid::Uuid;
 
+use crate::domain::ticket_pdf::{TicketDetails, render_with_details};
 use crate::{
     domain::tickets::{
         TicketDto, TicketPendingDto, TicketStatus, build_qr_image_url, build_qr_payload,
-        render_qr_png, render_ticket_pdf,
+        build_ticket_pdf_filename, render_qr_png,
     },
     http::{
         auth::{BoxFuture, CustomerActor},
@@ -38,8 +39,14 @@ pub enum BookingTicketsOutcome {
 }
 
 #[derive(Debug, Clone)]
+pub struct OwnedTicket {
+    ticket: TicketDto,
+    details: TicketDetails,
+}
+
+#[derive(Debug, Clone)]
 pub enum TicketReadOutcome {
-    Ready(Box<TicketDto>),
+    Ready(Box<OwnedTicket>),
     Unpaid,
     NotFound,
 }
@@ -337,6 +344,14 @@ impl TicketStore for PgTicketStore {
                     b.public_id AS booking_public_id,
                     m.public_id AS movie_public_id,
                     m.title AS movie_title,
+                    m.age_rating, m.duration_min, r.format AS room_format,
+                    COALESCE(
+                        (SELECT item->>'type' FROM room_layout_versions lv
+                         CROSS JOIN LATERAL jsonb_array_elements(lv.seats_snapshot) item
+                         WHERE lv.room_id = sh.room_id AND lv.layout_version = sh.layout_version
+                           AND item->>'seatId' = s.public_id::text LIMIT 1),
+                        (SELECT name FROM seat_types WHERE id = s.seat_type_id)
+                    ) AS seat_type,
                     r.public_id AS room_public_id,
                     r.name AS room_name,
                     sh.public_id AS showtime_public_id,
@@ -399,7 +414,18 @@ impl TicketStore for PgTicketStore {
             }
 
             let dto = map_ticket_row(&row, &self.public_base_url)?;
-            Ok(TicketReadOutcome::Ready(Box::new(dto)))
+            // Keep print-only metadata out of the public Ticket response.
+            let invalid = |_| ApiError::internal("Failed to read ticket details");
+            let details = TicketDetails {
+                rating: row.try_get("age_rating").map_err(invalid)?,
+                duration: row.try_get("duration_min").map_err(invalid)?,
+                format: row.try_get("room_format").map_err(invalid)?,
+                seat_type: row.try_get("seat_type").map_err(invalid)?,
+            };
+            Ok(TicketReadOutcome::Ready(Box::new(OwnedTicket {
+                ticket: dto,
+                details,
+            })))
         })
     }
 
@@ -736,7 +762,10 @@ impl TicketStore for InMemoryTicketStore {
                     {
                         return Ok(TicketReadOutcome::NotFound);
                     }
-                    return Ok(TicketReadOutcome::Ready(Box::new(dto.clone())));
+                    return Ok(TicketReadOutcome::Ready(Box::new(OwnedTicket {
+                        ticket: dto.clone(),
+                        details: TicketDetails::default(),
+                    })));
                 }
             }
 
@@ -855,7 +884,7 @@ async fn get_ticket(
     State(state): State<AppState>,
     Path(ticket_id): Path<String>,
 ) -> Result<Json<TicketDto>, ApiError> {
-    let ticket = load_owned_ticket(&state, actor.user_id, &ticket_id).await?;
+    let OwnedTicket { ticket, .. } = load_owned_ticket(&state, actor.user_id, &ticket_id).await?;
     Ok(Json(ticket))
 }
 
@@ -864,9 +893,11 @@ async fn download_ticket(
     State(state): State<AppState>,
     Path(ticket_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let ticket = load_owned_ticket(&state, actor.user_id, &ticket_id).await?;
-    let pdf = render_ticket_pdf(&ticket);
-    let disposition = format!("attachment; filename=\"ticket-{}.pdf\"", ticket.id);
+    let OwnedTicket { ticket, details } =
+        load_owned_ticket(&state, actor.user_id, &ticket_id).await?;
+    let pdf = render_with_details(&ticket, &details);
+    let filename = build_ticket_pdf_filename(&ticket);
+    let disposition = format!("attachment; filename=\"{filename}\"");
 
     let mut resp = (StatusCode::OK, pdf).into_response();
     resp.headers_mut().insert(
@@ -886,7 +917,7 @@ async fn get_ticket_qr_image(
     State(state): State<AppState>,
     Path(ticket_id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let ticket = load_owned_ticket(&state, actor.user_id, &ticket_id).await?;
+    let OwnedTicket { ticket, .. } = load_owned_ticket(&state, actor.user_id, &ticket_id).await?;
     let png = render_qr_png(&ticket.qr_text)
         .map_err(|_| ApiError::internal("Failed to render ticket QR image"))?;
 
@@ -902,7 +933,7 @@ async fn load_owned_ticket(
     state: &AppState,
     owner_user_id: i64,
     ticket_id: &str,
-) -> Result<TicketDto, ApiError> {
+) -> Result<OwnedTicket, ApiError> {
     if !is_valid_opaque_id(ticket_id) {
         return Err(ApiError::not_found("Ticket not found"));
     }

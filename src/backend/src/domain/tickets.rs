@@ -1,7 +1,9 @@
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Utc};
 use qrcode::{Color, QrCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+pub use super::ticket_pdf::render_ticket_pdf;
 
 /// OpenAPI `TicketStatus` enum (`UNUSED`, `USED`, `CANCELLED`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,92 +108,28 @@ pub fn render_qr_png(qr_text: &str) -> Result<Vec<u8>, String> {
     Ok(encode_grayscale_png(dim as u32, dim as u32, &raw))
 }
 
-/// Renders a minimal, standards-compliant PDF 1.4 e-ticket document (`application/pdf`)
-/// containing the ticket metadata, usage status, and QR text payload.
-pub fn render_ticket_pdf(ticket: &TicketDto) -> Vec<u8> {
-    let starts_str = ticket.starts_at.to_rfc3339_opts(SecondsFormat::Secs, true);
-    let used_str = ticket
-        .used_at
-        .map(|t| t.to_rfc3339_opts(SecondsFormat::Secs, true))
-        .unwrap_or_else(|| "N/A".to_owned());
+/// Builds a compact, safe download filename for a ticket PDF (e.g. `ve-medi-cine-H4-11884cd3.pdf`).
+pub fn build_ticket_pdf_filename(ticket: &TicketDto) -> String {
+    let safe_seat: String = ticket
+        .seat_label
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(12)
+        .collect();
+    let short_id: String = ticket
+        .id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .take(8)
+        .collect::<String>()
+        .to_ascii_lowercase();
 
-    let lines = [
-        "MEDI-CINE E-TICKET".to_owned(),
-        format!("Ticket ID: {}", ticket.id),
-        format!("Booking ID: {}", ticket.booking_id),
-        format!("Movie: {}", ticket.movie_title),
-        format!("Room: {}", ticket.room_name),
-        format!("Showtime: {starts_str}"),
-        format!("Seat: {}", ticket.seat_label),
-        format!("Status: {}", ticket.status.as_str()),
-        format!("Used At: {used_str}"),
-        format!("QR Payload: {}", ticket.qr_text),
-    ];
-
-    let mut content = String::from("BT\n/F1 12 Tf\n50 760 Td\n18 TL\n");
-    for (idx, line) in lines.iter().enumerate() {
-        let escaped = escape_pdf_text(line);
-        if idx == 0 {
-            content.push_str(&format!("({escaped}) Tj\n"));
-        } else {
-            content.push_str(&format!("T* ({escaped}) Tj\n"));
-        }
+    match (safe_seat.is_empty(), short_id.is_empty()) {
+        (false, false) => format!("ve-medi-cine-{safe_seat}-{short_id}.pdf"),
+        (true, false) => format!("ve-medi-cine-{short_id}.pdf"),
+        (false, true) => format!("ve-medi-cine-{safe_seat}.pdf"),
+        (true, true) => "ve-medi-cine-ticket.pdf".to_owned(),
     }
-    content.push_str("ET\n");
-
-    build_minimal_pdf(&content)
-}
-
-fn escape_pdf_text(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '(' => out.push_str("\\("),
-            ')' => out.push_str("\\)"),
-            c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
-            _ => out.push('?'),
-        }
-    }
-    out
-}
-
-fn build_minimal_pdf(stream_content: &str) -> Vec<u8> {
-    let objects = [
-        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".to_owned(),
-        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n".to_owned(),
-        "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n".to_owned(),
-        format!(
-            "4 0 obj\n<< /Length {} >>\nstream\n{}endstream\nendobj\n",
-            stream_content.len(),
-            stream_content
-        ),
-        "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n".to_owned(),
-    ];
-
-    let mut pdf = Vec::new();
-    pdf.extend_from_slice(b"%PDF-1.4\n");
-
-    let mut offsets = Vec::with_capacity(objects.len());
-    for obj in &objects {
-        offsets.push(pdf.len());
-        pdf.extend_from_slice(obj.as_bytes());
-    }
-
-    let xref_offset = pdf.len();
-    pdf.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
-    pdf.extend_from_slice(b"0000000000 65535 f \n");
-    for offset in offsets {
-        pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
-    }
-    pdf.extend_from_slice(
-        format!(
-            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n",
-            objects.len() + 1
-        )
-        .as_bytes(),
-    );
-    pdf
 }
 
 fn encode_grayscale_png(width: u32, height: u32, raw_scanlines: &[u8]) -> Vec<u8> {
@@ -312,5 +250,9 @@ mod tests {
         let pdf = render_ticket_pdf(&ticket);
         assert!(pdf.starts_with(b"%PDF-1.4\n"));
         assert!(pdf.ends_with(b"%%EOF\n"));
+        assert_eq!(
+            build_ticket_pdf_filename(&ticket),
+            "ve-medi-cine-A1-tktdemo0.pdf"
+        );
     }
 }
