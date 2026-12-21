@@ -285,7 +285,7 @@ fn log_redaction_never_leaks_secrets() {
     assert_eq!(masked["safe"], "ok");
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn refresh_rotation_reuse_detection_csrf_and_revocation(pool: PgPool) {
     let (user_id, _) = seed_user(
         &pool,
@@ -517,7 +517,7 @@ async fn refresh_rotation_reuse_detection_csrf_and_revocation(pool: PgPool) {
     assert_eq!(st, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn oversized_body_returns_413_and_anti_hold_hogging_returns_422(pool: PgPool) {
     let (user_id, _) = seed_user(&pool, "hold@example.invalid", "CUSTOMER", "StrongPass123!").await;
     let token = seed_session_token(&pool, user_id).await;
@@ -616,7 +616,7 @@ async fn oversized_body_returns_413_and_anti_hold_hogging_returns_422(pool: PgPo
     assert_eq!(body["code"], "LIMIT_EXCEEDED");
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn webhook_key_rotation_event_id_dedup_and_stale_sent_at_reconciliation(pool: PgPool) {
     let fixed_now: DateTime<Utc> = "2026-12-20T10:00:00Z".parse().unwrap();
     let (user_id, _) = seed_user(&pool, "wh@example.invalid", "CUSTOMER", "StrongPass123!").await;
@@ -813,7 +813,7 @@ async fn webhook_key_rotation_event_id_dedup_and_stale_sent_at_reconciliation(po
     assert_eq!(ack["RspCode"], "02");
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn sqli_unknown_fields_and_malicious_urls_are_rejected(pool: PgPool) {
     let (admin_id, _) =
         seed_user(&pool, "adm-sec@example.invalid", "ADMIN", "StrongPass123!").await;

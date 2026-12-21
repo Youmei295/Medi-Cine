@@ -10,7 +10,7 @@ names = ['RegisterInput', 'ProfileInput', 'CredentialInput', 'MovieInput', 'Movi
          'RoomInput', 'RoomUpdate', 'LayoutInput', 'ShowtimeInput', 'ShowtimeUpdate',
          'CancelShowtimeInput', 'SeatConfig', 'SeatType', 'Id', 'Category', 'ReviewInput']
 output = json.dumps({name: schemas[name] for name in names}, ensure_ascii=False, indent=2) + '\n'
-path = root / 'backend/src/shared/request_schemas.json'
+path = root / 'src/backend/src/shared/request_schemas.json'
 if '--check' in sys.argv:
     if path.read_text(encoding='utf-8') != output:
         raise SystemExit('Request schema snapshot differs from OpenAPI')

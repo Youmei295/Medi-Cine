@@ -259,7 +259,7 @@ async fn payment_fixture(
     (payment, booking, sh)
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc09_payment_admission_before_cancel_preserves_history(pool: PgPool) {
     use crate::http::v1::tickets::{PgTicketStore, TicketStore};
     let app = Server::start(pool.clone()).await;
@@ -297,7 +297,7 @@ async fn uc09_payment_admission_before_cancel_preserves_history(pool: PgPool) {
         .unwrap();
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc09_cancel_before_payment_and_worker_retry(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -335,7 +335,7 @@ async fn uc09_cancel_before_payment_and_worker_retry(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc09_concurrent_cancel_payment_and_admission_fences(pool: PgPool) {
     use crate::http::v1::tickets::{PgTicketStore, TicketStore};
     let app = Server::start(pool.clone()).await;
@@ -408,7 +408,7 @@ async fn uc09_concurrent_cancel_payment_and_admission_fences(pool: PgPool) {
     assert_eq!(count, 0);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc06_registration_profile_credentials_and_roles(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let body = json!({"displayName":"Customer","email":"NEW@example.invalid","password":PASSWORD});
@@ -600,7 +600,7 @@ async fn uc06_registration_profile_credentials_and_roles(pool: PgPool) {
     app.read("/me/profile", None, 401).await;
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc07_movie_admin_and_regression(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -686,7 +686,7 @@ async fn uc07_movie_admin_and_regression(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc07_credits_and_unannounced_length(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -758,7 +758,7 @@ async fn uc07_credits_and_unannounced_length(pool: PgPool) {
     .await;
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn movie_release_date_in_lists_and_details(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -786,7 +786,7 @@ async fn movie_release_date_in_lists_and_details(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn coming_soon_movie_opens_on_its_vietnam_release_day(pool: PgPool) {
     let run = async |at: &str| {
         crate::jobs::movie_release::run_once(&pool, at.parse().unwrap())
@@ -820,7 +820,7 @@ async fn coming_soon_movie_opens_on_its_vietnam_release_day(pool: PgPool) {
     assert_eq!(state("BE04 Hidden"), ("INACTIVE", 1));
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc07_movie_backdrop_round_trip(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -897,7 +897,7 @@ async fn uc07_movie_backdrop_round_trip(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc07_movie_synopsis_round_trip(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -968,7 +968,7 @@ async fn uc07_movie_synopsis_round_trip(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -1115,7 +1115,7 @@ async fn uc08_layout_ids_versions_and_guards(pool: PgPool) {
     assert_eq!(reopened["operationalStatus"], "ACTIVE");
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc08_seat_service_changes_reach_upcoming_showtimes_but_spare_reserved_seats(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -1212,7 +1212,7 @@ async fn uc08_seat_service_changes_reach_upcoming_showtimes_but_spare_reserved_s
     assert_eq!(refused["context"], Value::Null);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc09_schedule_transitions_overlap_permissions_and_stale_impact(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -1303,7 +1303,7 @@ async fn uc09_schedule_transitions_overlap_permissions_and_stale_impact(pool: Pg
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc09_week_includes_previous_night_cleaning(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -1333,11 +1333,11 @@ async fn uc09_week_includes_previous_night_cleaning(pool: PgPool) {
         .await;
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn uc0609_dev_seed_repeatability_and_historical_layout(pool: PgPool) {
     const SEED: &str = concat!(
-        include_str!("../../../sql/seed/003_uc0609.sql"),
-        include_str!("../../../sql/fixtures/003_uc0609_catalogue.sql"),
+        include_str!("../../../../sql/seed/003_uc0609.sql"),
+        include_str!("../../../../sql/fixtures/003_uc0609_catalogue.sql"),
     );
     sqlx::raw_sql(SEED).execute(&pool).await.unwrap();
     let snapshot = seed_snapshot(&pool).await;
@@ -1424,7 +1424,7 @@ async fn seed_snapshot(pool: &PgPool) -> Value {
     sqlx::query_scalar("SELECT jsonb_build_object('movies',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM movies m),'rooms',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM rooms r),'seats',(SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM seats s),'shows',(SELECT jsonb_agg(to_jsonb(sh) ORDER BY id) FROM showtimes sh),'layouts',(SELECT jsonb_agg(to_jsonb(lv) ORDER BY room_id,layout_version) FROM room_layout_versions lv),'bookings',(SELECT jsonb_agg(to_jsonb(b) ORDER BY id) FROM bookings b),'payments',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM payments p),'tickets',(SELECT jsonb_agg(to_jsonb(t) ORDER BY id) FROM tickets t))").fetch_one(pool).await.unwrap()
 }
 
-#[sqlx::test(migrations = "../sql/migrations")]
+#[sqlx::test(migrations = "../../sql/migrations")]
 async fn uc06_concurrent_registration_and_login_credential_change(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let body =
@@ -1495,7 +1495,7 @@ async fn wait_for_account_waiter(pool: &PgPool, pattern: &str) {
     }).await.expect("account operation must be waiting at the authoritative lock");
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc09_draft_activation_validation_and_concurrent_schedule(pool: PgPool) {
     let app = Server::start(pool.clone()).await;
     let (_, admin) = app.provision(&pool, "admin", "ADMIN", true).await;
@@ -1607,7 +1607,7 @@ async fn uc09_draft_activation_validation_and_concurrent_schedule(pool: PgPool) 
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn uc09_admission_rechecks_clock_after_waiting_for_lock(pool: PgPool) {
     use crate::http::v1::tickets::{PgTicketStore, TicketStore};
     let app = Server::start(pool.clone()).await;

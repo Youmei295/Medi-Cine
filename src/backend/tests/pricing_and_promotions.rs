@@ -775,7 +775,7 @@ async fn uc18_book(fx: &PgFixture, hold: &str, key: &str, quote: &Value) -> (Sta
     (status, body)
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05", "uc18"))]
 async fn sc_u18_b01_b02_b03_and_a03_fixed_discount_and_snapshot(pool: PgPool) {
     let fx = PgFixture::new(&pool).await;
     let hold = uc18_hold(&fx, &fx.seats).await;
@@ -871,7 +871,7 @@ async fn sc_u18_b01_b02_b03_and_a03_fixed_discount_and_snapshot(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05", "uc18"))]
 async fn sc_u18_a02_applies_movie_showtime_and_all_seat_conditions(pool: PgPool) {
     let fx = PgFixture::new(&pool).await;
     let different_movie: String = sqlx::query_scalar(
@@ -973,7 +973,7 @@ async fn uc18_write_counts(pool: &PgPool) -> (i64, i64, i64) {
     .unwrap()
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05", "uc18"))]
 async fn sc_u18_a01_a02_a05_reject_without_changing_base_prices(pool: PgPool) {
     let fx = PgFixture::new(&pool).await;
     let hold = uc18_hold(&fx, &fx.seats).await;
@@ -1036,7 +1036,7 @@ async fn sc_u18_a01_a02_a05_reject_without_changing_base_prices(pool: PgPool) {
     assert_eq!(restored["total"], 200_000);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05", "uc18"))]
 async fn sc_x_rounding_and_zero_amount_enforce_payable_boundary(pool: PgPool) {
     let fx = PgFixture::new(&pool).await;
     let hold = uc18_hold(&fx, &fx.seats[..1]).await;
@@ -1084,7 +1084,7 @@ async fn sc_x_rounding_and_zero_amount_enforce_payable_boundary(pool: PgPool) {
     assert_eq!(base_price, 10_001);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05", "uc18"))]
 async fn sc_u18_expiry_and_changed_version_require_new_quote(pool: PgPool) {
     let fx = PgFixture::new(&pool).await;
     let hold = uc18_hold(&fx, &fx.seats).await;
@@ -1132,7 +1132,7 @@ async fn wait_for_uc18_promotion_lock(pool: &PgPool, writer: i32) {
     .expect("the request should be waiting on the promotion writer");
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05", "uc18"))]
 async fn sc_u18_a02_concurrent_restriction_edit_uses_committed_version(pool: PgPool) {
     let fx = PgFixture::new(&pool).await;
     let hold = uc18_hold(&fx, &fx.seats).await;
@@ -1176,7 +1176,7 @@ async fn sc_u18_a02_concurrent_restriction_edit_uses_committed_version(pool: PgP
     assert_eq!(uc18_write_counts(&pool).await, (0, 0, 0));
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05", "uc18"))]
 async fn sc_u18_a04_hold_expiry_and_promotion_expiry_while_waiting(pool: PgPool) {
     let fx = PgFixture::new(&pool).await;
     let hold = uc18_hold(&fx, &fx.seats).await;
@@ -1239,7 +1239,7 @@ async fn sc_u18_a04_hold_expiry_and_promotion_expiry_while_waiting(pool: PgPool)
     assert_eq!(uc18_write_counts(&pool).await, (1, 0, 0));
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05", "uc18"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05", "uc18"))]
 async fn sc_u18_quote_uses_current_time_after_waiting(pool: PgPool) {
     let fx = PgFixture::new(&pool).await;
     let hold = uc18_hold(&fx, &fx.seats).await;
@@ -1267,7 +1267,7 @@ async fn sc_u18_quote_uses_current_time_after_waiting(pool: PgPool) {
     assert_eq!(quote["remainingSeconds"], 299);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_uc10_price_rules_crud_pagination_idempotency_audit_and_production_router(pool: PgPool) {
     // SC-U10-B01, SC-U10-B02, SC-U10-B03, SC-U10-A01, SC-U10-A02, SC-U10-A04
     let fx = PgFixture::new(&pool).await;
@@ -1549,7 +1549,7 @@ async fn pg_uc10_price_rules_crud_pagination_idempotency_audit_and_production_ro
     assert_eq!(staff_forbidden["code"], "ROLE_FORBIDDEN");
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_uc15_promotions_conditions_batch_refs_and_audit(pool: PgPool) {
     // SC-U15-B01, SC-U15-B02, SC-U15-B03, SC-U15-B04, SC-U15-A01, SC-U15-A02
     let fx = PgFixture::new(&pool).await;
@@ -1793,7 +1793,7 @@ async fn pg_uc15_promotions_conditions_batch_refs_and_audit(pool: PgPool) {
     assert_eq!(missing_resource_ids, 0);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn pg_uc10_and_uc15_stale_quote_and_preserved_booking_snapshots(pool: PgPool) {
     // SC-U10-A03 & SC-U15-A03:
     // Price rule or promotion edits invalidate unconfirmed quotes (409 QUOTE_STALE),

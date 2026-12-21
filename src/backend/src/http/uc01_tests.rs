@@ -27,11 +27,13 @@ async fn verify(pool: PgPool, group: &'static str) {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()
+            .parent()
+            .unwrap()
             .to_owned();
         Command::new(std::env::var("PYTHON").unwrap_or_else(|_| "python".into()))
             .arg(root.join("scripts/verify_uc01.py"))
             .args(["--base-url", &base, "--group", group, "--manifest"])
-            .arg(root.join("backend/src/http/fixtures/uc01_manifest.json"))
+            .arg(root.join("src/backend/src/http/fixtures/uc01_manifest.json"))
             .output()
             .expect("Python with PyYAML and jsonschema is required, as for the contract validator")
     })
@@ -58,23 +60,23 @@ async fn snapshot(pool: &PgPool) -> Value {
         .fetch_one(pool).await.unwrap()
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc01"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc01"))]
 async fn uc01_catalogue_filters_and_pagination(pool: PgPool) {
     verify(pool, "catalogue").await;
 }
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc01"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc01"))]
 async fn uc01_details_and_empty_showtimes(pool: PgPool) {
     verify(pool, "details").await;
 }
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc01"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc01"))]
 async fn uc01_public_showtimes_and_vietnam_midnight(pool: PgPool) {
     verify(pool, "showtimes").await;
 }
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc01"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc01"))]
 async fn uc01_invalid_queries_and_foreign_cursors(pool: PgPool) {
     verify(pool, "errors").await;
 }
-#[sqlx::test(migrations = "../sql/migrations", fixtures("uc01"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("uc01"))]
 async fn uc01_database_outage(pool: PgPool) {
     verify(pool, "outage").await;
 }

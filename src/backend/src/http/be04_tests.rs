@@ -139,7 +139,7 @@ async fn staff(pool: &PgPool) {
     }
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn be04_staff_session_http(pool: PgPool) {
     staff(&pool).await;
     let app = Server::start(pool.clone()).await;
@@ -193,7 +193,7 @@ async fn be04_staff_session_http(pool: PgPool) {
     .await;
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn be04_fixture_and_session_db_failure(pool: PgPool) {
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM showtime_seats")
         .fetch_one(&pool)
@@ -218,7 +218,7 @@ async fn discovery_snapshot(pool: &PgPool) -> Value {
         .fetch_one(pool).await.unwrap()
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn be04_showtimes_count_free_seats(pool: PgPool) {
     staff(&pool).await;
     let app = Server::start(pool.clone()).await;
@@ -246,7 +246,7 @@ async fn be04_showtimes_count_free_seats(pool: PgPool) {
     assert_eq!(free().await, 0);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be04"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be04"))]
 async fn be04_discovery_http(pool: PgPool) {
     staff(&pool).await;
     let before = discovery_snapshot(&pool).await;

@@ -141,7 +141,7 @@ mod tests {
     };
 
     #[sqlx::test(
-        migrations = "../sql/migrations",
+        migrations = "../../sql/migrations",
         fixtures(path = "../../tests/fixtures", scripts("be02", "be05"))
     )]
     async fn silent_timeout_is_discovered_and_kept_pending_without_unverified_fulfillment(
@@ -215,11 +215,11 @@ mod tests {
         server.abort();
     }
 
-    #[sqlx::test(migrations = "../sql/migrations")]
+    #[sqlx::test(migrations = "../../sql/migrations")]
     async fn gateway_status_keeps_conflict_queued_until_verified_final_evidence(pool: PgPool) {
         sqlx::raw_sql(concat!(
-            include_str!("../../../sql/seed/003_uc0609.sql"),
-            include_str!("../../../sql/fixtures/003_uc0609_catalogue.sql"),
+            include_str!("../../../../sql/seed/003_uc0609.sql"),
+            include_str!("../../../../sql/fixtures/003_uc0609_catalogue.sql"),
         ))
         .execute(&pool)
         .await

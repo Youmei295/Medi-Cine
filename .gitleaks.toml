@@ -8,8 +8,8 @@ description = "Allowlist documented dev/test placeholders and synthetic fixtures
 paths = [
   '''^\.env\.example$''',
   '''^sql/dev/001_dev_accounts\.sql$''',
-  '''^backend/tests/fixtures/.*''',
-  '''^backend/src/http/fixtures/.*''',
+  '''^src/backend/tests/fixtures/.*''',
+  '''^src/backend/src/http/fixtures/.*''',
   '''^docs/.*''',
 ]
 regexes = [

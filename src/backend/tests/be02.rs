@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use support::*;
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn fixture_inputs_match_the_contract(pool: PgPool) {
@@ -89,7 +89,7 @@ async fn fixture_inputs_match_the_contract(pool: PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn competing_holds_acquire_all_or_none(pool: PgPool) {
@@ -131,7 +131,7 @@ async fn competing_holds_acquire_all_or_none(pool: PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn release_is_owner_scoped_and_preserves_a_newer_allocation(pool: PgPool) {
@@ -170,7 +170,7 @@ async fn release_is_owner_scoped_and_preserves_a_newer_allocation(pool: PgPool) 
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn hold_expires_at_the_request_deadline(pool: PgPool) {
@@ -207,7 +207,7 @@ async fn hold_expires_at_the_request_deadline(pool: PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn booking_keeps_one_pending_price_snapshot_per_hold(pool: PgPool) {
@@ -280,7 +280,7 @@ async fn booking_keeps_one_pending_price_snapshot_per_hold(pool: PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn booking_rejects_stale_quotes_and_expired_allocations(pool: PgPool) {
@@ -380,7 +380,7 @@ async fn expect_event(pool: &PgPool, event: &str, seconds: i64, reason: Option<&
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn confirmed_payment_and_event_commit_or_roll_back_together(pool: PgPool) {
@@ -481,7 +481,7 @@ async fn expect_failed_payment(
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn verified_provider_cancellation_releases_seats_and_emits_failure(pool: PgPool) {
@@ -522,7 +522,7 @@ async fn verified_provider_cancellation_releases_seats_and_emits_failure(pool: P
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn expiry_wins_at_the_exact_hold_deadline(pool: PgPool) {
@@ -540,7 +540,7 @@ async fn expiry_wins_at_the_exact_hold_deadline(pool: PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn payment_deadline_expires_an_unverified_payment(pool: PgPool) {
@@ -574,7 +574,7 @@ async fn payment_deadline_expires_an_unverified_payment(pool: PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../sql/migrations",
+    migrations = "../../sql/migrations",
     fixtures("be02", "be02_contract_ids")
 )]
 async fn cancelled_showtime_fences_fulfillment(pool: PgPool) {

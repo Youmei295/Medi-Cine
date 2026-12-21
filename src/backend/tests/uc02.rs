@@ -222,7 +222,7 @@ async fn subscribe(socket: &mut Socket, snapshot: &Value) -> Value {
     receive(socket).await
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_seat_race(pool: PgPool) {
     // Allow both shared fixture actors to contend past the per-customer hold quota so this test
     // exercises the PostgreSQL seat conflict lock fence across all 60 simultaneous requests.
@@ -336,7 +336,7 @@ async fn sc_x_seat_race(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_partial(pool: PgPool) {
     let fixture = Fixture::start(&pool, Arc::new(FixedClock::new(initial_time()))).await;
     assert_eq!(
@@ -367,7 +367,7 @@ async fn sc_x_partial(pool: PgPool) {
     assert_eq!(snapshot["version"], 43);
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_foreign_hold(pool: PgPool) {
     let fixture = Fixture::start(&pool, Arc::new(FixedClock::new(initial_time()))).await;
     let (status, owned) = fixture
@@ -395,7 +395,7 @@ async fn sc_x_foreign_hold(pool: PgPool) {
     assert_eq!(fixture.map().await["seats"][0]["state"], "AVAILABLE");
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn expiry_without_worker(pool: PgPool) {
     sqlx::query("UPDATE system_settings SET value = '1'::jsonb WHERE key = 'hold_ttl_seconds'")
         .execute(&pool)
@@ -443,7 +443,7 @@ async fn expiry_without_worker(pool: PgPool) {
     assert_eq!(allocation, id(&new_hold));
 }
 
-#[sqlx::test(migrations = "../sql/migrations", fixtures("be02", "be05"))]
+#[sqlx::test(migrations = "../../sql/migrations", fixtures("be02", "be05"))]
 async fn sc_x_wss_gap(pool: PgPool) {
     let clock = FixedClock::new(initial_time());
     let fixture = Fixture::start(&pool, Arc::new(clock.clone())).await;

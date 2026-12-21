@@ -92,7 +92,7 @@ def main():
     args = parser.parse_args()
     now = datetime.now(timezone.utc)
     name = 'uc01_' + now.strftime('%Y%m%d%H%M%S') + '_' + uuid.uuid4().hex[:8]
-    output = args.output or ROOT / 'backend/target/uc01' / name
+    output = args.output or ROOT / 'src/backend/target/uc01' / name
     output.mkdir(parents=True, exist_ok=False)
     report = {'result': 'FAIL', 'database': name, 'executedAt': now.isoformat(), 'checks': {}}
     try:
@@ -100,14 +100,14 @@ def main():
         report['workingTree'] = command(['git', 'status', '--porcelain'])
         if not args.no_build:
             print('Building integrated backend', flush=True)
-            build = subprocess.run(['cargo', 'build', '--locked', '--manifest-path', 'backend/Cargo.toml'],
+            build = subprocess.run(['cargo', 'build', '--locked', '--manifest-path', 'src/backend/Cargo.toml'],
                                    cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             (output / 'build.log').write_bytes(build.stdout)
             if build.returncode:
                 raise RuntimeError('Build failed; inspect build.log')
-        binary = ROOT / 'backend/target/debug' / ('medi-cine-backend.exe' if os.name == 'nt' else 'medi-cine-backend')
+        binary = ROOT / 'src/backend/target/debug' / ('medi-cine-backend.exe' if os.name == 'nt' else 'medi-cine-backend')
         report['binarySha256'] = hashlib.sha256(binary.read_bytes()).hexdigest()
-        report['cargoLockSha256'] = hashlib.sha256((ROOT / 'backend/Cargo.lock').read_bytes()).hexdigest()
+        report['cargoLockSha256'] = hashlib.sha256((ROOT / 'src/backend/Cargo.lock').read_bytes()).hexdigest()
         report['contractSha256'] = hashlib.sha256((ROOT / 'docs/api/openapi.yaml').read_bytes()).hexdigest()
         report['verificationSha256'] = {p: hashlib.sha256((ROOT / 'scripts' / p).read_bytes()).hexdigest()
                                        for p in ('verify_uc01.py', 'check_uc01_build.py')}
@@ -119,7 +119,7 @@ def main():
             sql(args.container, name, 'BEGIN;\n' + migration.read_text(encoding='utf-8') + '\nCOMMIT;')
             report['migrations'][migration.name] = hashlib.sha256(migration.read_bytes()).hexdigest()
         print('Migrations applied; loading isolated discovery fixture', flush=True)
-        fixture = ROOT / 'backend/src/http/fixtures/uc01.sql'
+        fixture = ROOT / 'src/backend/src/http/fixtures/uc01.sql'
         report['fixtureSha256'] = hashlib.sha256(fixture.read_bytes()).hexdigest()
         sql(args.container, name, "SET TIME ZONE 'UTC'; SELECT set_config('uc01.now','" + now.isoformat() + "',false);\n" + fixture.read_text(encoding='utf-8'))
         manifest = {'now': now.isoformat(), 'idPrefix': '01000000-0000-0000-0000-'}
