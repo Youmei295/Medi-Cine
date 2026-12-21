@@ -165,6 +165,7 @@ export default function CheckInPage() {
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null)
+  const [switchingShowtime, setSwitchingShowtime] = useState(false)
   const hasUserSelectedShowtimeRef = useRef(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const pickerTriggerRef = useRef<HTMLButtonElement>(null)
@@ -200,6 +201,7 @@ export default function CheckInPage() {
   const loadMoreControllerRef = useRef<AbortController | null>(null)
   const previewControllerRef = useRef<AbortController | null>(null)
   const lookupControllerRef = useRef<AbortController | null>(null)
+  const switchShowtimeControllerRef = useRef<AbortController | null>(null)
   const activeAttemptIdRef = useRef<string | null>(null)
   const manualInputRef = useRef<HTMLInputElement | null>(null)
   const qrFileTriggerRef = useRef<(() => void) | null>(null)
@@ -240,6 +242,7 @@ export default function CheckInPage() {
       loadMoreControllerRef.current?.abort()
       previewControllerRef.current?.abort()
       lookupControllerRef.current?.abort()
+      switchShowtimeControllerRef.current?.abort()
     }
   }, [])
 
@@ -604,6 +607,79 @@ export default function CheckInPage() {
     focusManualInput()
   }, [focusManualInput])
 
+  const switchToTicketShowtime = useCallback(
+    async (ticket: TicketLookup, ticketIdentifierForPreview: string) => {
+      switchShowtimeControllerRef.current?.abort()
+      const controller = new AbortController()
+      switchShowtimeControllerRef.current = controller
+      setSwitchingShowtime(true)
+
+      try {
+        learnShowtimeFromTicket(ticket)
+        let target: Showtime | undefined = showtimesRef.current.find((s) => s.id === ticket.showtimeId)
+
+        if (!target) {
+          const ticketDate = dateKey(ticket.startsAt)
+          let cursor: string | null = null
+          for (let pageIndex = 0; pageIndex < 4; pageIndex += 1) {
+            const page = await listAdmissionShowtimesApi(
+              { limit: 50, date: ticketDate, cursor },
+              controller.signal,
+            )
+            if (controller.signal.aborted) return
+            target = page.items.find((s) => s.id === ticket.showtimeId)
+            if (target) {
+              setShowtimes((prev) => {
+                const seen = new Set(prev.map((s) => s.id))
+                const next = [...prev]
+                for (const item of page.items) {
+                  if (!seen.has(item.id)) next.push(item)
+                }
+                return next
+              })
+              if (dateFilter !== ticketDate) {
+                setDateFilter(ticketDate)
+              }
+              break
+            }
+            if (!page.nextCursor) break
+            cursor = page.nextCursor
+          }
+        }
+
+        if (controller.signal.aborted) return
+
+        if (!target) {
+          setAlertOpen(false)
+          setDateFilter(dateKey(ticket.startsAt))
+          setFormatFilter('')
+          setPickerOpen(true)
+          setPreviewError('Không tìm thấy suất chiếu tương ứng của vé. Chọn suất chiếu thủ công trong danh sách.')
+          return
+        }
+
+        hasUserSelectedShowtimeRef.current = true
+        setSelectedShowtime(target)
+        setAlertOpen(false)
+        setAlertScenario(null)
+        setManualMode('admission')
+        setAdmissionInput(ticketIdentifierForPreview)
+        setPreviewFieldError(undefined)
+        setPreviewError(null)
+        void runPreview(target.id, ticketIdentifierForPreview)
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setPreviewError(describeShowtimesError(err))
+        setAlertOpen(false)
+      } finally {
+        if (!controller.signal.aborted) {
+          setSwitchingShowtime(false)
+        }
+      }
+    },
+    [dateFilter, learnShowtimeFromTicket, runPreview],
+  )
+
   const handleSwitchLookupToAdmission = useCallback(
     (ticketId: string) => {
       if (!selectedShowtime) return
@@ -612,6 +688,13 @@ export default function CheckInPage() {
       void runPreview(selectedShowtime.id, ticketId)
     },
     [runPreview, selectedShowtime],
+  )
+
+  const handleSwitchLookupAndCheck = useCallback(
+    (lookup: TicketLookup) => {
+      void switchToTicketShowtime(lookup, lookup.ticketId)
+    },
+    [switchToTicketShowtime],
   )
 
   const handleLookupFromPreview = useCallback(
@@ -711,6 +794,24 @@ export default function CheckInPage() {
   const selectedIsCancelled =
     selectedShowtime !== null &&
     (selectedShowtime.status === 'CANCELLED' || selectedShowtime.cancellationStatus !== 'NONE')
+  const selectedIsClosed =
+    selectedShowtime !== null &&
+    (selectedShowtime.status === 'COMPLETED' ||
+      Date.parse(selectedShowtime.startsAt) + WINDOW_AFTER_MS <= nowMs)
+
+  const nextSuggestedShowtime = useMemo(() => {
+    if (!selectedShowtime || (!selectedIsClosed && !selectedIsCancelled)) return null
+    const candidates = showtimes.filter(
+      (s) =>
+        s.id !== selectedShowtime.id &&
+        isBookable(s) &&
+        Date.parse(s.startsAt) + WINDOW_AFTER_MS > nowMs,
+    )
+    if (candidates.length === 0) return null
+    const sameRoom = candidates.filter((s) => s.roomId === selectedShowtime.roomId)
+    const pool = sameRoom.length > 0 ? sameRoom : candidates
+    return pool.find((s) => isShowtimeInOpenWindow(s, nowMs)) ?? pool[0]
+  }, [nowMs, selectedIsCancelled, selectedIsClosed, selectedShowtime, showtimes])
 
   const selectedShowtimeSummary = selectedShowtime
     ? selectedRoomLabel
@@ -753,9 +854,11 @@ export default function CheckInPage() {
         ticketIdentifier: boundTarget?.ticketIdentifier ?? admissionInput.trim(),
         selectedShowtimeSummary,
         confirmState,
+        switchingShowtime,
         onConfirm: () => void handleConfirmAdmission(),
         onReset: handleResetAdmission,
         onOpenShowtimePicker: () => setPickerOpen(true),
+        onSwitchToTicketShowtime: (ticket, identifier) => void switchToTicketShowtime(ticket, identifier),
         onLookupTicket: handleLookupFromPreview,
         onFocusManualInput: focusManualInput,
         onOpenAlertModal: handleReopenAlertModal,
@@ -767,7 +870,10 @@ export default function CheckInPage() {
         mode: 'lookup',
         lookup: lookupData,
         hasSelectedShowtime: Boolean(selectedShowtime),
+        selectedShowtimeId: selectedShowtime?.id ?? null,
+        switchingShowtime,
         onCheckAdmission: handleSwitchLookupToAdmission,
+        onSwitchAndCheckAdmission: handleSwitchLookupAndCheck,
         onReset: handleResetLookup,
       }
     : null
@@ -902,10 +1008,21 @@ export default function CheckInPage() {
               )}
             </div>
             <div className="w-fit"><WindowHintBadge showtime={selectedShowtime} nowMs={nowMs} /></div>
-            <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm"
-              className="col-start-2 row-start-1 sm:col-auto sm:row-auto" onClick={handleOpenPickerFromHeader}>
-              Đổi suất chiếu
-            </Button>
+            <div className="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-2 sm:col-auto sm:row-auto">
+              {nextSuggestedShowtime && (
+                <Button
+                  id="staff-showtime-next"
+                  size="sm"
+                  onClick={() => handleSelectShowtime(nextSuggestedShowtime)}
+                >
+                  Suất tiếp theo: {formatTime(nextSuggestedShowtime.startsAt)}
+                </Button>
+              )}
+              <Button id="staff-showtime-open" ref={pickerTriggerRef} variant="secondary" size="sm"
+                onClick={handleOpenPickerFromHeader}>
+                Đổi suất chiếu
+              </Button>
+            </div>
           </Panel>
         )}
 
@@ -1089,9 +1206,11 @@ export default function CheckInPage() {
       <AdmissionAlertModal
         open={alertOpen}
         scenario={alertScenario}
+        switchingShowtime={switchingShowtime}
         onClose={handleCloseAlertModal}
         onResetScan={handleResetAdmission}
         onOpenShowtimePicker={handleOpenShowtimePickerFromModal}
+        onSwitchToTicketShowtime={(ticket, identifier) => void switchToTicketShowtime(ticket, identifier)}
         onFocusManualInput={handleFocusManualFromAlert}
       />
 

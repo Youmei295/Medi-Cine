@@ -283,6 +283,10 @@ async fn uc05_ticket_retry_after_partial_write_and_binary_downloads() {
         pdf_resp.headers().get(header::CACHE_CONTROL).unwrap(),
         "no-store"
     );
+    assert_eq!(
+        pdf_resp.headers().get(header::CONTENT_DISPOSITION).unwrap(),
+        "attachment; filename=\"ve-medi-cine-A1-tktdemo0.pdf\""
+    );
     let pdf_bytes = pdf_resp.into_body().collect().await.unwrap().to_bytes();
     assert!(pdf_bytes.starts_with(b"%PDF-1.4\n"));
 

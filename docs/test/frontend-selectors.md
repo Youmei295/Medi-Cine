@@ -309,11 +309,15 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 
 | UI element | Selector | Notes |
 |---|---|---|
+| Tìm phim, phòng hoặc giờ | `id=staff-showtime-search; name=showtimeSearch` | Filters the loaded showtimes without Vietnamese accents across movie title, room, start time and format. |
+| Chỉ suất đang nhận khách | `id=staff-showtime-open-only` | `aria-pressed` is true while filtering to open-window showtimes. |
 | Ngày chiếu | `id=staff-showtime-date; name=date` | Opens on today's date (Vietnam time). Choose another date to see its sessions; clearing the field returns to today. |
 | Định dạng | `id=staff-showtime-format; name=format` |  |
 | Hôm nay | `id=staff-showtime-today` |  |
 | Đóng | `id=staff-showtime-close` |  |
 | Suất chiếu | `xpath=//button[@data-showtime-date='{staff-date}' and @data-showtime-time='{staff-time}' and @data-movie-title='{staff-movie}']` | Add room via `data-showtime-room` when needed. If the title is unavailable, identify the slot by date, time and format within the selected date. |
+| Suất tiếp theo | `id=staff-showtime-next` | Appears on the header bar when the currently selected showtime is closed or cancelled and another bookable showtime is available. |
+| Chuyển sang suất của vé này | `id=staff-alert-switch-ticket-showtime` / `id=staff-switch-ticket-showtime` | Shown on `WRONG_SHOWTIME`; switches to the ticket's showtime and re-runs preview without auto-admitting. |
 
 ### Staff valid admission preview
 
@@ -419,6 +423,19 @@ Wait for the target to be present and visible after first navigation. Lazy scree
 | UI element | Selector | Notes |
 |---|---|---|
 | Xem suất chiếu | `id=notification-related-showtime` | Showtime target. |
+
+## UC20 · Browser push notifications
+
+### Push control bar · /notifications
+
+<!-- case: notifications-push -->
+
+| UI element | Selector | Notes |
+|---|---|---|
+| Thanh thông báo trình duyệt | `id=push-banner` | Shown when `capabilities.pushEnabled` is true (or when this browser still holds a subscription to deactivate). |
+| Bật thông báo | `id=push-enable` | Shown while browser notification permission is not denied and this device is not yet subscribed. |
+| Trạng thái đang bật | `id=push-status-badge` | Visible while this browser has an active subscription for the signed-in customer. |
+| Tắt trên thiết bị này / Xoá đăng ký cũ | `id=push-disable` | Calls `DELETE /api/v1/me/push-subscriptions/{id}` and unsubscribes the browser without touching the in-app inbox. |
 
 ## UC17 · Ask the assistant
 

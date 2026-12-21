@@ -155,9 +155,11 @@ export type ValidationPanelData =
       ticketIdentifier: string
       selectedShowtimeSummary: string | null
       confirmState: ConfirmAdmissionState | null
+      switchingShowtime?: boolean
       onConfirm: () => void
       onReset: () => void
       onOpenShowtimePicker: () => void
+      onSwitchToTicketShowtime?: (ticket: TicketLookup, ticketIdentifier: string) => void
       onLookupTicket: (ticketId: string) => void
       onFocusManualInput: () => void
       onOpenAlertModal: () => void
@@ -166,7 +168,10 @@ export type ValidationPanelData =
       mode: 'lookup'
       lookup: TicketLookup
       hasSelectedShowtime: boolean
+      selectedShowtimeId: string | null
+      switchingShowtime?: boolean
       onCheckAdmission: (ticketId: string) => void
+      onSwitchAndCheckAdmission?: (lookup: TicketLookup) => void
       onReset: () => void
     }
 
@@ -274,7 +279,16 @@ function ValidationResultContent({
 
   // Case 8: UC19 Read-only Lookup
   if (data.mode === 'lookup') {
-    const { lookup, hasSelectedShowtime, onCheckAdmission, onReset } = data
+    const {
+      lookup,
+      hasSelectedShowtime,
+      selectedShowtimeId,
+      switchingShowtime = false,
+      onCheckAdmission,
+      onSwitchAndCheckAdmission,
+      onReset,
+    } = data
+    const needsShowtimeSwitch = !hasSelectedShowtime || selectedShowtimeId !== lookup.showtimeId
     return (
       <div className="animate-panel-in flex flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -317,22 +331,34 @@ function ValidationResultContent({
           </div>
         </dl>
 
-        {!hasSelectedShowtime && (
+        {!hasSelectedShowtime && !onSwitchAndCheckAdmission && (
           <p className="text-caption text-screen">
             Hãy chọn một suất chiếu ở thanh phía trên để kiểm tra điều kiện vào rạp cho vé này.
           </p>
         )}
 
         <div className={resultActions}>
-          <Button
-            variant="primary"
-            disabled={!hasSelectedShowtime}
-            id="staff-check-admission"
-            onClick={() => onCheckAdmission(lookup.ticketId)}
-          >
-            Kiểm tra điều kiện vào rạp
-          </Button>
-          <Button variant="secondary" onClick={onReset}>
+          {needsShowtimeSwitch && onSwitchAndCheckAdmission ? (
+            <Button
+              variant="primary"
+              id="staff-check-admission"
+              busy={switchingShowtime}
+              busyLabel="Đang chuyển suất…"
+              onClick={() => onSwitchAndCheckAdmission(lookup)}
+            >
+              Chuyển sang suất {formatTime(lookup.startsAt)} và kiểm tra
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={!hasSelectedShowtime}
+              id="staff-check-admission"
+              onClick={() => onCheckAdmission(lookup.ticketId)}
+            >
+              Kiểm tra điều kiện vào rạp
+            </Button>
+          )}
+          <Button variant="secondary" disabled={switchingShowtime} onClick={onReset}>
             Tra cứu vé khác
           </Button>
         </div>
@@ -345,9 +371,11 @@ function ValidationResultContent({
     ticketIdentifier,
     selectedShowtimeSummary,
     confirmState,
+    switchingShowtime = false,
     onConfirm,
     onReset,
     onOpenShowtimePicker,
+    onSwitchToTicketShowtime,
     onLookupTicket,
     onFocusManualInput,
     onOpenAlertModal,
@@ -568,13 +596,24 @@ function ValidationResultContent({
         <p className="text-caption text-dust">Giữ vé ở trạng thái hiện tại và hướng dẫn khách đến quầy nếu cần hỗ trợ.</p>
 
         <div className={resultActions}>
-          <Button variant="secondary" onClick={onOpenShowtimePicker}>
+          {ticket && onSwitchToTicketShowtime && (
+            <Button
+              variant="primary"
+              id="staff-switch-ticket-showtime"
+              busy={switchingShowtime}
+              busyLabel="Đang chuyển suất…"
+              onClick={() => onSwitchToTicketShowtime(ticket, ticketIdentifier)}
+            >
+              Chuyển sang suất của vé này
+            </Button>
+          )}
+          <Button variant="secondary" disabled={switchingShowtime} onClick={onOpenShowtimePicker}>
             Đổi suất chiếu
           </Button>
-          <Button variant="secondary" onClick={onReset}>
+          <Button variant="secondary" disabled={switchingShowtime} onClick={onReset}>
             Quét vé khác
           </Button>
-          <Button variant="ghost" size="sm" onClick={onOpenAlertModal}>
+          <Button variant="ghost" size="sm" disabled={switchingShowtime} onClick={onOpenAlertModal}>
             Mở hướng dẫn
           </Button>
         </div>

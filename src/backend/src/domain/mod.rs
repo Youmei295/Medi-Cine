@@ -5,4 +5,5 @@ pub mod pricing;
 pub mod promotions;
 pub mod push;
 pub mod reports;
+pub mod ticket_pdf;
 pub mod tickets;

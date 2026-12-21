@@ -45,9 +45,12 @@ interface AlertContent {
   infoSecondary?: string
   guidance: string
   primaryLabel: string
-  primaryAction: 'reset' | 'picker'
+  primaryAction: 'reset' | 'picker' | 'switch-ticket-showtime'
+  primaryTicket?: TicketLookup
   secondaryLabel: string
-  secondaryAction: 'close' | 'reset' | 'manual'
+  secondaryAction: 'close' | 'reset' | 'manual' | 'picker'
+  tertiaryLabel?: string
+  tertiaryAction?: 'reset'
 }
 
 function formatTicketSummary(ticket: TicketLookup): string {
@@ -87,11 +90,14 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
           ? `Vé của khách: ${[ticket.movieTitle.trim() || 'Phim chưa có tên', formatTime(ticket.startsAt), ticket.roomName.trim()].filter(Boolean).join(', ')}`
           : `Mã đã quét: ${ticketIdentifier}`,
         infoSecondary: `Đang soát: ${selectedShowtimeSummary ?? 'Suất chiếu hiện tại'}`,
-        guidance: 'Hướng dẫn khách đến đúng phòng hoặc đổi suất chiếu nếu bạn đang chọn nhầm suất.',
-        primaryLabel: 'Đóng và đổi suất chiếu',
-        primaryAction: 'picker',
-        secondaryLabel: 'Quét vé khác',
-        secondaryAction: 'reset',
+        guidance: 'Hướng dẫn khách đến đúng phòng, hoặc chuyển nhanh sang đúng suất của vé nếu bạn đang chọn nhầm suất.',
+        primaryLabel: ticket ? 'Chuyển sang suất của vé này' : 'Đóng và đổi suất chiếu',
+        primaryAction: ticket ? 'switch-ticket-showtime' : 'picker',
+        primaryTicket: ticket ?? undefined,
+        secondaryLabel: ticket ? 'Mở danh sách suất' : 'Quét vé khác',
+        secondaryAction: ticket ? 'picker' : 'reset',
+        tertiaryLabel: ticket ? 'Quét vé khác' : undefined,
+        tertiaryAction: ticket ? 'reset' : undefined,
       }
     }
 
@@ -218,11 +224,14 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
         ? `Vé của khách: ${[ticket.movieTitle.trim() || 'Phim chưa có tên', formatTime(ticket.startsAt), ticket.roomName.trim()].filter(Boolean).join(', ')}`
         : `Mã vé: ${ticketIdentifier}`,
       infoSecondary: `Đang soát: ${selectedShowtimeSummary ?? 'Suất chiếu hiện tại'}`,
-      guidance: 'Đổi sang đúng suất chiếu hoặc hướng dẫn khách đến đúng phòng.',
-      primaryLabel: 'Đóng và đổi suất chiếu',
-      primaryAction: 'picker',
-      secondaryLabel: 'Quét vé khác',
-      secondaryAction: 'reset',
+      guidance: 'Hướng dẫn khách đến đúng phòng, hoặc chuyển nhanh sang đúng suất của vé nếu bạn đang chọn nhầm suất.',
+      primaryLabel: ticket ? 'Chuyển sang suất của vé này' : 'Đóng và đổi suất chiếu',
+      primaryAction: ticket ? 'switch-ticket-showtime' : 'picker',
+      primaryTicket: ticket ?? undefined,
+      secondaryLabel: ticket ? 'Mở danh sách suất' : 'Quét vé khác',
+      secondaryAction: ticket ? 'picker' : 'reset',
+      tertiaryLabel: ticket ? 'Quét vé khác' : undefined,
+      tertiaryAction: ticket ? 'reset' : undefined,
     }
   }
 
@@ -258,18 +267,22 @@ function buildAlertContent(scenario: AdmissionAlertScenario): AlertContent {
 export interface AdmissionAlertModalProps {
   open: boolean
   scenario: AdmissionAlertScenario | null
+  switchingShowtime?: boolean
   onClose: () => void
   onResetScan: () => void
   onOpenShowtimePicker: () => void
+  onSwitchToTicketShowtime?: (ticket: TicketLookup, ticketIdentifier: string) => void
   onFocusManualInput: () => void
 }
 
 export function AdmissionAlertModal({
   open,
   scenario,
+  switchingShowtime = false,
   onClose,
   onResetScan,
   onOpenShowtimePicker,
+  onSwitchToTicketShowtime,
   onFocusManualInput,
 }: AdmissionAlertModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -292,6 +305,10 @@ export function AdmissionAlertModal({
 
   function handlePrimary() {
     if (!content) return
+    if (content.primaryAction === 'switch-ticket-showtime' && content.primaryTicket && scenario && onSwitchToTicketShowtime) {
+      onSwitchToTicketShowtime(content.primaryTicket, scenario.ticketIdentifier)
+      return
+    }
     if (content.primaryAction === 'picker') {
       onOpenShowtimePicker()
       return
@@ -301,6 +318,10 @@ export function AdmissionAlertModal({
 
   function handleSecondary() {
     if (!content) return
+    if (content.secondaryAction === 'picker') {
+      onOpenShowtimePicker()
+      return
+    }
     if (content.secondaryAction === 'reset') {
       onResetScan()
       return
@@ -360,15 +381,24 @@ export function AdmissionAlertModal({
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button
               ref={primaryRef}
+              id={content.primaryAction === 'switch-ticket-showtime' ? 'staff-alert-switch-ticket-showtime' : undefined}
               type="button"
+              disabled={switchingShowtime}
               onClick={handlePrimary}
-              className="inline-flex items-center justify-center rounded-control bg-lamp px-4 py-2.5 text-caption font-semibold text-house transition-transform duration-150 ease-(--ease-enter) hover:brightness-105 active:scale-[.985]"
+              className="inline-flex items-center justify-center rounded-control bg-lamp px-4 py-2.5 text-caption font-semibold text-house transition-transform duration-150 ease-(--ease-enter) hover:brightness-105 active:scale-[.985] disabled:cursor-wait disabled:opacity-70"
             >
-              {content.primaryLabel}
+              {switchingShowtime && content.primaryAction === 'switch-ticket-showtime'
+                ? 'Đang chuyển suất…'
+                : content.primaryLabel}
             </button>
-            <Button variant="secondary" size="sm" onClick={handleSecondary}>
+            <Button variant="secondary" size="sm" disabled={switchingShowtime} onClick={handleSecondary}>
               {content.secondaryLabel}
             </Button>
+            {content.tertiaryLabel && content.tertiaryAction === 'reset' && (
+              <Button variant="ghost" size="sm" disabled={switchingShowtime} onClick={onResetScan}>
+                {content.tertiaryLabel}
+              </Button>
+            )}
           </div>
         </div>
       )}
